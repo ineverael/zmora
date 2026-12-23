@@ -1,0 +1,747 @@
+import Foundation
+import CryptoKit
+
+// What the assistant may see and touch: items of the montage cut to the chosen range. No paths, names or cut-out parts.
+struct Reach {
+    struct Item {
+        let label:String          // "2" clip, "P1" overlay, "D1" separate sound
+        let id:UUID               // clip id
+        let clip:Clip             // the visible part's owner, as used in the montage
+        let start:Double          // place on the timeline
+        let from:Double           // allowed part, in the item's own timeline seconds
+        let to:Double
+        let kind:Kind
+        var whole:Bool {from<0.0005 && to>clip.length-0.0005}
+    }
+    enum Kind:String {case ujecie,przebitka,dzwiek}
+    // Library films the user marked for the assistant. No names or paths leave this place.
+    struct Film {let label:String;let clip:Clip}
+    let films:[Film]
+    let tunes:[Film]      // music from the library, M1…
+    let project:Project
+    let range:Range<Double>?
+    let items:[Item]
+    let revision:String
+    init(_ p:Project,_ range:Range<Double>?,shared:Set<String>=[]) {
+        films=p.library.enumerated().filter{shared.contains($0.element.path)}.map{Film(label:"F\($0.offset+1)",clip:$0.element)}
+        tunes=p.music.enumerated().filter{shared.contains($0.element.path)}.map{Film(label:"M\($0.offset+1)",clip:$0.element)}
+        project=p;self.range=range
+        let low=range?.lowerBound ?? 0,high=range?.upperBound ?? p.length
+        var list:[Item]=[]
+        func add(_ label:String,_ c:Clip,_ at:Double,_ kind:Kind) {
+            let a=max(at,low),b=min(at+c.length,high)
+            if b-a>=1.0/60 {list.append(Item(label:label,id:c.id,clip:c,start:at,from:a-at,to:b-at,kind:kind))}
+        }
+        let names=p.numbers
+        for (i,c) in p.clips.enumerated() {add(names[c.id] ?? "",c,p.offset(i),.ujecie)}
+        for l in p.layers {
+            guard let (at,c)=p.visible(l),l.kind == .video || !c.muted else {continue}
+            add(names[l.id] ?? "",c,at,l.kind == .video ? .przebitka:.dzwiek)
+        }
+        items=list
+        let e=JSONEncoder();e.outputFormatting = .sortedKeys
+        let data=((try? e.encode(p)) ?? Data())+Data("\(low)|\(high)".utf8)+Data((films+tunes).map{$0.label+$0.clip.path}.joined(separator:"|").utf8)
+        revision=SHA256.hash(data:data).prefix(5).map{String(format:"%02x",$0)}.joined()
+    }
+    func item(_ label:String) throws->Item {
+        guard let i=items.first(where:{$0.label.lowercased()==label.lowercased()}) else {throw Failure.message("Nie ma elementu „"+String(label.prefix(12))+"” w wybranym zakresie.")}
+        return i
+    }
+    func film(_ label:String) throws->Film {
+        guard let f=films.first(where:{$0.label.lowercased()==label.lowercased()}) else {throw Failure.message("Film „"+String(label.prefix(12))+"” nie jest zaznaczony do przejrzenia w zakładce AI.")}
+        return f
+    }
+    func tune(_ label:String) throws->Film {
+        guard let f=tunes.first(where:{$0.label.lowercased()==label.lowercased()}) else {throw Failure.message("Utwór „"+String(label.prefix(12))+"” nie jest zaznaczony do przejrzenia w zakładce AI.")}
+        return f
+    }
+    // A whole recording measured like an item, with times in seconds of the recording.
+    static func item(_ f:Film,_ from:Double?=nil,_ to:Double?=nil)->Item {
+        Item(label:f.label,id:f.clip.id,clip:f.clip,start:f.clip.start,from:max(0,(from ?? f.clip.start)-f.clip.start),to:min(f.clip.length,(to ?? f.clip.end)-f.clip.start),kind:.dzwiek)
+    }
+    func layer(_ i:Item)->Layer? {project.layers.first{$0.clip.id==i.id}}
+    // Is the picture of this item visible at a moment of the timeline?
+    func seen(_ i:Item,_ t:Double)->Bool {
+        let s=Project.stack(project.active(t))
+        return i.kind == .ujecie ? s.base:s.over.contains{$0.clip.id==i.id}
+    }
+}
+// Speed of one part of a clip. Times are the clip's timeline seconds before the whole proposal.
+struct Ramp {let from:Double;let to:Double;let start:Double;let end:Double;var blur=Blur()}
+// Motion blur asked for. Settings left out keep their present value.
+struct Blur {
+    var blend:Double?,rush:Double?,rushEnd:Double?,x:Double?,y:Double?
+    var empty:Bool {blend==nil && rush==nil && rushEnd==nil && x==nil && y==nil}
+    func on(_ c:Clip)->Clip {
+        var n=c
+        if let blend {n.blend=blend};if let rush {n.rush=rush};if let rushEnd {n.rushEnd=rushEnd};if let x {n.rushX=x};if let y {n.rushY=y}
+        return n
+    }
+    static func same(_ a:Clip,_ b:Clip)->Bool {[\Clip.blend,\.rush,\.rushEnd,\.rushX,\.rushY].allSatisfy{(k:KeyPath<Clip,Double>) in abs(a[keyPath:k]-b[keyPath:k])<0.0005}}
+    static func percent(_ v:Double)->String {"\(Int((v*100).rounded()))%"}
+    // What the user reads, for a clip that already has these settings.
+    func text(_ c:Clip)->String {
+        var d:[String]=[]
+        if blend != nil {d.append("smuga "+Blur.percent(c.blend))}
+        if rush != nil || rushEnd != nil {d.append("pęd "+Blur.percent(c.rush)+(c.rush==c.rushEnd ? "":" → "+Blur.percent(c.rushEnd)))}
+        if x != nil || y != nil {d.append("środek pędu "+Blur.percent(c.rushX)+" od lewej, "+Blur.percent(c.rushY)+" od góry")}
+        return d.joined(separator:", ")
+    }
+    static let faint="Smuga będzie prawie niewidoczna przy tej prędkości"
+}
+enum Change {
+    case blur(String,Blur,fps:Double)
+    case speed(String,[Ramp],fps:Double)
+    case grade(String,Tint)
+    case sound(String,volume:Double?,fadeIn:Double?,fadeOut:Double?)
+    case remove(String,Double,Double)
+    case frame(String,Framing)
+    case format(Format)
+    case add(String,Double,Double,Framing?)   // to the end, in the given order
+    case ambient(String,Ambient)
+    case silence(String)
+    case tempo(String,Project.Tempo)
+    case music(String,Track)
+    case split(String,Split)
+    case unsplit(String)
+    case title(TitleEdit)
+    case untitle(String)
+    case join(String,Join?)
+    case mark(String,Double,String)
+    case rate(Int)                            // frames a second of the film
+    case smooth(String,Bool)
+    case track(String,Trail?,frame:Bool?,spot:Bool?,masks:Bool?)
+    case more(Extra)
+}
+// A new title over a clip, or changes to a title that is already there. Times in seconds of the clip.
+struct TitleEdit {
+    var label:String?,element:String?
+    var text:String?,from:Double?,to:Double?
+    var place:Title.Place?,look:Title.Look?,size:Double?,gold:Bool?
+}
+// Several library films at once over one clip. Times in seconds of that clip.
+struct Split {
+    struct Part {
+        let film:String,from:Double
+        var enter=0.0,start=1.0,end=1.0
+        var frame:Framing?,tint:Tint?
+    }
+    let layout:Pane.Layout
+    var gap=0.0,white=false
+    var until:Double?
+    var parts:[Part]
+}
+// A track from the library. Fields left out take the whole track from the start of the timeline.
+struct Track {
+    var from:Double?,to:Double?    // seconds of the track
+    var at=0.0                     // place on the timeline
+    var volume=1.0
+    var fadeIn=0.0
+    var fadeOut:Double?
+    var instead:String?            // music on the timeline that goes away
+}
+// An ambient sound under a clip. Fields left out get quiet defaults.
+struct Ambient {
+    let label:String
+    let sound:Recording
+    var file:Clip                  // the whole recording
+    var from:Double?,to:Double?    // seconds of the clip
+    var skip=0.0                   // seconds of the recording
+    var volume=0.3
+    var fadeIn:Double?,fadeOut:Double?
+    var tempo=Project.Tempo.own
+    var more:[String]=[]           // clips after the first one, over which the recording goes on
+}
+// A suggestion waits for the user. Nothing here touches the open montage.
+struct Proposal:Identifiable {
+    enum State:String {case czeka,przyjeta,odrzucona,niewazna}
+    var id=UUID()
+    let title:String
+    let reason:String
+    // What it was made of, so a part of it can be worked out again.
+    let changes:[Change]
+    let reach:Reach
+    let base:Project
+    let result:Project
+    let lines:[String]
+    // File names behind the labels, for the user's eyes only.
+    let names:[String:String]
+    // Looks that go to the user's list of styles together with the change.
+    let keeps:[Style]
+    var shown:[String] {plain.map(English.line)}
+    private var plain:[String] {lines.map{l in
+        if let r=l.range(of:"styl U[0-9]+",options:.regularExpression),let own=names[String(l[r].dropFirst(5))] {return l.replacingCharacters(in:r,with:"styl „"+own+"”")}
+        if let r=l.range(of:"podmiana na film F[0-9]+",options:.regularExpression),let own=names[String(l[r].dropFirst(17))] {return l.replacingCharacters(in:r,with:"podmiana na „"+own+"”")}
+        if l.hasPrefix("Muzyka M"),let end=l.range(of:" • ") {
+            return "Muzyka „"+(names[String(l[l.index(l.startIndex,offsetBy:7)..<end.lowerBound])] ?? "")+"”"+String(l[end.lowerBound...])
+        }
+        if l.contains(" • podział na ") {
+            // Longest labels first, so F1 does not replace a part of F15.
+            return names.keys.sorted{$0.count>$1.count}.reduce(l){$0.replacingOccurrences(of:" \($1) od",with:" „\(names[$1]!)” od")}
+        }
+        guard l.hasPrefix("Film F"),let end=l.range(of:" • ") else {return l}
+        return (names[String(l[l.index(l.startIndex,offsetBy:5)..<end.lowerBound])] ?? "Film")+String(l[end.lowerBound...])
+    }}
+    static func times(_ v:Double)->String {String(format:"%.4g",(v*100).rounded()/100).replacingOccurrences(of:".",with:",")+"×"}
+    static func number(_ v:Double)->String {String(format:"%+.2f",v == 0 ? 0:v)}
+    static func text(_ s:String,_ limit:Int)->String {
+        String(String.UnicodeScalarView(s.unicodeScalars.filter{!CharacterSet.controlCharacters.contains($0) && $0.properties.generalCategory != .format})).trimmingCharacters(in:.whitespaces).prefix(limit).description
+    }
+    init(title:String,reason:String,changes:[Change],reach:Reach) throws {
+        guard !changes.isEmpty,changes.count<=200 else {throw Failure.message("Podaj od 1 do 200 zmian.")}
+        let p=reach.project
+        var n=p,lines:[String]=[],ops:[(item:Reach.Item,from:Double,to:Double,speed:Ramp?)]=[],rough=false,graded=Set<String>(),heard=Set<String>(),gone=Set<String>(),paced=Set<String>()
+        var tunes:[(Reach.Film,Track)]=[]
+        func timed(_ label:String)->Bool {
+            changes.contains{c in
+                switch c {case .remove(let l,_,_),.speed(let l,_,_):return l.lowercased()==label.lowercased();default:return false}
+            }
+        }
+        func short(_ t:Double)->String {clock((t*1000).rounded()/1000+0.000001).replacingOccurrences(of:".000",with:"")}
+        func pace(_ a:Double,_ b:Double)->String {abs(a-b)<0.0005 ? Proposal.times(a):Proposal.times(a)+" → "+Proposal.times(b)}
+        func edit(_ i:Reach.Item,_ f:(inout Clip)->Void) {
+            if let k=n.clips.firstIndex(where:{$0.id==i.id}) {f(&n.clips[k])}
+            else if let k=n.layers.firstIndex(where:{$0.clip.id==i.id}) {f(&n.layers[k].clip)}
+        }
+        func whole(_ i:Reach.Item) throws {
+            guard i.whole else {throw Failure.message("Element \(i.label) wystaje poza wybrany zakres. Kolor, dźwięk i rozmycie można zmienić tylko w całym elemencie.")}
+        }
+        func name(_ i:Reach.Item)->String {(i.kind == .ujecie ? "Ujęcie ":(i.kind == .przebitka ? "Przebitka ":"Dźwięk "))+i.label}
+        // The new format first, because framing belongs to it.
+        let formats=changes.compactMap{c->Format? in if case .format(let f)=c {return f};return nil}
+        guard formats.count<2 else {throw Failure.message("Podaj jeden format.")}
+        if let f=formats.first,f != p.format {n.format=f;lines.append("Format "+p.format.rawValue+" → "+f.rawValue)}
+        let rates=changes.compactMap{c->Int? in if case .rate(let v)=c {return v};return nil}
+        guard rates.count<2,rates.allSatisfy({[30,60].contains($0)}) else {throw Failure.message("Podaj jedną liczbę klatek: 30 albo 60.")}
+        if let v=rates.first,v != p.fps {n.fps=v;lines.append("Film \(p.fps) → \(v) kl./s")}
+        // Before the cuts, so every part of a divided clip has it.
+        var soft=Set<UUID>()
+        for case .smooth(let label,let on) in changes {
+            let i=try reach.item(label);try whole(i)
+            guard i.kind != .dzwiek else {throw Failure.message("Element \(i.label) to dźwięk, nie ma klatek.")}
+            guard soft.insert(i.id).inserted else {throw Failure.message("Dwa ustawienia płynnego zwolnienia dla elementu \(i.label).")}
+            if i.clip.smooth != on {edit(i){$0.smooth=on};lines.append(name(i)+(on ? " • płynne zwolnienie, Zmora dorobi brakujące klatki":" • bez płynnego zwolnienia"))}
+        }
+        // Speeds that already hold would only split the clip.
+        func holds(_ i:Reach.Item,_ a:Double,_ b:Double,_ r:Ramp)->Bool {abs(i.clip.rate(at:a)-r.start)<0.0005 && abs(i.clip.rate(at:b)-r.end)<0.0005}
+        func blurs(_ i:Reach.Item,_ a:Double,_ b:Double,_ r:Ramp)->Bool {let c=i.clip.part(a,b);return !Blur.same(r.blur.on(c),c)}
+        var smeared=Set<String>(),faint=false
+        for case .blur(let label,_,_) in changes {guard smeared.insert(try reach.item(label).label).inserted else {throw Failure.message("Dwa rozmycia dla elementu \(label).")}}
+        for case .speed(let label,let ramps,_) in changes where ramps.contains(where:{!$0.blur.empty}) {
+            guard !smeared.contains(try reach.item(label).label) else {throw Failure.message("Dwa rozmycia dla elementu \(label). Podaj je w odcinkach prędkości albo osobno.")}
+        }
+        var framed=Set<String>(),added:[(Reach.Film,Double,Double,Framing?)]=[]
+        var filmed:[Reach.Film]=[]
+        // Old splits go first, so one proposal can replace them.
+        for case .unsplit(let label) in changes {
+            let i=try reach.item(label),owner=i.kind == .ujecie ? i.id:reach.layer(i)?.anchor
+            let old=n.layers.filter{$0.pane != nil && $0.anchor==owner}
+            guard let owner,!old.isEmpty else {throw Failure.message("Nad elementem \(i.label) nie ma podziału ekranu.")}
+            guard old.allSatisfy({l in reach.items.first{$0.id==l.clip.id}?.whole ?? (p.visible(l)==nil)}) else {throw Failure.message("Podział wystaje poza wybrany zakres.")}
+            n.layers.removeAll{$0.pane != nil && $0.anchor==owner}
+            lines.append("Ujęcie "+(p.numbers[owner] ?? "")+" • usunięcie podziału ekranu")
+        }
+        func written(_ label:String) throws->Int {
+            guard let k=p.titles.indices.first(where:{"n\($0+1)"==label.lowercased()}),let s=p.shown(p.titles[k]),s.to>(reach.range?.lowerBound ?? 0),s.from<(reach.range?.upperBound ?? .infinity) else {throw Failure.message("Nie ma napisu „"+String(label.prefix(12))+"” w wybranym zakresie.")}
+            return k
+        }
+        var retitled=Set<UUID>()
+        // Tracking last, because colour changes replace masks.
+        func late(_ c:Change)->Bool {if case .track=c {return true};return false}
+        var tracked=Set<UUID>(),keeps:[Style]=[],known:[String:String]=[:]
+        // Old bars go first, so new ones can take their place.
+        func early(_ c:Change)->Bool {if case .more(.unbars)=c {return true};return false}
+        for c in changes.filter(early)+changes.filter({!late($0) && !early($0)})+changes.filter(late) {
+            switch c {
+            case .format,.unsplit,.rate,.smooth:break
+            case .more(let x):
+                if x.late {continue}
+                if case .style(_,let e)=x,let l=e.label,let s=e.style {known[l]=s.name}
+                lines+=try x.apply(&n,reach,timed:timed,keeps:&keeps)
+            case .track(let label,let t,let frame,let spot,let masks):
+                let i=try reach.item(label);try whole(i)
+                guard i.kind != .dzwiek else {throw Failure.message("Element \(i.label) to dźwięk, nie ma czego śledzić.")}
+                guard tracked.insert(i.id).inserted else {throw Failure.message("Dwa śledzenia dla elementu \(i.label).")}
+                var before=i.clip,after=i.clip
+                edit(i){
+                    before=$0
+                    guard let t else {$0.stopTracking();after=$0;return}
+                    $0.trail=t
+                    if let frame {$0.frameFollows=frame};if let spot {$0.spotFollows=spot}
+                    if let masks {$0.masksFollow(masks)}
+                    after=$0
+                }
+                if after==before {continue}
+                guard let t else {lines.append(name(i)+" • koniec śledzenia");continue}
+                let goes=[after.frameFollows ? "kadr":nil,after.spotFollows ? "środek pędu":nil,after.maskFollows ? "maska":nil].compactMap{$0}
+                guard !goes.isEmpty else {throw Failure.message("Podaj, co ma iść za obiektem: kadr_sledzi, ped_sledzi albo maski_sledza. Maski śledzą dopiero, gdy ujęcie je ma.")}
+                lines.append(name(i)+" • śledzenie obiektu, idzie za nim: "+goes.joined(separator:", ")+(t.lost.map{$0<i.clip.end-0.1 ? ". Obiekt ginie w "+short(i.clip.moment(of:max(i.clip.start,$0))):""} ?? ""))
+            case .title(let e):
+                var t:Title,who="Napis "+(e.label ?? "").uppercased()
+                if let label=e.label {t=p.titles[try written(label)];guard retitled.insert(t.id).inserted else {throw Failure.message("Dwie zmiany napisu \(label).")}}
+                else {t=Title(text:"",pin:Pin(clip:UUID(),src:0))}
+                if let x=e.text {t.text=x.components(separatedBy:.newlines).map{Proposal.text($0,Title.most)}.joined(separator:"\n")}
+                if let label=e.element {
+                    let i=try reach.item(label);guard i.kind == .ujecie else {throw Failure.message("Napis należy do ujęcia z głównej ścieżki. Podaj jego numer.")}
+                    let a=e.from ?? i.from,b=e.to ?? min(p.length-i.start,a+t.length),last=(reach.range?.upperBound ?? p.length)-i.start
+                    guard a>=i.from-0.0005,a<i.to-0.05,b-a>=0.2,b<=last+0.0005 else {throw Failure.message(String(format:"Napis w ujęciu %@ musi leżeć między %.3f a %.3f s i trwać co najmniej 0,2 s.",i.label,i.from,last))}
+                    t.pin=Pin(clip:i.id,src:i.clip.source(at:max(0,a)));t.length=b-a
+                    who=name(i)+" • napis „"+String(t.line.prefix(60))+"”, "+short(a)+"–"+short(b)
+                } else if e.label != nil {
+                    guard e.from==nil,e.to==nil else {throw Failure.message("Zmiana czasu napisu potrzebuje pola element.")}
+                    who+=" • „"+String(t.line.prefix(60))+"”"
+                } else {throw Failure.message("Nowy napis potrzebuje pola element.")}
+                if let v=e.place {t.place=v};if let v=e.look {t.look=v};if let v=e.size {t.size=v};if let v=e.gold {t.gold=v}
+                guard t.valid else {throw Failure.message("Pole tekst: od 1 do \(Title.most) znaków.")}
+                if let k=n.titles.firstIndex(where:{$0.id==t.id}) {if n.titles[k]==t {continue};n.titles[k]=t} else {n.titles.append(t)}
+                lines.append(who)
+            case .untitle(let label):
+                let t=p.titles[try written(label)];guard retitled.insert(t.id).inserted else {throw Failure.message("Dwie zmiany napisu \(label).")}
+                n.titles.removeAll{$0.id==t.id};lines.append("Napis "+label.uppercased()+" • usunięcie „"+String(t.line.prefix(60))+"”")
+            case .join(let label,let j):
+                let i=try reach.item(label)
+                guard i.kind == .ujecie,let k=p.clips.firstIndex(where:{$0.id==i.id}) else {throw Failure.message("Przejścia są tylko między ujęciami z głównej ścieżki.")}
+                guard k>0 else {throw Failure.message("To pierwsze ujęcie. Przejście podaje się dla ujęcia, które wchodzi po poprzednim.")}
+                guard i.from<0.0005,reach.items.contains(where:{$0.id==p.clips[k-1].id && $0.to>$0.clip.length-0.0005}) else {throw Failure.message("Granica przed ujęciem \(i.label) nie leży w wybranym zakresie.")}
+                guard j?.valid ?? true else {throw Failure.message("Długość przejścia od 0,2 do 3 s.")}
+                if p.clips[k].join==j {continue}
+                edit(i){$0.join=j}
+                lines.append(name(i)+" • "+(j.map{"przejście: "+$0.kind.title.lowercased()+" "+String(format:"%.4g",$0.length).replacingOccurrences(of:".",with:",")+" s"} ?? "bez przejścia"))
+            case .mark(let label,let at,let text):
+                let i=try reach.item(label),clean=Proposal.text(text,80)
+                guard i.kind == .ujecie,at>=i.from-0.0005,at<=i.to+0.0005,!clean.isEmpty else {throw Failure.message("Znacznik: nazwa i chwila od w ujęciu z głównej ścieżki.")}
+                n.marks.append(Marker(name:clean,pin:Pin(clip:i.id,src:i.clip.source(at:max(0,min(i.clip.length,at))))))
+                lines.append(name(i)+" • znacznik „"+clean+"” w "+short(at))
+            case .split(let label,let s):
+                let i=try reach.item(label)
+                guard i.kind == .ujecie else {throw Failure.message("Podział ekranu leży nad ujęciem z głównej ścieżki. Podaj jego numer.")}
+                guard !timed(label) else {throw Failure.message("Ujęcie \(i.label) ma w tej propozycji także cięcie lub zmianę prędkości. Zaproponuj to najpierw, a podział po zastosowaniu.")}
+                guard s.parts.count==s.layout.count else {throw Failure.message("Układ \(s.layout.word) ma \(s.layout.count) pola, a podano \(s.parts.count).")}
+                let end=min(s.until ?? i.to,i.to)
+                guard (s.until ?? end)<=i.to+0.0005,s.parts.allSatisfy({$0.enter>=i.from-0.0005 && end-$0.enter>=0.2}) else {throw Failure.message(String(format:"Podział w ujęciu %@ musi leżeć między %.3f a %.3f s, a każde pole trwać co najmniej 0,2 s.",i.label,i.from,i.to))}
+                let low=i.start+s.parts.map{$0.enter}.min()!,high=i.start+end
+                func over(_ l:Layer)->Bool {l.kind == .video && (n.visible(l).map{$0.0<high-0.001 && $0.0+$0.1.length>low+0.001} ?? false)}
+                guard !n.layers.contains(where:over) else {throw Failure.message(n.layers.contains{over($0) && $0.pane==nil} ? "Nad ujęciem \(i.label) leży przebitka na cały kadr. Wybierz inne ujęcie.":"Nad ujęciem \(i.label) jest już podział ekranu. Dodaj usun_podzial albo wybierz inne ujęcie.")}
+                var texts:[String]=[]
+                for (k,x) in s.parts.enumerated() {
+                    let f=try reach.film(x.film),at=max(0,x.enter),long=end-at,need=long*(x.start+x.end)/2
+                    guard x.from>=f.clip.start-0.0005,(0.1...8).contains(x.start),(0.1...8).contains(x.end) else {throw Failure.message("Nieprawidłowy początek lub prędkość filmu \(f.label).")}
+                    guard x.from+need<=f.clip.end+0.0005 else {throw Failure.message(String(format:"Filmowi %@ od %.2f s brakuje %.2f s. Potrzeba %.2f s nagrania. Zacznij wcześniej, zwolnij albo skróć podział.",f.label,x.from,x.from+need-f.clip.end,need))}
+                    let from=max(f.clip.start,x.from),slot=Slot(format:n.format,pane:Pane(layout:s.layout,index:k,gap:s.gap,white:s.white))
+                    var c=Clip(path:f.clip.path,start:from,end:min(f.clip.end,from+need),muted:true)
+                    c.speed=x.start;c.speedEnd=x.end
+                    if let v=x.frame {guard v.valid else {throw Failure.message("Nieprawidłowy kadr filmu \(f.label).")};c.setFraming(v,slot)}
+                    if let t=x.tint {
+                        guard t.from.valid,t.to?.valid ?? true,t.to?.matches(t.from) ?? true else {throw Failure.message("Nieprawidłowa korekcja filmu \(f.label).")}
+                        for path in [t.from.lut,t.from.inputLut].compactMap({$0}) {_=try Luts.shared.load(path)}
+                        c.tint=t
+                    }
+                    n.layers.append(Layer(kind:.video,clip:c,anchor:i.id,at:at,limit:f.clip.end,pane:slot.pane))
+                    filmed.append(f)
+                    texts.append(f.label+" od "+short(at)+(x.start==1 && x.end==1 ? "":" z prędkością "+pace(x.start,x.end))+(x.tint==nil ? "":" z korekcją"))
+                }
+                lines.append(name(i)+" • podział na "+s.layout.title+": "+texts.joined(separator:", "))
+            case .blur(let label,let b,let fps):
+                let i=try reach.item(label);try whole(i)
+                guard i.kind != .dzwiek else {throw Failure.message("Element \(i.label) to dźwięk, nie ma rozmycia.")}
+                let c=b.on(i.clip)
+                if Blur.same(c,i.clip) {continue}
+                edit(i){$0=b.on($0)};lines.append(name(i)+" • "+b.text(c))
+                if b.blend ?? 0>0 {
+                    // Speeds from the same proposal count too.
+                    var top=max(c.speed,c.speedEnd)
+                    for case .speed(let l,let ramps,_) in changes where (try? reach.item(l).id)==i.id {top=max(top,ramps.map{max($0.start,$0.end)}.max() ?? 0)}
+                    if Clip.samples(c.blend,speed:top,fps:fps,out:Double(p.fps))<2 {faint=true}
+                }
+            case .frame(let label,let f):
+                let i=try reach.item(label);try whole(i)
+                guard i.kind != .dzwiek,f.valid else {throw Failure.message("Nieprawidłowy kadr elementu \(i.label).")}
+                guard framed.insert(i.label).inserted else {throw Failure.message("Dwa kadry dla elementu \(i.label).")}
+                let slot=Slot(format:n.format,pane:reach.layer(i)?.pane)
+                if i.clip.framing(slot)==f {continue}
+                edit(i){$0.setFraming(f,slot)};lines.append(name(i)+" • nowy kadr "+n.format.rawValue)
+            case .add(let label,let a,let b,let f):
+                let film=try reach.film(label)
+                guard a>=film.clip.start-0.0005,b<=film.clip.end+0.0005,b-a>=0.2,f?.valid ?? true else {throw Failure.message(String(format:"Fragment filmu %@ musi leżeć między %.3f a %.3f s i trwać co najmniej 0,2 s.",film.label,film.clip.start,film.clip.end))}
+                added.append((film,max(a,film.clip.start),min(b,film.clip.end),f))
+            case .ambient(let label,let s):
+                let all=try ([label]+s.more).map(reach.item),i=all[0],last=all[all.count-1]
+                guard all.allSatisfy({$0.kind == .ujecie}) else {throw Failure.message("Dźwięk otoczenia można dodać tylko do ujęcia z głównej ścieżki.")}
+                let places=all.compactMap{x in p.clips.firstIndex{$0.id==x.id}}
+                guard places.count==all.count,zip(places,places.dropFirst()).allSatisfy({$0+1==$1}) else {throw Failure.message("Pole elementy: podaj ujęcia, które leżą na osi jedno po drugim.")}
+                if let x=all.first(where:{timed($0.label)}) {throw Failure.message("Ujęcie \(x.label) ma w tej propozycji także cięcie lub zmianę prędkości, więc czasy dźwięku byłyby niejednoznaczne. Najpierw zaproponuj cięcie lub prędkość, a dźwięk po zastosowaniu.")}
+                guard all.dropFirst().allSatisfy({$0.from<0.0005}),all.dropLast().allSatisfy({$0.to>$0.clip.length-0.0005}) else {throw Failure.message("Te ujęcia wystają poza wybrany zakres.")}
+                let a=s.from ?? i.from,b=s.to ?? last.to
+                func outside(_ x:Reach.Item)->Failure {.message(String(format:"Dźwięk w ujęciu %@ musi leżeć między %.3f a %.3f s i trwać co najmniej 0,2 s.",x.label,x.from,x.to))}
+                guard a>=i.from-0.0005,a<i.to else {throw outside(i)}
+                guard b<=last.to+0.0005,b>last.from else {throw outside(last)}
+                // One layer for each clip. The recording goes on from one to the next.
+                var parts:[(item:Reach.Item,at:Double,long:Double,speed:Double,end:Double)]=[]
+                for (k,x) in all.enumerated() {
+                    let from=k==0 ? max(a,x.from):0,to=k==all.count-1 ? min(b,x.to):x.clip.length
+                    let (u,v)=s.tempo.ends(x.clip,from,to)
+                    parts.append((x,from,to-from,u,v))
+                }
+                let long=parts.reduce(0){$0+$1.long}
+                guard long>=0.2,parts.allSatisfy({$0.long>0.001}) else {throw outside(i)}
+                if case .ramp(let u,let v)=s.tempo {
+                    var done=0.0
+                    for k in parts.indices {parts[k].speed=u+(v-u)*done/long;done += parts[k].long;parts[k].end=u+(v-u)*done/long}
+                }
+                let need=parts.reduce(0){$0+$1.long*($1.speed+$1.end)/2},start=s.file.start+s.skip
+                guard s.skip>=0,s.file.end-start>=need-0.0005 else {throw Failure.message(String(format:"Nagranie %@ ma %.1f s, a potrzeba %.1f s%@%@. Wybierz dłuższe nagranie albo krótszy odcinek od–do.",s.label,s.file.span,need,s.skip>0 ? String(format:" od %.1f s nagrania",s.skip):"",s.tempo == .own ? "":" przy tej prędkości"))}
+                let head=parts[0].long,tail=parts[parts.count-1].long
+                guard (0...2).contains(s.volume),(0...head).contains(s.fadeIn ?? 0),(0...tail).contains(s.fadeOut ?? 0) else {throw Failure.message(all.count==1 ? "Głośność od 0 do 2, narastanie i zanikanie od 0 do długości dźwięku.":"Głośność od 0 do 2. Narastanie musi się zmieścić w pierwszym ujęciu, a zanikanie w ostatnim.")}
+                let rise=s.fadeIn ?? min(1,long/3,head,max(0,long-(s.fadeOut ?? 0))),fall=s.fadeOut ?? min(1,long/3,tail,max(0,long-rise))
+                var at=start
+                for (k,x) in parts.enumerated() {
+                    let stop=min(s.file.end,at+x.long*(x.speed+x.end)/2)
+                    var c=Clip(path:s.file.path,start:at,end:stop)
+                    c.volume=s.volume;c.speed=x.speed;c.speedEnd=x.end
+                    if k==0 {c.fadeIn=rise}
+                    if k==parts.count-1 {c.fadeOut=fall}
+                    n.layers.append(Layer(kind:.audio,clip:c,anchor:x.item.id,at:x.at,limit:s.file.end))
+                    at=stop
+                }
+                var tempo=""
+                if s.tempo != .own {tempo=", prędkość "+(all.count==1 || s.tempo != .picture ? pace(parts[0].speed,parts[parts.count-1].end)+(s.tempo == .picture ? " jak obraz":""):"jak obraz")}
+                let who=all.count==1 ? name(i):"Ujęcia "+i.label+"–"+last.label
+                lines.append(who+" • dźwięk „"+s.sound.title+"” ("+s.sound.author+", CC0), "+short(parts[0].at)+"–"+short(parts[parts.count-1].at+tail)+(s.skip>0 ? ", od "+short(s.skip)+" nagrania":"")+", \(Int((s.volume*100).rounded()))%"+tempo)
+            case .silence(let label):
+                let i=try reach.item(label);try whole(i)
+                guard let l=reach.layer(i),i.kind == .dzwiek,p.sort(l) == .otoczenie else {throw Failure.message("Usunąć można tylko dodany dźwięk otoczenia. Muzykę i dźwięk ujęcia usuwa użytkownik.")}
+                guard gone.insert(i.label).inserted else {throw Failure.message("Dźwięk \(i.label) jest usuwany dwa razy.")}
+                n.layers.removeAll{$0.id==l.id};lines.append(name(i)+" • usunięcie dźwięku")
+            case .tempo(let label,let t):
+                let i=try reach.item(label);try whole(i)
+                guard let l=reach.layer(i),i.kind == .dzwiek || l.pane != nil else {throw Failure.message("Element \(i.label) nie jest osobnym dźwiękiem ani polem podziału.")}
+                let sort=p.sort(l)
+                guard l.pane != nil || sort != .z_ujecia else {throw Failure.message("Dźwięk \(i.label) pochodzi z ujęcia i rozjechałby się z obrazem. Zmień prędkość samego ujęcia.")}
+                guard t != .picture || (l.anchor != nil && l.pane==nil) else {throw Failure.message("Muzyka nie należy do żadnego ujęcia, a pole podziału ma własny film. Podaj start i koniec zamiast tempo.")}
+                guard paced.insert(i.label).inserted else {throw Failure.message("Dwie prędkości dla elementu \(i.label).")}
+                if let k=p.clips.firstIndex(where:{$0.id==l.anchor}),timed(p.numbers[p.clips[k].id] ?? "") {throw Failure.message("Ujęcie pod dźwiękiem \(i.label) ma w tej propozycji także cięcie lub zmianę prędkości. Zaproponuj to osobno.")}
+                guard n.layers.contains(where:{$0.id==l.id}) else {continue}
+                let old=l.clip,early=try n.setTempo(l.id,t),new=n.layers.first{$0.id==l.id}!.clip
+                if abs(new.speed-old.speed)<0.0005,abs(new.speedEnd-old.speedEnd)<0.0005 {n.layers[n.layers.firstIndex{$0.id==l.id}!].clip=old;continue}
+                lines.append(name(i)+" • prędkość "+pace(old.speed,old.speedEnd)+" → "+pace(new.speed,new.speedEnd)+(t == .picture ? " jak obraz":"")+", długość "+short(old.length)+" → "+short(new.length)+(early ? ". Nagranie skończy się wcześniej niż dotąd":""))
+            case .music(let label,let t):
+                let f=try reach.tune(label),a=t.from ?? f.clip.start,b=t.to ?? f.clip.end
+                guard a>=f.clip.start-0.0005,b<=f.clip.end+0.0005,b-a>=0.5 else {throw Failure.message(String(format:"Fragment utworu %@ musi leżeć między %.3f a %.3f s i trwać co najmniej 0,5 s.",f.label,f.clip.start,f.clip.end))}
+                guard (0...2).contains(t.volume),t.fadeIn>=0,t.fadeOut ?? 0>=0,t.fadeIn+(t.fadeOut ?? 0)<=b-a else {throw Failure.message("Głośność od 0 do 2, narastanie i zanikanie razem najwyżej tyle, ile trwa utwór.")}
+                if let old=t.instead {
+                    let i=try reach.item(old)
+                    guard i.kind == .dzwiek,let l=reach.layer(i),p.sort(l) == .muzyka else {throw Failure.message("Pole zastap: element z muzyką, np. D1.")}
+                    guard gone.insert(i.label).inserted else {throw Failure.message("Muzyka \(i.label) jest zastępowana dwa razy.")}
+                    n.layers.removeAll{$0.id==l.id}
+                }
+                tunes.append((f,t))
+            case .grade(let label,let t):
+                let i=try reach.item(label);try whole(i)
+                guard i.kind != .dzwiek else {throw Failure.message("Element \(i.label) to dźwięk, nie ma koloru.")}
+                guard graded.insert(i.label).inserted else {throw Failure.message("Dwie korekcje dla elementu \(i.label).")}
+                let g=t.from,end=t.to==g ? nil:t.to
+                guard g.valid,end?.valid ?? true,end?.matches(g) ?? true else {throw Failure.message("Nieprawidłowa korekcja koloru. Na końcu ujęcia muszą być te same maski i ten sam LUT co na początku, inne mogą być tylko ustawienia.")}
+                if let path=g.lut,path != i.clip.grade.lut {_=try Luts.shared.load(path)}
+                if let path=g.inputLut,path != i.clip.grade.inputLut {_=try Luts.shared.load(path)}
+                guard g != i.clip.grade || end != i.clip.gradeEnd else {continue}
+                var d=Proposal.differences(i.clip.grade,g)
+                // The user reads where the change leads, compared with the beginning.
+                if let end,end != i.clip.gradeEnd || g != i.clip.grade {d.append("zmiana w czasie, na końcu: "+Proposal.differences(g,end).joined(separator:", "))}
+                if end==nil,i.clip.gradeEnd != nil {d.append("kolor bez zmiany w czasie")}
+                guard !d.isEmpty else {continue}
+                edit(i){$0.grade=g;$0.gradeEnd=end};lines.append(name(i)+" • "+d.joined(separator:", "))
+            case .sound(let label,let v,let a,let b):
+                let i=try reach.item(label);try whole(i)
+                guard !i.clip.muted else {throw Failure.message("Element \(i.label) jest wyciszony.")}
+                guard heard.insert(i.label).inserted else {throw Failure.message("Dwie zmiany dźwięku dla elementu \(i.label).")}
+                guard (0...2).contains(v ?? 1),[a,b].allSatisfy({(0...max(0.1,i.clip.length)).contains($0 ?? 0)}) else {throw Failure.message("Głośność od 0 do 2, narastanie i zanikanie od 0 do długości elementu.")}
+                var d:[String]=[]
+                if let v,v != i.clip.volume {d.append("głośność \(Int((i.clip.volume*100).rounded()))% → \(Int((v*100).rounded()))%")}
+                if let a,a != i.clip.fadeIn {d.append(String(format:"narastanie %.1f → %.1f s",i.clip.fadeIn,a))}
+                if let b,b != i.clip.fadeOut {d.append(String(format:"zanikanie %.1f → %.1f s",i.clip.fadeOut,b))}
+                guard !d.isEmpty else {continue}
+                edit(i){if let v {$0.volume=v};if let a {$0.fadeIn=a};if let b {$0.fadeOut=b}};lines.append(name(i)+" • "+d.joined(separator:", "))
+            case .remove(let label,let a,let b):
+                let i=try reach.item(label)
+                guard i.kind == .ujecie else {throw Failure.message("Skracać można tylko ujęcia z głównej ścieżki.")}
+                guard a>=i.from-0.0005,b<=i.to+0.0005,b-a>=0.05 else {throw Failure.message(String(format:"Fragment ujęcia %@ musi leżeć między %.3f a %.3f s i trwać co najmniej 0,05 s.",i.label,i.from,i.to))}
+                guard !p.layers.contains(where:{l in l.kind == .video && (p.visible(l).map{$0.0<i.start+b-0.001 && $0.0+$0.1.length>i.start+a+0.001} ?? false)}) else {
+                    throw Failure.message("Nad fragmentem ujęcia \(i.label) leży przebitka. Zostaw ten fragment albo poproś użytkownika o przesunięcie przebitki.")
+                }
+                ops.append((i,max(a,i.from),min(b,i.to),nil))
+            case .speed(let label,let ramps,let fps):
+                let i=try reach.item(label),long=i.clip.length
+                guard i.kind == .ujecie else {throw Failure.message("Prędkość można zmienić tylko w ujęciach z głównej ścieżki.")}
+                guard i.whole else {throw Failure.message("Ujęcie \(i.label) wystaje poza wybrany zakres. Prędkość można zmienić tylko w ujęciu, które mieści się w nim w całości.")}
+                guard (1...50).contains(ramps.count) else {throw Failure.message("Podaj od 1 do 50 odcinków prędkości.")}
+                // Only detached sound is recalculated with the picture, so an overlay would slide.
+                guard ramps.allSatisfy({$0.to<=long+0.001 && holds(i,max(0,$0.from),min(long,$0.to),$0)}) || !p.layers.contains(where:{l in l.kind == .video && (p.visible(l).map{$0.0<i.start+long-0.001 && $0.0+$0.1.length>i.start+0.001} ?? false)}) else {
+                    throw Failure.message("Nad ujęciem \(i.label) leży przebitka, która przesunęłaby się względem obrazu. Zostaw prędkość albo poproś użytkownika o przesunięcie przebitki.")
+                }
+                for r in ramps {
+                    guard r.from >= -0.0005,r.to<=long+0.001,r.to-r.from>=0.0995 else {throw Failure.message(String(format:"Odcinek prędkości ujęcia %@ musi leżeć między 0 a %.3f s i trwać co najmniej 0,1 s.",i.label,long))}
+                    guard (0.1...8).contains(r.start),(0.1...8).contains(r.end) else {throw Failure.message("Prędkość od 0,1 do 8.")}
+                    if min(r.start,r.end)<1,fps>0,min(r.start,r.end)*fps<23.9,!(soft.contains(i.id) || i.clip.smooth) {rough=true}
+                    if r.blur.blend ?? 0>0,Clip.samples(r.blur.blend ?? 0,speed:max(r.start,r.end),fps:fps,out:Double(p.fps))<2 {faint=true}
+                    ops.append((i,max(0,r.from),min(long,r.to),r))
+                }
+            }
+        }
+        ops.sort{$0.item.start+$0.from<$1.item.start+$1.from}
+        for k in ops.indices.dropFirst() where ops[k].item.id==ops[k-1].item.id {
+            let x=ops[k-1],y=ops[k],both=x.speed==nil && y.speed==nil
+            guard y.from>x.to-(both ? -0.0005:0.001) else {
+                throw Failure.message(both ? "Usuwane fragmenty ujęcia \(x.item.label) nachodzą na siebie.":(x.speed != nil && y.speed != nil ? "Odcinki prędkości ujęcia \(x.item.label) nachodzą na siebie.":"Odcinek prędkości ujęcia \(x.item.label) nachodzi na usuwany fragment."))
+            }
+            // Leftovers too short to be a clip of their own join the neighbouring speed.
+            if !both,y.from-x.to<0.05 {if y.speed != nil {ops[k].from=x.to} else {ops[k-1].to=y.from}}
+        }
+        for k in ops.indices where ops[k].speed != nil {
+            if ops[k].from<0.05 {ops[k].from=0}
+            if ops[k].item.clip.length-ops[k].to<0.05 {ops[k].to=ops[k].item.clip.length}
+        }
+        ops.removeAll{o in o.speed.map{holds(o.item,o.from,o.to,$0) && !blurs(o.item,o.from,o.to,$0)} ?? false}
+        for id in Set(ops.map{$0.item.id}) {
+            let all=ops.filter{$0.item.id==id},gone=all.filter{$0.speed==nil}.reduce(0){$0+$1.to-$1.from}
+            guard all[0].item.clip.length-gone>=0.05 else {throw Failure.message("Całe ujęcie \(all[0].item.label) może usunąć tylko użytkownik.")}
+        }
+        // From the end, so earlier times stay true. The leftmost part keeps the clip's identity.
+        for o in ops.reversed() {
+            guard let k=n.clips.firstIndex(where:{$0.id==o.item.id}) else {throw Failure.message("Brak ujęcia \(o.item.label).")}
+            let at=n.offset(k),length=n.clips[k].length,a=o.from,b=o.to
+            do {
+                if let r=o.speed {
+                    if length-b>0.0005 {try n.cut(k,at+b,.split)}
+                    if a>0.0005 {try n.cut(k,at+a,.split)}
+                    let here=a>0.0005 ? k+1:k
+                    if !holds(o.item,a,b,r) {try n.setSpeed(here,r.start,r.end)}
+                    n.clips[here]=r.blur.on(n.clips[here])
+                    continue
+                }
+                let first=a<0.05,untouched=abs(length-o.item.clip.length)<0.0005,last=length-b<(untouched ? 0.05:0.0005)
+                if first && last {
+                    // Everything before the next part goes. That part now opens the clip, with its fade.
+                    guard !untouched,k+1<n.clips.count else {throw Failure.message("")}
+                    let opening=n.clips[k],sound=n.layers.first{n.detached($0,from:opening) && $0.at<0.001}?.clip.fadeIn ?? 0
+                    let around=n.layers.filter{n.bound($0,over:opening)}
+                    n.removeClip(k)
+                    let next=n.clips[k]
+                    n.clips[k].fadeIn=min(opening.fadeIn,next.length)
+                    for l in n.layers.indices where n.detached(n.layers[l],from:next) && n.layers[l].at<0.001 {n.layers[l].clip.fadeIn=min(sound,n.layers[l].clip.length)}
+                    for l in n.layers.indices where n.bound(n.layers[l],over:next) && n.layers[l].at<0.001 {
+                        if let s=around.first(where:{$0.clip.path==n.layers[l].clip.path && abs($0.clip.end-n.layers[l].clip.start)<0.001}) {n.layers[l].clip.fadeIn=min(s.clip.fadeIn,n.layers[l].clip.length)}
+                    }
+                }
+                else if first {try n.cut(k,at+b,.first)}
+                else if last {try n.cut(k,at+a,.last)}
+                else {try n.cut(k,at+b,.split);try n.cut(k,at+a,.last)}
+            } catch {throw Failure.message("Z ujęcia \(o.item.label) musi zostać co najmniej 0,05 s z każdej strony cięcia. Całe ujęcie może usunąć tylko użytkownik.")}
+        }
+        func at(_ t:Double)->String {clock((t*1000).rounded()/1000+0.000001)}
+        for o in ops {
+            if let r=o.speed {
+                let part=o.item.clip.part(o.from,o.to),blur=blurs(o.item,o.from,o.to,r) ? r.blur.text(r.blur.on(part)):""
+                if holds(o.item,o.from,o.to,r) {lines.append(name(o.item)+" • "+at(o.from)+"–"+at(o.to)+": "+blur);continue}
+                lines.append(name(o.item)+" • prędkość "+at(o.from)+"–"+at(o.to)+": "+(r.start==r.end ? Proposal.times(r.start):Proposal.times(r.start)+" → "+Proposal.times(r.end))+(blur.isEmpty ? "":", "+blur))
+            }
+            else {lines.append(name(o.item)+" • usunięcie "+at(o.from)+"–"+at(o.to)+String(format:" (%.1f s)",o.to-o.from))}
+        }
+        if rough,ops.contains(where:{$0.speed != nil}) {lines.append("Zwolnienie może nie być płynne")}
+        if faint {lines.append(Blur.faint)}
+        if let early=ops.first {
+            if p.layers.contains(where:{$0.kind == .audio && $0.anchor==nil}) {lines.append("Muzyka zostaje w swoim miejscu na osi")}
+            if p.layers.contains(where:{$0.kind == .video && $0.anchor==nil && $0.at>early.item.start}) {lines.append("Przebitka bez ujęcia pod spodem zostaje w swoim miejscu na osi")}
+        }
+        for case .more(let x) in changes where x.late {
+            if case .replace(_,let film,_)=x {let f=try reach.film(film);known[f.label]=f.clip.name}
+            lines+=try x.apply(&n,reach,timed:timed,keeps:&keeps)
+        }
+        for (f,a,b,view) in added {
+            try n.appendExcerpt(f.clip,from:a,to:b)
+            if let view {n.clips[n.clips.count-1].setFraming(view,n.format)}
+            lines.append("Film "+f.label+" • dodanie "+clock(a)+"–"+clock(b)+String(format:" (%.1f s)",b-a))
+        }
+        for (f,t) in tunes {
+            guard t.at>=0,t.at<n.length-0.2 else {throw Failure.message(String(format:"Muzyka musi zacząć się przed końcem montażu, który po zmianach ma %.3f s. Najpierw dodaj ujęcia.",n.length))}
+            if t.instead==nil,let k=n.layers.firstIndex(where:{n.sort($0) == .muzyka}) {lines.append("Na osi jest już muzyka "+(n.numbers[n.layers[k].id] ?? "")+". Będzie słychać obie")}
+            let id=try n.addMusic(f.clip,at:t.at),k=n.layers.firstIndex{$0.id==id}!
+            let a=max(f.clip.start,t.from ?? f.clip.start),b=min(f.clip.end,t.to ?? f.clip.end),cut=t.at+b-a>n.length+0.01
+            n.layers[k].at=t.at;n.layers[k].clip.start=a;n.layers[k].clip.end=b
+            n.layers[k].clip.volume=t.volume;n.layers[k].clip.fadeIn=t.fadeIn
+            // Music cut by the end of the film should not stop abruptly.
+            n.layers[k].clip.fadeOut=t.fadeOut ?? (cut ? min(1.5,(n.length-t.at)/4):0)
+            lines.append("Muzyka "+f.label+" • od "+short(a)+" utworu, na osi od "+short(t.at)+", \(Int((t.volume*100).rounded()))%"+(t.instead.map{", zamiast "+$0.uppercased()} ?? ""))
+        }
+        guard gone.isDisjoint(with:heard),gone.isDisjoint(with:paced) else {throw Failure.message("Ten sam dźwięk jest w tej propozycji usuwany i zmieniany.")}
+        names=Dictionary((added.map{$0.0}+tunes.map{$0.0}+filmed).map{($0.label,$0.clip.name)},uniquingKeysWith:{a,_ in a}).merging(known){a,_ in a}
+        self.keeps=keeps
+        guard n != p || !keeps.isEmpty else {throw Failure.message("Te ustawienia już obowiązują. Nie ma czego zmieniać.")}
+        try n.validate()
+        base=p;result=n;self.lines=lines;self.changes=changes;self.reach=reach
+        self.title=Proposal.text(title,80);self.reason=Proposal.text(reason,600)
+        guard !self.title.isEmpty else {throw Failure.message("Podaj krótki tytuł propozycji.")}
+    }
+    static func differences(_ a:Grade,_ b:Grade)->[String] {
+        var d:[String]=[]
+        for (name,key) in GradeText.simple where abs(a[keyPath:key]-b[keyPath:key])>0.0001 {d.append(name.replacingOccurrences(of:"swiatla",with:"światła").replacingOccurrences(of:"odcien",with:"odcień")+" "+number(a[keyPath:key])+" → "+number(b[keyPath:key]))}
+        for (name,key) in GradeText.wheels where a[keyPath:key] != b[keyPath:key] {d.append("koło "+name.replacingOccurrences(of:"swiatla",with:"światła").replacingOccurrences(of:"srednie",with:"średnie"))}
+        for (name,key) in GradeText.curves where a[keyPath:key] != b[keyPath:key] {d.append("krzywa "+name.uppercased())}
+        for i in 0..<8 {
+            let x=a.bands.isEmpty ? Band():a.bands[i],y=b.bands.isEmpty ? Band():b.bands[i]
+            let parts=[("odcień",x.hue,y.hue),("nasycenie",x.saturation,y.saturation),("jasność",x.light,y.light)].filter{abs($0.1-$0.2)>0.0001}
+            if !parts.isEmpty {d.append(Bands.names[i].lowercased()+": "+parts.map{$0.0+" "+number($0.1)+" → "+number($0.2)}.joined(separator:" i "))}
+        }
+        for i in 0..<max(a.masks.count,b.masks.count) {
+            guard i<b.masks.count else {d.append("usunięta maska \(i+1) (\(a.masks[i].title))");continue}
+            let y=b.masks[i],x=i<a.masks.count ? a.masks[i]:nil
+            if x==y {continue}
+            var bare=y;bare.grade=x?.grade ?? Grade()
+            var parts=x != nil && bare != x ? ["nowe miejsce lub kształt"]:[]
+            parts+=differences(x?.grade ?? Grade(),y.grade)
+            d.append((x==nil ? "nowa maska ":"maska ")+"\(i+1) (\(y.title))"+(parts.isEmpty ? "":": "+parts.joined(separator:" i ")))
+        }
+        for (name,key,_) in GradeText.finish where abs(a[keyPath:key]-b[keyPath:key])>0.0001 {d.append(name.replacingOccurrences(of:"wielkosc_",with:"wielkość ")+" "+Blur.percent(a[keyPath:key])+" → "+Blur.percent(b[keyPath:key]))}
+        if a.profile != b.profile {d.append(b.profile.map{"profil "+$0.title} ?? "bez profilu nagrania")}
+        if a.inputLut != b.inputLut {d.append(b.inputLut.map{"tabela od producenta „"+Luts.title($0)+"”"} ?? "bez tabeli od producenta")}
+        if a.lut != b.lut {d.append(b.lut.map{"LUT „"+Luts.title($0)+"” "+Blur.percent(b.lutAmount)} ?? "bez LUT")}
+        else if abs(a.lutAmount-b.lutAmount)>0.0001 {d.append("siła LUT "+Blur.percent(a.lutAmount)+" → "+Blur.percent(b.lutAmount))}
+        return d
+    }
+}
+// Names of grade settings in the assistant's language.
+enum GradeText {
+    static let simple:[(String,WritableKeyPath<Grade,Double>)]=[("ekspozycja",\.exposure),("temperatura",\.temperature),("odcien",\.tint),("kontrast",\.contrast),("swiatla",\.highlights),("cienie",\.shadows),("nasycenie",\.saturation)]
+    static let wheels:[(String,WritableKeyPath<Grade,Wheel>)]=[("cienie",\.lift),("srednie",\.gamma),("swiatla",\.gain)]
+    static let curves:[(String,WritableKeyPath<Grade,[Dot]>)]=[("rgb",\.master),("r",\.red),("g",\.green),("b",\.blue)]
+    static let finish:[(String,WritableKeyPath<Grade,Double>,ClosedRange<Double>)]=[("winieta",\.vignette,-1...1),("wielkosc_winiety",\.vignetteSize,0...1),("ziarno",\.grain,0...1),("wielkosc_ziarna",\.grainSize,0...1)]
+    static func write(_ g:Grade,luts:LutShelf=LutShelf())->[String:Any] {
+        var d:[String:Any]=[:]
+        for (n,k) in simple {d[n]=Assistant.round(g[keyPath:k])}
+        var w:[String:Any]=[:]
+        for (n,k) in wheels where g[keyPath:k] != Wheel() {let v=g[keyPath:k];w[n]=["x":Assistant.round(v.x),"y":Assistant.round(v.y),"poziom":Assistant.round(v.level)]}
+        if !w.isEmpty {d["kola"]=w}
+        var c:[String:Any]=[:]
+        for (n,k) in curves where !g[keyPath:k].isEmpty {c[n]=g[keyPath:k].map{[Assistant.round($0.x),Assistant.round($0.y)]}}
+        if !c.isEmpty {d["krzywe"]=c}
+        var b:[String:Any]=[:]
+        for (i,v) in g.bands.enumerated() where v != Band() {b[Bands.keys[i]]=["odcien":Assistant.round(v.hue),"nasycenie":Assistant.round(v.saturation),"jasnosc":Assistant.round(v.light)]}
+        if !b.isEmpty {d["barwy"]=b}
+        if !g.masks.isEmpty {d["maski"]=g.masks.map{write($0)}}
+        for (n,k,_) in finish where g[keyPath:k] != Grade()[keyPath:k] {d[n]=Assistant.round(g[keyPath:k])}
+        if let p=g.profile {d["profil"]=p.word}
+        if let l=g.inputLut {d["lut_wejsciowy"]=luts.label(l) ?? "ustawiony przez użytkownika"}
+        if let l=g.lut {d["lut"]=luts.label(l) ?? "ustawiony przez użytkownika";d["sila_lut"]=Assistant.round(g.lutAmount)}
+        return d
+    }
+    static func write(_ m:Mask)->[String:Any] {
+        var d:[String:Any]=["typ":m.title,"odwroc":m.invert]
+        for (n,k) in places where m.kind == .oval || !["szerokosc","wysokosc"].contains(n) {d[n]=Assistant.round(m[keyPath:k])}
+        if m.follow==true {d["sledz"]=true}
+        var g=write(m.grade);for (n,_) in simple where g[n] as? Double==0 {g[n]=nil}
+        d["korekcja"]=g;return d
+    }
+    static let places:[(String,WritableKeyPath<Mask,Double>)]=[("x",\.x),("y",\.y),("szerokosc",\.width),("wysokosc",\.height),("kat",\.angle),("miekkosc",\.soft)]
+    static func limits(_ n:String)->ClosedRange<Double> {n=="kat" ? -180...180:(["szerokosc","wysokosc"].contains(n) ? 0.05...2:0...1)}
+    static func mask(_ d:[String:Any]) throws->Mask {
+        guard let t=d["typ"] as? String,["gradient","owal"].contains(t),let g=d["korekcja"] as? [String:Any] else {throw Failure.message("Maska ma pola typ (gradient albo owal) i korekcja.")}
+        var m=Mask.fresh(t=="gradient" ? .gradient:.oval)
+        for (n,v) in d where !["typ","korekcja"].contains(n) {
+            if n=="odwroc" || n=="sledz" {guard let on=v as? NSNumber,CFGetTypeID(on)==CFBooleanGetTypeID() else {throw Failure.message("Pole \(n): true albo false.")};if n=="sledz" {m.follow=on.boolValue ? true:nil} else {m.invert=on.boolValue}}
+            else if let (_,k)=places.first(where:{$0.0==n}),m.kind == .oval || !["szerokosc","wysokosc"].contains(n) {m[keyPath:k]=try Assistant.number(v,n,limits(n))}
+            else {throw Failure.message("Nieznane pole maski „"+String(n.prefix(20))+"”.")}
+        }
+        guard g["maski"]==nil else {throw Failure.message("Maska nie może zawierać kolejnych masek.")}
+        guard (finish.map{$0.0}+["lut","sila_lut","profil","lut_wejsciowy"]).allSatisfy({g[$0]==nil}) else {throw Failure.message("Winieta, ziarno, profil i LUT działają na cały kadr, nie w masce.")}
+        if !g.isEmpty {m.grade=try read(g,over:Grade())}
+        return m
+    }
+    // Settings left out keep their present value.
+    static func read(_ raw:Any?,over old:Grade,luts:LutShelf=LutShelf()) throws->Grade {
+        guard let d=raw as? [String:Any],!d.isEmpty else {throw Failure.message("Brak ustawień w polu korekcja.")}
+        var g=old
+        // The LUT first: a new one starts at full strength unless told otherwise.
+        if let v=d["lut"] {
+            guard let label=v as? String else {throw Failure.message("Pole lut: oznaczenie z odczytaj_luty, np. L1, albo „brak”.")}
+            if label.lowercased()=="brak" {g.lut=nil;g.lutAmount=1}
+            else if let i=luts.items.first(where:{$0.label.lowercased()==label.lowercased()}) {if old.lut.map({LutShelf.tag($0) != LutShelf.tag(i.path)}) ?? true {g.lut=i.path;g.lutAmount=1}}
+            else {throw Failure.message("Nie ma LUT „"+String(label.prefix(12))+"”. Sprawdź odczytaj_luty.")}
+        }
+        if let v=d["profil"] {
+            guard let w=v as? String,w=="brak" || Profile.allCases.contains(where:{$0.word==w}) else {throw Failure.message("Pole profil: apple_log, apple_log_2, d_log albo brak. D-Log M nie ma profilu: użyj lut_wejsciowy z tabelą producenta.")}
+            g.profile=Profile.allCases.first{$0.word==w}
+            if g.profile != nil {g.inputLut=nil}
+        }
+        if let v=d["lut_wejsciowy"] {
+            guard let label=v as? String else {throw Failure.message("Pole lut_wejsciowy: oznaczenie z odczytaj_luty, np. L1, albo „brak”.")}
+            if label.lowercased()=="brak" {g.inputLut=nil}
+            else if let i=luts.items.first(where:{$0.label.lowercased()==label.lowercased()}) {
+                guard d["profil"]==nil || d["profil"] as? String=="brak" else {throw Failure.message("Podaj profil albo lut_wejsciowy, nie oba naraz.")}
+                g.profile=nil;if old.inputLut.map({LutShelf.tag($0) != LutShelf.tag(i.path)}) ?? true {g.inputLut=i.path}
+            } else {throw Failure.message("Nie ma LUT „"+String(label.prefix(12))+"”. Sprawdź odczytaj_luty.")}
+        }
+        if let v=d["sila_lut"] {
+            guard g.lut != nil else {throw Failure.message("Pole sila_lut działa tylko z LUT. Podaj też lut.")}
+            g.lutAmount=try Assistant.number(v,"sila_lut",0...1)
+        }
+        for (name,v) in d where !["lut","sila_lut","profil","lut_wejsciowy"].contains(name) {
+            if let (_,k,limit)=finish.first(where:{$0.0==name}) {g[keyPath:k]=try Assistant.number(v,name,limit)}
+            else if let (_,k)=simple.first(where:{$0.0==name}) {
+                let limit=name=="ekspozycja" ? 4.0:1.0
+                g[keyPath:k]=try Assistant.number(v,name,-limit...limit)
+            } else if name=="kola",let all=v as? [String:Any] {
+                for (part,raw) in all {
+                    guard let (_,k)=wheels.first(where:{$0.0==part}),let m=raw as? [String:Any],m.keys.allSatisfy(["x","y","poziom"].contains) else {throw Failure.message("Koła: cienie, srednie, swiatla z polami x, y, poziom.")}
+                    var w=g[keyPath:k]
+                    if let x=m["x"] {w.x=try Assistant.number(x,"x",-1...1)}
+                    if let y=m["y"] {w.y=try Assistant.number(y,"y",-1...1)}
+                    if let l=m["poziom"] {w.level=try Assistant.number(l,"poziom",-1...1)}
+                    g[keyPath:k]=w
+                }
+            } else if name=="barwy",let all=v as? [String:Any] {
+                for (part,raw) in all {
+                    guard let i=Bands.keys.firstIndex(of:part),let m=raw as? [String:Any],m.keys.allSatisfy(["odcien","nasycenie","jasnosc"].contains) else {throw Failure.message("Barwy: "+Bands.keys.joined(separator:", ")+" z polami odcien, nasycenie, jasnosc.")}
+                    let h=try m["odcien"].map{try Assistant.number($0,"odcien",-1...1)},s=try m["nasycenie"].map{try Assistant.number($0,"nasycenie",-1...1)},l=try m["jasnosc"].map{try Assistant.number($0,"jasnosc",-1...1)}
+                    g.bands=Bands.set(g.bands,i){if let h {$0.hue=h};if let s {$0.saturation=s};if let l {$0.light=l}}
+                }
+            } else if name=="maski" {
+                guard let list=v as? [[String:Any]],list.count<=Mask.most else {throw Failure.message("Pole maski: lista do \(Mask.most) masek.")}
+                g.masks=try list.enumerated().map{i,d in
+                    // A mask sent back unchanged keeps the user's exact values, without rounding.
+                    if i<old.masks.count,NSDictionary(dictionary:d)==NSDictionary(dictionary:write(old.masks[i])) {return old.masks[i]}
+                    return try mask(d)
+                }
+            } else if name=="krzywe",let all=v as? [String:Any] {
+                for (part,raw) in all {
+                    guard let (_,k)=curves.first(where:{$0.0==part}),let list=raw as? [[Any]],list.isEmpty || (2...16).contains(list.count),list.allSatisfy({$0.count==2}) else {throw Failure.message("Krzywe: rgb, r, g, b jako lista 2–16 punktów [x, y].")}
+                    g[keyPath:k]=try list.map{Dot(x:try Assistant.number($0[0],"x",0...1),y:try Assistant.number($0[1],"y",0...1))}.sorted{$0.x<$1.x}
+                }
+            } else {throw Failure.message("Nieznane ustawienie „"+String(name.prefix(20))+"”.")}
+        }
+        return g
+    }
+    // Start and end of one clip. Without the end, a clip that changes over time gets the same settings at both ends.
+    static func tint(_ start:Any?,_ end:Any?,over old:Tint,luts:LutShelf) throws->Tint {
+        guard start != nil || end != nil else {throw Failure.message("Brak ustawień w polu korekcja.")}
+        let from=try start.map{try read($0,over:old.from,luts:luts)} ?? old.from
+        if let end {
+            guard let d=end as? [String:Any],d["lut"]==nil,d["profil"]==nil,d["lut_wejsciowy"]==nil else {throw Failure.message("LUT jest wspólny dla całego ujęcia. W korekcja_koniec możesz zmienić tylko sila_lut.")}
+            let to=try read(end,over:from,luts:luts)
+            guard to.matches(from) else {throw Failure.message("W korekcja_koniec podaj tyle samo masek tego samego typu co na początku. Mogą mieć inne miejsce i ustawienia.")}
+            return Tint(from:from,to:to==from ? nil:to)
+        }
+        guard let was=old.to else {return Tint(from:from)}
+        let to=try read(start,over:was,luts:luts)
+        return Tint(from:from,to:to==from ? nil:to)
+    }
+}
+extension Project {
+    // One name for the user, on the timeline, and for the assistant: 1, 2… clips, P1… overlays, D1… separate sounds.
+    var numbers:[UUID:String] {
+        var d:[UUID:String]=[:],over=0,sound=0
+        for (i,c) in clips.enumerated() {d[c.id]=String(i+1)}
+        for l in layers {
+            if l.kind == .video {over+=1;d[l.id]="P\(over)"} else {sound+=1;d[l.id]="D\(sound)"}
+        }
+        return d
+    }
+}

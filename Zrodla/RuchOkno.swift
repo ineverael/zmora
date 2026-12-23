@@ -1,0 +1,116 @@
+import SwiftUI
+import AVFoundation
+
+extension Project {
+    // Something in it has to be worked out before it looks and sounds as set.
+    var prepares:Bool {
+        (clips+layers.map{$0.clip}).contains{$0.smooth || !$0.erased.isEmpty || $0.steady>0 || ($0.wind>0 && !$0.muted)} || layers.contains{$0.duck>0 && !$0.clip.muted}
+    }
+}
+// Progress of what is being worked out in the background, next to the switch that asked for it.
+struct WorkLine:View {
+    @ObservedObject var s:Studio
+    let stage:String
+    var body:some View {
+        if let x=s.smoothing,s.workStage==stage {
+            ProgressView(value:x.part).tint(.copper).accessibilityLabel(tr("Postęp: ")+stage)
+            HStack {Text(stage+"  •  \(Int(x.part*100))%").font(.small).foregroundColor(.faint).monospacedDigit();Spacer();Button(tr("Przerwij")){s.stopSmooth()}.controlSize(.small)}
+        } else if let p=s.smoothProblem,s.workStage==stage {
+            Text(p).font(.small).foregroundColor(.warn).fixedSize(horizontal:false,vertical:true)
+            Button(tr("Spróbuj ponownie")){s.makeSmooth(again:true)}.controlSize(.small)
+        }
+    }
+}
+struct SteadyTools:View {
+    @ObservedObject var s:Studio
+    let clip:Clip
+    static var levels:[(Double,String)] {[(0,tr("Brak")),(0.3,tr("Lekko")),(0.6,tr("Średnio")),(1,tr("Mocno"))]}
+    var body:some View {
+        VStack(alignment:.leading,spacing:8) {
+            Heading(tr("Stabilizacja"))
+            Segments(Binding(get:{SteadyTools.levels.min{abs($0.0-clip.steady)<abs($1.0-clip.steady)}!.0},set:{v in s.smoothProblem=nil;s.change{$0.steady=v}}),SteadyTools.levels).controlSize(.small).disabled(!s.ready)
+                .help(tr("Wygładza drgania kamery. Im mocniej, tym większe przybliżenie obrazu. Liczy to Twój Mac, bez internetu."))
+            WorkLine(s:s,stage:Prep.Kind.shake.stage)
+            if clip.steady>0,s.smoothing==nil,s.smoothProblem==nil,let k=PrepShelf.shared.steady(clip) {
+                Text(tr("Obraz przybliżony o \(Int(((k.zoom-1)*100).rounded()))%, żeby nie było widać brzegów.")).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)
+            }
+        }
+    }
+}
+struct WindTools:View {
+    @ObservedObject var s:Studio
+    let clip:Clip
+    var body:some View {
+        Dial(title:tr("Usuń wiatr"),value:clip.wind,range:0...1,scale:100,format:{"\(Int(($0*100).rounded()))%"}){v in s.smoothProblem=nil;s.change{$0.wind=(v*10).rounded()/10}}
+            .help(tr("Ścisza szum wiatru w mikrofonie. Mowa zostaje."))
+    }
+}
+// Music that gives way to speech, and music heard only while editing.
+struct MusicTools:View {
+    @ObservedObject var s:Studio
+    let layer:Layer
+    private func set(_ f:(inout Layer)->Void) {s.attempt{p in if let i=p.layers.firstIndex(where:{$0.id==layer.id}) {f(&p.layers[i])}}}
+    var body:some View {
+        VStack(alignment:.leading,spacing:8) {
+            Dial(title:tr("Ścisz pod mową"),value:layer.duck,range:0...1,scale:100,format:{"\(Int(($0*100).rounded()))%"}){v in s.smoothProblem=nil;set{$0.duck=v}}
+                .help(tr("Muzyka cichnie, gdy ktoś mówi w ujęciu, i wraca po ostatnim słowie."))
+            WorkLine(s:s,stage:Prep.Kind.speech.stage)
+            Toggle(tr("Tylko do montażu"),isOn:Binding(get:{layer.guide},set:{v in set{$0.guide=v}})).font(.small)
+                .help(tr("Dźwięk gra w podglądzie, ale nie trafi do gotowego filmu. Dodasz go potem na przykład w Instagramie."))
+            if layer.guide {Text(s.project.songStart.map{tr("Tego dźwięku nie będzie w pliku. W Instagramie ustaw początek utworu na \(MusicTools.minutes($0)).")} ?? tr("Tego dźwięku nie będzie w pliku. Utwór nie zaczyna się razem z filmem, więc przesuń go na początek osi, jeśli chcesz dodać go w Instagramie."))
+                .font(.small).foregroundColor(.copper).fixedSize(horizontal:false,vertical:true)}
+        }
+    }
+    static func minutes(_ t:Double)->String {String(format:"%d:%04.1f",Int(t)/60,t-Double(Int(t)/60*60)).replacingOccurrences(of:".",with:comma)}
+}
+extension Studio {
+    // Framing the tools edit now: of the beginning or of the end of a clip.
+    func framingNow(_ c:Clip)->Framing {(frameEnd ? c.framingEnd(slot):nil) ?? c.framing(slot)}
+    func framed(_ c:Clip,_ f:Framing,_ here:Slot)->Clip {
+        var n=c
+        if frameEnd,c.framingEnd(here) != nil {n.setFramingEnd(f,here);if c.framing(here).fit != f.fit {var a=c.framing(here);a.fit=f.fit;n.setFraming(a,here)}}
+        else {n.setFraming(f,here);if var e=c.framingEnd(here) {e.fit=f.fit;n.setFramingEnd(e,here)}}
+        return n
+    }
+    func moveFrame(_ on:Bool) {
+        let here=slot;frameEnd=false
+        change{c in c.setFramingEnd(on ? c.framing(here):nil,here)}
+        if on {showFrameEnd(true)}
+    }
+    // Stands where the edited framing is the only one in the picture.
+    func showFrameEnd(_ end:Bool) {
+        frameEnd=end;draftFraming=nil
+        guard ready,let c=target else {return}
+        pause()
+        let start:Double,length:Double
+        if let l=chosen {guard let v=project.visible(l) else {return};start=v.0;length=v.1.length} else {start=project.offset(index);length=c.length}
+        seek(end ? start+max(0,length-1.0/Double(project.fps)):start)
+    }
+    // A quick approach or retreat, from one press.
+    func slowZoom(_ near:Bool) {
+        let here=slot;frameEnd=false
+        change{c in
+            var a=c.framing(here),b=a
+            if near {b.zoom=min(4,a.zoom*1.15)} else {b.zoom=max(1,a.zoom);a.zoom=min(4,a.zoom*1.15)}
+            c.setFraming(a,here);c.setFramingEnd(b,here)
+        }
+    }
+}
+struct FrameMoveTools:View {
+    @ObservedObject var s:Studio
+    let clip:Clip
+    var body:some View {
+        let on=clip.framingEnd(s.slot) != nil
+        Toggle(tr("Ruch kadru w ujęciu"),isOn:Binding(get:{on},set:{s.moveFrame($0)})).font(.small).disabled(!s.ready || clip.frameFollows)
+            .help(tr("Kadr przechodzi równo od ustawień z początku do ustawień z końca ujęcia"))
+        if on {
+            Segments(Binding(get:{s.frameEnd},set:{s.showFrameEnd($0)}),[(false,tr("Początek")),(true,tr("Koniec"))]).controlSize(.small)
+            Text(s.frameEnd ? tr("Ustawiasz kadr na końcu ujęcia."):tr("Ustawiasz kadr na początku ujęcia.")).font(.small).foregroundColor(.faint)
+        } else {
+            HStack(spacing:4) {
+                Button(tr("Powolny najazd")){s.slowZoom(true)}
+                Button(tr("Powolny odjazd")){s.slowZoom(false)}
+            }.controlSize(.small).disabled(!s.ready || clip.frameFollows)
+        }
+    }
+}

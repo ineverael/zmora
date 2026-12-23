@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Zmora: about the program</title>
+<meta name="claude:search" content="About Zmora, a video editor for the Mac with an AI assistant, in English.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#161616;--deep:#0d0d0d;--key:#2b2b2b;--line:#343434;--ink:#ecebe9;--soft:#b3b0ad;--copper:#d98a5c;--steel:#8a9cb0}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:68px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+section,header,footer{padding:clamp(36px,5vw,76px) max(16px,calc((100vw - 1240px)/2),4vw)}
+.deep{background:var(--deep)}
+h1,h2{font-weight:600;line-height:1.05;margin:0;letter-spacing:-.02em;text-wrap:balance}h1{font-size:clamp(34px,5vw,52px)}h2{font-size:clamp(30px,4vw,42px)}
+h3{font-size:19px;font-weight:600;margin:0 0 6px}p{margin:0 0 14px;max-width:66ch}.lead{color:var(--soft);margin-top:14px}
+img{display:block;max-width:100%;height:auto;border-radius:10px}a{color:var(--copper)}
+header{padding-bottom:0;background:linear-gradient(#54423a,#241b18 70%,var(--deep))}
+.brand{display:flex;gap:18px;align-items:center;margin-bottom:22px}.brand img{width:84px}.brand b{font-weight:500;font-size:22px;letter-spacing:.2em}
+header .lead{color:#e2d3ca;font-size:19px}header>img{margin-top:30px;border-radius:12px 12px 0 0;width:100%}
+nav{position:sticky;top:0;z-index:2;background:#111;border-block:1px solid var(--line);display:flex;gap:4px;overflow-x:auto;padding:6px max(12px,calc((100vw - 1240px)/2),4vw)}
+nav a{flex:none;color:var(--ink);text-decoration:none;padding:10px 12px;border-radius:8px}nav a:hover{background:var(--key)}
+.k,button{display:inline-flex;align-items:center;justify-content:center;gap:6px;font:500 15px/1.2 "Instrument Sans",system-ui,sans-serif;color:var(--ink);background:linear-gradient(#3b3b3b,#282828);border:1px solid #090909;border-radius:7px;box-shadow:inset 0 1px #ffffff1c;padding:8px 14px}
+button{min-height:44px;cursor:pointer}.cu,button[aria-pressed=true]{background:linear-gradient(#da8f64,#b0633d);color:#170b04}.st{background:linear-gradient(#94a6b9,#71859a);color:#0c1116}
+:focus-visible{outline:2px solid var(--copper);outline-offset:2px}
+.tog{width:38px;height:20px;border-radius:10px;background:linear-gradient(#e29a6f,#b0633d);box-shadow:0 0 10px #d98a5c55;display:inline-block}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);margin-top:32px;align-items:start}
+.side{display:grid;grid-template-columns:minmax(0,1fr) 306px;gap:clamp(24px,4vw,64px);margin-top:32px;align-items:start}
+.list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:26px 32px;margin-top:32px}.list p,.side p,ol p{color:var(--soft);margin:0}
+.side .list{margin-top:28px}.n{white-space:nowrap;font-size:13px;font-weight:500;color:#f0b48f;border:1px solid #8a5439;border-radius:5px;padding:1px 6px;margin-left:6px}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}figure{margin:0}figcaption{font-size:14px;color:var(--soft);margin-top:10px}
+.stage{height:min(52vw,440px);display:flex;align-items:center;justify-content:center;background:#000;border-radius:10px;overflow:hidden}.stage img{height:100%;object-fit:cover;border-radius:0}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:0 44px;margin-top:26px}.keys>div{display:grid;grid-template-columns:160px 1fr;gap:16px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line)}.keys>div>:first-child{justify-self:start}.keys p{margin:0;color:var(--soft);font-size:16px}
+ol{counter-reset:s;list-style:none;padding:0;margin:22px 0 0;display:grid;gap:18px}ol>li{counter-increment:s;display:grid;grid-template-columns:36px 1fr;gap:14px}ol>li::before{content:counter(s);width:36px;height:36px;border-radius:50%;background:var(--key);color:var(--copper);display:grid;place-items:center;font-weight:600}
+.flow{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:24px}
+.ask{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:10px;margin-top:18px}.ask button{justify-content:space-between;text-align:left;font:15px/1.45 "JetBrains Mono",ui-monospace,monospace;background:#000;border-color:var(--line);padding:12px 14px}.ask i{font:500 14px "Instrument Sans",sans-serif;color:var(--copper);flex:none}
+ul{padding-left:20px;margin:0;color:var(--soft)}li{margin-bottom:7px}ol>li{margin:0}
+kbd{font:500 14px "Instrument Sans",system-ui;background:var(--key);border:1px solid #474747;border-bottom-width:3px;border-radius:6px;padding:4px 9px;white-space:nowrap}
+.sub{margin-top:52px}.sm{border:1px solid var(--line)}
+@media(max-width:820px){.two,.side{grid-template-columns:minmax(0,1fr)}.side>img{width:306px}}
+@media(max-width:480px){.keys>div{grid-template-columns:minmax(0,1fr);gap:8px}}
+</style></head><body>
+<header><div class="brand"><img src="obrazy/ikona.png" alt="Zmora icon: a copper moth with lenses on its wings" width="84" height="84"><b>ZMORA</b></div>
+<p style="color:var(--soft);margin:0 0 16px">Editing of picture, motion and audio in one place</p>
+<h1>A video editor for the Mac that you can tell what to do</h1>
+<p class="lead">Edit by hand or write to the AI assistant. It proposes, you look at before and after, and you decide. Editing works without the internet, and Zmora never changes your original films.</p>
+<img src="obrazy/i-okno-en.jpg" width="1440" height="900" alt="Zmora window: library on the left, preview in the middle, tools on the right, timeline at the bottom"></header>
+<nav aria-label="Sections"><a href="#nowe">New</a><a href="#okno">Window</a><a href="#montaz">Editing</a><a href="#kolor">Color</a><a href="#ruch">Picture and motion</a><a href="#dzwiek">Sound</a><a href="#ai">AI assistant</a><a href="#eksport">Export</a><a href="#skroty">Shortcuts</a><a href="#stan">Good to know</a></nav>
+
+<section id="nowe" class="deep"><h2>New in 1.8</h2>
+<div class="list">
+<div><h3>Microphone in the chat</h3><p>Say what to change. The text appears in the message field, and you send it.</p></div>
+<div><h3>Polish and English</h3><p>Change the language in Zmora → Settings…, without restarting.</p></div>
+<div><h3>User guide</h3><p>A chapter for every part of the program, with examples. It is in the Zmora and Help menus.</p></div>
+<div><h3>AI changes on the timeline</h3><p>Color shows what will change. You can accept only a part of a proposal.</p></div>
+<div><h3>Remembered style</h3><p>Lasting rules the AI follows in every film.</p></div>
+<div><h3>Photos on the timeline</h3><p>With the time you choose and a slow push-in.</p></div>
+<div><h3>Check before export</h3><p>Zmora points out a black frame, cut-off sound or a covered title.</p></div>
+<div><h3>Even loudness</h3><p>The whole film plays as loud as Instagram and YouTube expect.</p></div>
+<div><h3>New name and icon</h3><p>Lumora is now ZMORA. Projects and settings stay.</p></div>
+</div></section>
+
+<section id="okno"><h2>One window, four places</h2>
+<p class="lead">Your films are on the left, the preview in the middle, tools in three tabs on the right, and the timeline at the bottom. Features marked <span class="n" style="margin:0">1.7</span> came in version 1.7.</p>
+<div class="keys" id="keys"></div>
+<p style="margin-top:26px;color:var(--soft)">The program works in Polish and English: Zmora → Settings… Every part is described step by step in Zmora → “User guide”.</p></section>
+
+<section id="montaz" class="deep"><h2>Editing by dragging</h2>
+<p class="lead">Drag a film to the timeline, trim it by its edge and change the order by its middle. Gaps close by themselves, and sound and titles travel with their clip.</p>
+<figure style="margin-top:28px"><div class="scroll" style="overflow-x:auto"><img src="obrazy/i-os-en.jpg" width="1440" height="246" style="min-width:860px" alt="Timeline with title N1, overlay P1, clips 1 to 4 and music D1"></div><figcaption>Every item has a number: clips 1, 2…, overlays P1, sounds D1, titles N1. The assistant knows the same numbers, so you can simply write “change clip 4”.</figcaption></figure>
+<div class="list">
+<div><h3>Films from the disk and from Photos</h3><p>Also from iCloud, with visible download progress.</p></div>
+<div><h3>Photos on the timeline</h3><p>A photo lies there like a clip, with the time you choose and a slow push-in.</p></div>
+<div><h3>Overlays and split screen</h3><p>A film above a film, or 2–3 films side by side.</p></div>
+<div><h3>Transitions</h3><p>Dissolve, through black and through white.</p></div>
+<div><h3>Titles</h3><p>Three looks, your own place and size, and a whole SRT file at once.</p></div>
+<div><h3>Swapping clips <span class="n">1.7</span></h3><p>Drop one clip on the middle of another. A film from the library replaces a clip and keeps its color.</p></div>
+<div><h3>Cinema bars <span class="n">1.7</span></h3><p>Black bars slide in from the top and bottom, also exactly for an overlay.</p></div>
+<div><h3>Selecting several <span class="n">1.7</span></h3><p>Copy, paste and duplicate several clips at once.</p></div>
+</div></section>
+
+<section id="kolor"><h2>Color: from one click to curves</h2>
+<div class="side"><div><figure><img id="look" src="obrazy/styl-bez.jpg" width="1200" height="675" alt="Ridge flight, no style"><div class="pick" id="styles" role="group" aria-label="Color style"></div><figcaption>Click a style. Zmora made every picture, with the style at full strength. In the program you set the strength.</figcaption></figure>
+<div class="list">
+<div><h3>Dials</h3><p>Exposure, contrast, highlights, shadows, temperature, tint and saturation.</p></div>
+<div><h3>Wheels, curves and colors</h3><p>Change eight colors separately, for example only the sky or the greens.</p></div>
+<div><h3>Masks</h3><p>A gradient or an oval, up to four in a clip. The color changes only there.</p></div>
+<div><h3>LUT tables</h3><p>Load your own .cube files and set the strength.</p></div>
+<div><h3>LOG footage</h3><p>Apple Log and Apple Log 2. D-Log from DJI <span class="n">1.7</span> Zmora recognizes Apple Log in an iPhone file by itself <span class="n">1.7</span></p></div>
+<div><h3>Effects <span class="n">1.7</span></h3><p>Glow, halation, light leaks, dust, color fringe, VHS tape.</p></div>
+</div></div><img class="sm" src="obrazy/i-kolor-en.jpg" width="306" height="1144" alt="The Color tab: histogram, styles, color versions, masks and dials"></div></section>
+
+<section id="ruch" class="deep"><h2>Picture and motion</h2>
+<div class="side"><div><figure><div class="stage"><img id="frame" src="obrazy/styl-bez.jpg" alt="Frame in the chosen format" style="aspect-ratio:16/9"></div><div class="pick" id="formats" role="group" aria-label="Film format"></div><figcaption>One project, four shapes. Each remembers its own framing, so the phone version does not spoil the horizontal one.</figcaption></figure>
+<div class="list">
+<div><h3>“On person” framing</h3><p>Zmora finds a person and frames them.</p></div>
+<div><h3>Tracking</h3><p>The frame, a mask or the blur center follows a cyclist or another object.</p></div>
+<div><h3>Speed</h3><p>Constant, or changing smoothly within the clip.</p></div>
+<div><h3>Smooth slow motion</h3><p>When frames are missing, Zmora makes them.</p></div>
+<div><h3>Motion blur</h3><p>A streak, or a zoom blur with a sharp point in the middle.</p></div>
+<div><h3>Stabilization and push-in <span class="n">1.7</span></h3><p>Calms shake and slowly moves the frame closer.</p></div>
+<div><h3>Removing an object <span class="n">1.7</span></h3><p>Draw around a bird, a piece of litter or a spot. Zmora shows a test and says whether the background can be restored. Your Mac does the work. When the background was never visible, an AI model that you download with a button (40 MB) draws it.</p></div>
+</div></div><img class="sm" src="obrazy/i-ujecie-en.jpg" width="306" height="1180" alt="The Clip tab: frame, stabilization, tracking, sound and speed"></div></section>
+
+<section id="dzwiek"><h2>Sound and cuts to music</h2>
+<p class="lead">Zmora finds the beats of the music and draws them on the timeline. Cuts snap to them.</p>
+<div class="list">
+<div><h3>Music</h3><p>Where the track starts, volume, fade in and fade out.</p></div>
+<div><h3>Ambient sounds</h3><p>A search for free CC0 recordings, such as wind in trees, once you allow the internet.</p></div>
+<div><h3>Wind removal <span class="n">1.7</span></h3><p>One dial reduces wind noise in the microphone.</p></div>
+<div><h3>Music under speech <span class="n">1.7</span></h3><p>It goes quiet by itself when someone speaks.</p></div>
+<div><h3>Editing only <span class="n">1.7</span></h3><p>The track plays in the preview but does not go into the file. Add it later in Instagram.</p></div>
+<div><h3>Tapping the rhythm <span class="n">1.7</span></h3><p>Play the track on your phone and tap its rhythm. Cuts will land on your taps.</p></div>
+</div></section>
+
+<section id="ai" class="deep"><h2>The AI assistant proposes, you approve</h2>
+<ol class="flow">
+<li><div><h3>You write or speak</h3><p>In a plain sentence, what should change.</p></div></li>
+<li><div><h3>The AI measures</h3><p>Picture, sound, rhythm and movement.</p></div></li>
+<li><div><h3>You get a proposal</h3><p>A list of changes. The film is still untouched.</p></div></li>
+<li><div><h3>You see before and after</h3><p>Then you click “Apply” or “Reject”. One ⌘Z undoes it all.</p></div></li></ol>
+<div class="two" style="align-items:center"><img src="obrazy/i-przedpo-en.jpg" width="756" height="669" alt="Comparison window with the buttons Before, After, Reject and Apply">
+<div><h3>What you can ask for</h3><p style="color:var(--soft);margin:0">Click to copy.</p><div class="ask" id="ask"></div></div></div>
+
+<div class="list"><div><h3>Changes show on the timeline</h3><p>Color shows what will be added, changed and removed. You can accept only a part, for example just the color.</p></div><div><h3>Speaking instead of typing</h3><p>Click the microphone by the chat and say what to change. macOS turns speech into text, and on many Macs it does so through Apple's servers.</p></div><div><h3>Remembered style</h3><p>Lasting rules for every film, for example “few transitions”. A new one is saved only when you agree.</p></div></div>
+
+<h2 class="sub">Two ways to connect</h2>
+<div class="two">
+<div><h3>Chat inside Zmora <span class="n">1.7</span></h3><p style="color:var(--soft)">Use your Claude or ChatGPT subscription, or your own API key. With a subscription Zmora uses that company's official program and does not see the password. With a key you pay the company for questions.</p>
+<ol><li><p>Open the tab <span class="k cu">AI</span></p></li><li><p>Subscription: click <span class="k st">I have a Claude subscription</span> or <span class="k">I have a ChatGPT subscription</span> and follow three steps on the screen</p></li><li><p>API key: choose <span class="k">Claude</span> or <span class="k">OpenAI</span>, paste the key and click <span class="k">Save</span>. The link “Where to get a Claude key” leads to the right page. The key stays in the macOS keychain.</p></li><li><p>Write what to change and click <span class="k cu">Send</span></p></li></ol>
+<img class="sm" src="obrazy/i-czat-en.jpg" width="330" height="850" style="margin-top:26px" alt="A proposal and the conversation in the AI tab"></div>
+<div><h3>Claude or Codex from outside</h3><p style="color:var(--soft)">You write in Claude, Claude Code or Codex, and the changes appear in Zmora. No API key is needed.</p>
+<ol><li><p>In the AI tab turn on <span class="tog" role="img" aria-label="switch turned on" style="vertical-align:middle"></span> “Connection to the assistant”</p></li><li><p>Click <span class="k">Copy connection settings</span> and choose your program</p></li><li><p>Paste them in the settings of that program. You do this once.</p></li><li><p>Start a new conversation and write what to change. Zmora has to be open.</p></li></ol>
+<img class="sm" src="obrazy/i-zgody-en.jpg" width="330" height="710" style="margin-top:26px" alt="Permissions, connection from outside and films to look through"><p style="font-size:14px;color:var(--soft);margin-top:10px">You can detach the AI panel as its own window and place it next to the preview. <span class="n">1.7</span></p></div></div>
+
+<div class="two sub"><div><h3>What the AI sees</h3><ul><li>Measurements, the layout of the timeline, the text of titles and names of markers</li><li>Simple words about the picture, for example “bicycle” or “forest”</li><li>Films from the library that you tick</li><li>Frames of the film only after you turn on “Allow sending frames”. They then go to the company that runs the AI.</li></ul></div>
+<div><h3>What the AI cannot do</h3><ul><li>Change the film without your “Apply”</li><li>Export the film or delete files</li><li>See file names or library films you have not ticked</li><li>Hear sound the way a person does. It only measures loudness and rhythm.</li></ul></div></div></section>
+
+<section id="eksport"><h2>Export without guessing the settings</h2>
+<div class="two" style="align-items:center"><img src="obrazy/i-eksport-en.jpg" width="540" height="407" alt="Export window with the settings Film 1080p, Instagram, 4K and Custom">
+<div><p>You choose where the film will go, and Zmora picks the rest and shows the expected size. It also warns you when a film for a reel is horizontal.</p><ul><li>Film 1080p, Instagram, 4K or custom settings</li><li>30 or 60 frames per second</li><li>MP4 or MOV, H.264 or HEVC, 10 bit and HDR</li><li>The option “Also add to Photos”</li></ul></div></div>
+<div class="list"><div><h3>Check before export</h3><p>Zmora warns about a black frame, cut-off sound, too much enlargement and a covered title.</p></div><div><h3>Even loudness</h3><p>The whole film is as loud as on Instagram and YouTube, about −14 LUFS.</p></div><div><h3>A slower Mac</h3><p>Light copies for the preview (proxies). The export still uses the originals.</p></div><div><h3>Order on the disk</h3><p>You see the space used and move unneeded files to the Trash.</p></div><div><h3>Another computer</h3><p>“Pack with films…” gathers the project and its films in one place.</p></div></div></section>
+
+<section id="skroty" class="deep"><h2>Keyboard shortcuts</h2><div class="keys" id="short"></div></section>
+
+<section id="stan"><h2>Good to know before you start</h2>
+<div class="two"><div><h3>What Zmora does not do</h3><ul><li>It does not make subtitles from speech</li><li>It does not download music from Instagram</li><li>It does not export ProRes</li><li>It cannot cleanly remove water, branches close to the camera or an object filling half the frame</li><li>There is no version for phones or Windows</li></ul></div>
+<div><h3>Requirements</h3><ul><li>macOS 13 or newer</li><li>A Mac with an Intel processor or Apple Silicon</li><li>AI assistant: a Claude or ChatGPT subscription, or your own API key</li><li>The internet only for the AI assistant, films from iCloud, ambient sounds, speech recognition and downloading the AI fill model (40 MB)</li><li>Disk space for copies of films from Photos and light copies for the preview</li></ul></div></div></section>
+<footer class="deep" style="padding-block:28px;color:var(--soft);font-size:14px"><p style="margin:0 0 8px;color:var(--ink)">Author: Bartłomiej Misiarz</p><p style="margin:0 0 8px">© 2026 Bartłomiej Misiarz. Free software under the GNU GPL 3.0 license, without warranty. The full text is in the LICENSE file supplied with the program.</p>As of 23 December 2026. The landscapes and the conversation with the AI are examples.</footer>
+<script>{
+const $=i=>document.getElementById(i),
+keys=[['<span class="k">Import…</span>','Adds films, photos and music from the disk'],['<span class="k">From Photos…</span>','Opens your albums and copies only the films and photos you choose'],['<span class="k cu">Export…</span>','Saves the finished film'],['<span class="k">16:9 • horizontal ⌄</span>','Changes the shape of the film, for example for the phone'],['<span class="k">Split</span>','Cuts the clip at the playhead'],['<span class="k">Add ⌄</span>','Inserts a title and more'],['<span class="tog" role="img" aria-label="Switch turned on"></span>','A copper switch is on, a grey one is off'],['<span class="k st">Proxy</span>','A lighter preview for a slower Mac']],
+short=[['Space','Play or pause'],['⌘ Z','Undo'],['⇧ ⌘ Z','Redo'],['⌘ B','Split the clip'],['Delete','Remove what is selected'],['I / O','Set start and end'],['M','Marker'],['⌘ T','Title'],['⌘ I','Import'],['⌘ S','Save'],['⌘ E','Export'],['⌘ D','Duplicate the clip <span class="n">1.7</span>']],
+row=([a,b])=>`<div>${a}<p>${b}</p></div>`;
+$('keys').innerHTML=keys.map(row).join('');$('short').innerHTML=short.map(([a,b])=>row([`<kbd>${a}</kbd>`,b])).join('');
+const pick=(box,all,run)=>{box.innerHTML=all.map((x,i)=>`<button type="button" aria-pressed="${!i}">${x[1]}</button>`).join('');[...box.children].forEach((b,i)=>b.onclick=()=>{[...box.children].forEach(o=>o.setAttribute('aria-pressed',o===b));run(all[i])})};
+const looks=[['bez','No style'],['mroczny','Moody'],['filmowy','Cinematic'],['zachod','Sunset'],['reklama','Commercial'],['mgla','Mist'],['czarnobialy','Black and white']];
+pick($('styles'),looks,x=>{$('look').src=`obrazy/styl-${x[0]}.jpg`;$('look').alt='Ridge flight, style: '+x[1]});
+pick($('formats'),[['16/9','16:9 horizontal'],['9/16','9:16 phone'],['4/5','4:5 post'],['1/1','1:1 square']],x=>$('frame').style.aspectRatio=x[0]);
+const ask=['Pick the best parts and make 40 seconds for the phone','Match the cuts to the music','Even out the colors and give it a dark, cinematic look','Speed up the dull part of clip 3','Add a title at the start'];
+$('ask').innerHTML=ask.map(x=>`<button type="button"><span>${x}</span><i aria-live="polite">Copy</i></button>`).join('');
+[...$('ask').children].forEach((b,i)=>b.onclick=async()=>{const t=b.lastChild;try{const w=window.webkit?.messageHandlers?.copy;if(w)w.postMessage(ask[i]);else await navigator.clipboard.writeText(ask[i]);t.textContent='Copied'}catch{t.textContent='It did not work'}setTimeout(()=>t.textContent='Copy',1600)});
+}</script></body></html>

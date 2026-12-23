@@ -1,0 +1,88 @@
+import SwiftUI
+import AVFoundation
+
+extension Studio {
+    static let erasing="Usuwam obiekt"
+    var smoothStore:SmoothStore {SmoothStore(folder:proxies.folder)}
+    // Makes missing frames after the montage has been still for a moment. The preview works on ordinary frames until then.
+    func makeSmooth(again:Bool=false) {
+        if again {smoothProblem=nil}
+        smoothTask?.cancel()
+        let p=project,store=smoothStore
+        guard smoothProblem==nil,p.prepares,eraser.part==nil else {
+            smoothing=nil
+            if !p.prepares {smoothProblem=nil}
+            return
+        }
+        smoothTask=Task {
+            var made=false
+            do {
+                let clean=EraseStore(folder:store.folder),gone=clean.missing(await p.eraseNeeds())
+                var first=store.missing(await p.smoothNeeds(erased:clean));let prep=PrepStore(folder:store.folder),wants=prep.missing(await p.preps())
+                if first.isEmpty,wants.isEmpty,gone.isEmpty {if !Task.isCancelled {smoothing=nil};return}
+                try await Task.sleep(nanoseconds:900_000_000)
+                for need in wants where prep.find(need)==nil {
+                    workStage=need.kind.stage;smoothing=(0,1)
+                    try await prep.make(need,progress:{x in Task {@MainActor in if let was=self.smoothing,self.workStage==need.kind.stage,!(self.smoothTask?.isCancelled ?? true) {self.smoothing=(max(x,was.part),1)}}})
+                    made=true
+                }
+                for need in gone where clean.find(need)==nil {
+                    workStage=Studio.erasing;smoothing=(0,1);eraser.began=Date();let painter=try paintModel.painter()
+                    let work=Task.detached(priority:.medium){try await EraseMaker.make(need,in:clean,painter:painter,rest:{while await self.playing,!Task.isCancelled {try? await Task.sleep(nanoseconds:200_000_000)}},progress:{x in Task {@MainActor in if let was=self.smoothing,self.workStage==Studio.erasing,!(self.smoothTask?.isCancelled ?? true) {self.smoothing=(max(x,was.part),1)}}})}
+                    _=try await withTaskCancellationHandler{try await work.value} onCancel:{work.cancel()};made=true
+                }
+                // Missing frames are made from films that no longer show the object.
+                if !gone.isEmpty {first=store.missing(await p.smoothNeeds(erased:clean))}
+                if !first.isEmpty {workStage="Dorabiam klatki"}
+                for (n,need) in first.enumerated() where store.find(need)==nil {
+                    smoothing=(0,first.count-n)
+                    // Half a second more on both sides, so a small change of the edges needs no new file.
+                    var wide=need
+                    if let m=try? await MediaCache.shared.get(need.path),!need.path.contains("/usuniete-") {wide=SmoothStore.Need(path:need.path,from:max(m.range.start.seconds,need.from-0.5),to:min(m.range.end.seconds,need.to+0.5),times:need.times)}
+                    _=try await SmoothMaker.make(wide,in:store,progress:{x in Task {@MainActor in if self.smoothing?.left==first.count-n,!(self.smoothTask?.isCancelled ?? true) {self.smoothing=(max(x,self.smoothing!.part),first.count-n)}}})
+                    made=true
+                }
+                try Task.checkCancellation()
+                smoothing=nil
+                // The new picture comes when nothing is played or built.
+                while made,playing || busy {try await Task.sleep(nanoseconds:200_000_000)}
+                if made,ready {prepare(project)}
+            } catch is CancellationError {}
+            catch {if !Task.isCancelled {smoothing=nil;smoothProblem=error.localizedDescription}}
+        }
+    }
+    func stopSmooth() {smoothTask?.cancel();smoothing=nil;smoothProblem=workStage=="Dorabiam klatki" ? tr("Przerwano dorabianie klatek."):tr("Przerwano. ")+trName(workStage)+tr(" od nowa po „Spróbuj ponownie”.")}
+}
+struct RateMenu:View {
+    @ObservedObject var s:Studio
+    var body:some View {
+        Menu(tr("\(s.project.fps) kl./s")) {
+            ForEach(Project.rates,id:\.self){n in Button(tr("\(n) kl./s")+(n==60 ? tr("  ruch jest gładszy"):tr("  mniejszy plik"))+(n==s.project.fps ? "  ✓":"")){s.rate(n)}}
+        }.menuStyle(.borderlessButton).font(.system(size:12,weight:.medium)).frame(width:74)
+        .padding(.horizontal,8).padding(.vertical,3).background(RoundedRectangle(cornerRadius:4).fill(Color.key)).overlay(RoundedRectangle(cornerRadius:4).stroke(Color.black.opacity(0.8),lineWidth:1))
+        .disabled(s.busy).help(tr("Liczba klatek gotowego filmu. 60 ma sens dla nagrań w 60 klatkach bez dużych zwolnień."))
+    }
+}
+struct SmoothTools:View {
+    @ObservedObject var s:Studio
+    let clip:Clip
+    @State private var fps:Double?
+    private var times:Int {fps.map{SmoothStore.times(clip,fps:$0,out:Double(s.project.fps))} ?? 1}
+    var body:some View {
+        VStack(alignment:.leading,spacing:6) {
+            Toggle(tr("Płynne zwolnienie"),isOn:Binding(get:{clip.smooth},set:{on in s.smoothProblem=nil;s.change{$0.smooth=on}})).font(.small).disabled(!s.ready)
+                .help(tr("Zmora dorabia klatki, których brakuje w zwolnieniu. Liczy je Twój Mac, bez internetu."))
+            if clip.smooth {
+                if fps != nil,times<2 {hint(tr("Przy tej prędkości nagranie ma dość klatek, więc nic nie trzeba dorabiać."))}
+                else if let x=s.smoothing,s.workStage=="Dorabiam klatki" {
+                    ProgressView(value:x.part).tint(.copper).accessibilityLabel(tr("Postęp dorabiania klatek"))
+                    HStack {hint(tr("Dorabiam klatki  •  \(Int(x.part*100))%")+(x.left>1 ? tr("  •  w kolejce \(x.left-1)"):""));Spacer();Button(tr("Przerwij")){s.stopSmooth()}.controlSize(.small)}
+                } else if let p=s.smoothProblem,s.workStage=="Dorabiam klatki" {
+                    Text(p).font(.small).foregroundColor(.warn).fixedSize(horizontal:false,vertical:true)
+                    Button(tr("Spróbuj ponownie")){s.makeSmooth(again:true)}.controlSize(.small)
+                } else {hint(tr("Szprychy, śmigła i gałęzie tuż przy kamerze mogą falować. Obejrzyj wynik."))}
+            } else if times>1 {hint(tr("W tym zwolnieniu klatki się powtarzają. Płynne zwolnienie dorobi brakujące."))}
+        }.task(id:clip.path){fps=try? await MediaCache.shared.get(clip.path).fps}
+    }
+    private func hint(_ t:String)->some View {Text(t).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)}
+}

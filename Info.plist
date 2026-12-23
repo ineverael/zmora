@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>pl</string>
+	<key>CFBundleExecutable</key>
+	<string>Zmora</string>
+	<key>CFBundleIconFile</key>
+	<string>Zmora</string>
+	<key>CFBundleIdentifier</key>
+	<string>local.lumora.editor</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>pl</string>
+		<string>en</string>
+	</array>
+	<key>CFBundleName</key>
+	<string>Zmora</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.8</string>
+	<key>CFBundleVersion</key>
+	<string>23</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>13.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>© 2026 Bartłomiej Misiarz. GNU GPL 3.0.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Zmora słucha mikrofonu tylko wtedy, gdy klikniesz mikrofon przy czacie i mówisz wiadomość do AI.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Zmora doda do Zdjęć film, który eksportujesz z włączonym przełącznikiem „Dodaj też do Zdjęć”.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Zmora pokaże albumy i skopiuje filmy i zdjęcia, które wybierzesz. Nie zmienia biblioteki Zdjęć.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>macOS zamieni to, co mówisz do mikrofonu przy czacie, na tekst wiadomości. Jeśli ten Mac nie umie tego sam, nagranie głosu trafi do serwerów Apple.</string>
+</dict>
+</plist>

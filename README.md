@@ -1,0 +1,87 @@
+<a href="https://ineverael.github.io/zmora/"><img src="Opis/obrazy/g-baner.jpg" alt="Zmora: edytor wideo na Maca, któremu możesz powiedzieć, co ma zrobić"></a>
+
+<p align="center">
+<a href="https://ineverael.github.io/zmora/"><b>Zobacz program</b></a> &nbsp;•&nbsp;
+<a href="https://ineverael.github.io/zmora/instrukcja.html"><b>Instrukcja</b></a> &nbsp;•&nbsp;
+<a href="#uruchom-u-siebie"><b>Pobierz</b></a> &nbsp;•&nbsp;
+<a href="README-en.md"><b>English</b></a>
+</p>
+
+Masz kilkanaście filmów z telefonu i drona, a chcesz z nich jeden dobry. Wrzucasz je do Zmory i układasz ręcznie albo piszesz: *„wybierz najlepsze fragmenty i dopasuj cięcia do muzyki”*. Oglądasz wynik przed i po, a potem decydujesz.
+
+Montaż działa bez internetu. Twoje oryginalne filmy zostają nietknięte.
+
+<br>
+
+## Powiedz, co zmienić
+
+Asystent AI mierzy obraz, dźwięk i rytm, po czym pokazuje na osi, co chce zmienić. Możesz przyjąć wszystko, tylko część albo nic. Jedno ⌘Z cofa całość.
+
+<img src="Opis/obrazy/i-propozycja-os.jpg" alt="Propozycja asystenta zaznaczona kolorem na osi czasu">
+
+> „Zrób 40 sekund na telefon” &nbsp;•&nbsp; „Wyrównaj kolory w całym filmie” &nbsp;•&nbsp; „Przyspiesz nudny fragment w ujęciu 3”
+
+Używasz swojego abonamentu Claude lub ChatGPT albo własnego klucza API. Klatki filmu AI zobaczy tylko wtedy, gdy na to pozwolisz.
+
+<br>
+
+## Nadaj filmowi klimat
+
+<img src="Opis/obrazy/g-style.jpg" alt="To samo ujęcie bez stylu i w stylach: Mroczny, Filmowy, Zachód słońca, Mgła, Czarno-biały">
+
+Jedno kliknięcie zmienia nastrój, a siłę ustawiasz pokrętłem. Gdy chcesz więcej, masz koła barw, krzywe, maski, tabele LUT i profile nagrań LOG z iPhone'a i DJI.
+
+<br>
+
+## Zmontuj po swojemu
+
+<img src="Opis/obrazy/i-os.jpg" alt="Oś czasu z napisem, przebitką, ujęciami i muzyką">
+
+| | |
+|---|---|
+| **Montaż** | Przeciąganie, przebitki, podział ekranu, przejścia, napisy i pliki SRT |
+| **Ruch** | Zmienna prędkość, płynne zwolnienie, stabilizacja, śledzenie obiektu |
+| **Porządki w kadrze** | Usuwanie ptaka, śmiecia albo plamki, z próbą przed zmianą |
+| **Dźwięk** | Cięcia do uderzeń muzyki, ściszanie pod mową, usuwanie wiatru |
+| **Formaty** | Poziomo, na telefon, 4:5 i kwadrat w jednym projekcie |
+| **Eksport** | Instagram, 1080p, 4K, HDR, równa głośność i kontrola błędów |
+
+<br>
+
+## Sprawdzone na prawdziwych filmach
+
+- **iPhone:** pełne pliki 4K w 60 kl./s
+- **DJI O4 Pro:** pełne pliki 4K w 60 kl./s
+- **iPhone 17 Pro Max:** nagrania LOG
+- **Większy montaż:** kilkanaście pociętych filmów naraz
+- **Muzyka i AI:** dopasowanie cięć do muzyki i praca z asystentami AI
+- **Komputery:** iMac z procesorem Intel i MacBook z M1
+
+<br>
+
+## Uruchom u siebie
+
+**[Pobierz Zmorę](https://github.com/ineverael/zmora/releases/latest)** na macOS 13 lub nowszy, z procesorem Intel albo Apple Silicon.
+
+1. Otwórz pobrany plik `.dmg` i przeciągnij Zmorę do folderu Aplikacje.
+2. Program nie ma podpisu Apple, więc za pierwszym razem kliknij go prawym przyciskiem i wybierz „Otwórz”. W macOS 15 i nowszym użyj „Otwórz mimo to” w Ustawienia systemowe → Prywatność i ochrona.
+
+<details><summary>Wolisz zbudować z kodu?</summary>
+
+Potrzebny jest Xcode 15 lub nowszy. Skrypt uruchamia też testy, a program zapisuje w folderze `Wydania`.
+
+```bash
+git clone https://github.com/ineverael/zmora.git
+cd zmora
+bash ./Zbuduj.command
+```
+
+</details>
+
+<br>
+
+---
+
+[Możliwości](MOZLIWOSCI.md) • [Szczegóły i historia zmian](START.md) • [Zgłoś uwagę](https://github.com/ineverael/zmora/issues)
+
+© 2026 Bartłomiej Misiarz • [GNU GPL 3.0](LICENSE) • [Licencje i źródła](LICENCJE.md) • Krajobrazy na zdjęciach są przykładowe.

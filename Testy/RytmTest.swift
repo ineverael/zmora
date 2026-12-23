@@ -1,0 +1,167 @@
+import Foundation
+import AVFoundation
+// Music made in code, with known beats.
+private struct Tune {
+    static let hz = 44100.0
+    var s:[Float]
+    private var seed:UInt64 = 11
+    init(_ long:Double) {s=[Float](repeating:0,count:Int(long*Tune.hz))}
+    mutating func dice()->Double {seed=seed &* 6364136223846793005 &+ 1442695040888963407;return Double(seed>>33)/Double(1<<31)*2-1}
+    mutating func add(_ t:Double,_ long:Double,_ f:(Double)->Double) {
+        let a=Int(t*Tune.hz);for i in 0..<Int(long*Tune.hz) where a+i>=0 && a+i<s.count {s[a+i]+=Float(f(Double(i)/Tune.hz))}
+    }
+    mutating func click(_ t:Double,_ v:Double=0.7) {add(t,0.03){v*sin(2 * .pi*1500*$0)*exp(-$0*150)}}
+    mutating func kick(_ t:Double,_ v:Double=0.9) {add(t,0.25){x in v*sin(2 * .pi*(50*x+4*(1-exp(-x*30))))*exp(-x*14)}}
+    mutating func snare(_ t:Double,_ v:Double=0.6) {var r=[Double]();for _ in 0..<8000 {r.append(dice())};add(t,0.18){x in v*(0.7*r[min(7999,Int(x*Tune.hz))]+0.3*sin(2 * .pi*190*x))*exp(-x*22)}}
+    mutating func hat(_ t:Double,_ v:Double=0.12) {var r=[Double](),old=0.0;for _ in 0..<2300 {let d=dice();r.append(d-old);old=d};add(t,0.05){x in v*r[min(2299,Int(x*Tune.hz))]*exp(-x*80)}}
+    mutating func chord(_ a:Double,_ b:Double,_ v:Double=0.12) {add(a,b-a){x in v*(sin(2 * .pi*220*x)+sin(2 * .pi*277.2*x)+sin(2 * .pi*329.6*x)+0.5*sin(2 * .pi*880*x)+0.4*sin(2 * .pi*1760*x))}}
+    mutating func noise(_ v:Double) {for i in s.indices {s[i]+=Float(v*dice())}}
+    // Hard, fast compression: level stays almost flat.
+    mutating func squash() {
+        var e=0.05
+        for i in s.indices {let x=Double(s[i]);e=max(abs(x),e*0.9994);s[i]=Float(tanh(x/max(0.03,e)*1.5)*0.85)}
+    }
+}
+extension Tune {
+    func write(_ url:URL) throws {
+        var d=Data();func put<T:FixedWidthInteger>(_ v:T) {withUnsafeBytes(of:v.littleEndian){d.append(contentsOf:$0)}}
+        let n=UInt32(s.count*2),hz=UInt32(Tune.hz)
+        d.append(contentsOf:Array("RIFF".utf8));put(36+n);d.append(contentsOf:Array("WAVEfmt ".utf8));put(UInt32(16));put(UInt16(1));put(UInt16(1));put(hz);put(hz*2);put(UInt16(2));put(UInt16(16))
+        d.append(contentsOf:Array("data".utf8));put(n)
+        s.map{Int16(max(-1,min(1,$0))*32000)}.withUnsafeBytes{d.append(contentsOf:$0)}
+        try d.write(to:url)
+    }
+}
+private func grid(_ bpm:Double,_ first:Double,_ long:Double)->[Double] {stride(from:first,to:long-0.1,by:60/bpm).map{$0}}
+private func drums(_ g:[Double],_ long:Double)->Tune {
+    var t=Tune(long);t.chord(0,long)
+    for (i,x) in g.enumerated() {if i%2==0 {t.kick(x)} else {t.snare(x)}}
+    t.squash();return t
+}
+@MainActor private final class Desk:AssistantHost {
+    var project:Project,range:Range<Double>?,framesAllowed=false,filtersOnCPU=false,notes:[String]=[],later:(()->Void)?
+    var proposalState:(id:UUID,state:Proposal.State)? {nil}
+    init(_ p:Project){project=p}
+    func reach() throws->Reach {let r=Reach(project,range);later?();later=nil;return r}
+    func receive(_ p:Proposal) throws {}
+    func log(_ t:String){notes.append(t)}
+}
+private func memory()->Double {
+    var i=task_vm_info_data_t(),n=mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size/4)
+    _=withUnsafeMutablePointer(to:&i){$0.withMemoryRebound(to:integer_t.self,capacity:Int(n)){task_info(mach_task_self_,task_flavor_t(TASK_VM_INFO),$0,&n)}}
+    return Double(i.phys_footprint)/1_048_576
+}
+@MainActor func testRhythm(_ dir:URL) async throws {
+    var number=0
+    func curves(_ t:Tune) async throws->(Beats.Curves,URL) {
+        number+=1;let u=dir.appendingPathComponent("muzyka\(number).wav");try t.write(u);return (try await Rhythm.shared.curves(u.path),u)
+    }
+    // Every wanted beat is found, nothing is added, and there is no constant shift.
+    func right(_ what:String,_ t:Tune,_ want:[Double],tempo:Double?,limit:Double=0.03) async throws->Beats.Found {
+        let f=Beats.find(try await curves(t).0,from:0,to:Double(t.s.count)/Tune.hz)
+        guard f.reason==nil else {check(false,"\(what): \(f.reason!)");return f}
+        let e=want.map{w in f.beats.map{$0-w}.min{abs($0)<abs($1)}!},shift=e.sorted()[e.count/2]
+        check(e.allSatisfy{abs($0)<limit} && abs(shift)<0.008 && f.beats.count==want.count,"\(what): błąd \(e.map{abs($0)}.max()!) przesunięcie \(shift) uderzeń \(f.beats.count) z \(want.count)")
+        if let tempo {check(abs(f.tempo-tempo)<0.5,"\(what): tempo \(f.tempo)")}
+        return f
+    }
+    for b in [85.0,120,170] {
+        let g=grid(b,0.17,30);var t=Tune(30);for x in g {t.click(x)}
+        _=try await right("kliknięcia \(b)",t,g,tempo:b)
+        let f=try await right("perkusja \(b)",drums(g,30),g,tempo:b)
+        check(b==85 || f.other.map{abs($0-b/2)<1}==true,"drugie tempo \(f.other ?? 0)")
+    }
+    print("OK • rytm: kliknięcia i mocno skompresowana perkusja przy 85, 120 i 170")
+    // Bars, also when the music begins in the middle of one.
+    for first in 0..<4 {
+        let g=grid(100,0.3,32);var t=Tune(32);t.chord(0,32)
+        for (i,x) in g.enumerated() {t.kick(x,i%4==first ? 1:0.4);t.snare(x,0.2)}
+        let f=try await right("akcent \(first)",t,g,tempo:100)
+        check(abs(f.bars[0]-g[first])<0.03 && f.barSure>0.2 && zip(f.bars,f.bars.dropFirst()).allSatisfy{abs($1-$0-2.4)<0.05},"początek taktu \(first): \(f.bars.prefix(2)) \(f.barSure)")
+    }
+    var x=0.2,g:[Double]=[];while x<39.8 {g.append(x);x+=60/(100+6*x/40)}
+    var t=Tune(40);for x in g {t.click(x)}
+    _=try await right("tempo rosnące",t,g,tempo:nil,limit:0.04);_=try await right("perkusja rosnąca",drums(g,40),g,tempo:nil,limit:0.04)
+    g=grid(120,0.25,32);t=Tune(32)
+    for (i,x) in g.enumerated() {t.hat(x,0.3);if x>8 {if i%2==0 {t.kick(x)} else {t.snare(x)}}};t.chord(16.25,32,0.2)
+    let f=try await right("wejścia",t,g,tempo:120)
+    check(f.entries.count==2 && abs(f.entries[0].0-8.25)<0.03 && abs(f.entries[1].0-16.25)<0.03,"mocne wejścia \(f.entries)")
+    print("OK • rytm: początek taktu, rosnące tempo, mocne wejścia")
+    // No rhythm is said plainly.
+    var none:[(String,Tune)]=[("cisza",Tune(30))]
+    t=Tune(30);t.noise(0.3);none.append(("szum",t))
+    for s in 0..<5 {t=Tune(30);for _ in 0..<s*7 {_=t.dice()};var y=0.4;while y<29 {t.click(y);y+=0.65+0.45*t.dice()};none.append(("nierówne \(s)",t))}
+    for (what,t) in none {let f=Beats.find(try await curves(t).0,from:0,to:30);check(f.reason != nil && f.beats.isEmpty,"zmyślony rytm: \(what) \(f.tempo) \(f.sure)")}
+
+    // On the timeline: moved, with a cut beginning and slowed down.
+    let film=dir.appendingPathComponent("obraz.mov"),music=dir.appendingPathComponent("tajna-muzyka.wav")
+    try await Lab.film(film,times:Lab.even(60,20000,60000),end:time(20),size:(160,90),color:{_ in (0.4,0.4,0.4)})
+    g=grid(110,0.4,30);t=Tune(30);for x in g {t.click(x,0.8)};try t.write(music)
+    let a=try await Movie.probe(film)
+    var p=Project();p.addSource(a);try p.appendExcerpt(a,from:0,to:20)
+    let id=try p.addMusic(try await Movie.probeSound(music),at:2.4),k=p.layers.firstIndex{$0.id==id}!
+    p.layers[k].clip.start=1.3;p.layers[k].clip.speed=0.8;p.layers[k].clip.speedEnd=0.8
+    let desk=Desk(p),s=Assistant(host:desk)
+    func ask(_ element:String="D1",version:String?=nil) async->(String,[String:Any]) {
+        let r=await s.call("zmierz_rytm",["wersja":version ?? Reach(desk.project,desk.range).revision,"element":element]),t=((r["content"] as! [[String:Any]])[0]["text"] as! String)
+        return (t,(try? JSONSerialization.jsonObject(with:Data(t.utf8))) as? [String:Any] ?? [:])
+    }
+    func beats(_ d:[String:Any])->[Double] {(d["uderzenia_s"] as? [NSNumber] ?? []).map{$0.doubleValue}}
+    let (words,d)=await ask(),want=g.filter{$0>1.3}.map{2.4+($0-1.3)/0.8}.filter{$0<20}
+    check(beats(d).count==want.count && zip(beats(d),want).allSatisfy{abs($0-$1)<0.03} && abs((d["tempo"] as! NSNumber).doubleValue-88)<0.5,"czasy na osi "+words)
+    check(!words.contains("tajna") && !words.contains(dir.path) && desk.notes.last=="Zmierzono rytm: D1","nazwa pliku lub brak wpisu")
+    let out=dir.appendingPathComponent("wynik.mov");try await Movie.make(p).export(out,protecting:Array(p.paths))
+    // Heard in the exported file: the moment each click has grown to half.
+    let m=try await MediaCache.shared.get(out.path),reader=try AVAssetReader(asset:m.asset)
+    let o=AVAssetReaderTrackOutput(track:m.audio!,outputSettings:[AVFormatIDKey:kAudioFormatLinearPCM,AVSampleRateKey:44100,AVNumberOfChannelsKey:1,AVLinearPCMBitDepthKey:32,AVLinearPCMIsFloatKey:true,AVLinearPCMIsBigEndianKey:false,AVLinearPCMIsNonInterleaved:false])
+    reader.add(o);reader.startReading()
+    var wave=[Float](repeating:0,count:44100*21)
+    while let b=o.copyNextSampleBuffer() {
+        guard let q=CMSampleBufferGetDataBuffer(b) else {continue}
+        let n=CMBlockBufferGetDataLength(q)/4,at=Int(CMSampleBufferGetPresentationTimeStamp(b).seconds*44100);var part=[Float](repeating:0,count:n)
+        CMBlockBufferCopyDataBytes(q,atOffset:0,dataLength:n*4,destination:&part)
+        for (j,v) in part.enumerated() where at+j>=0 && at+j<wave.count {wave[at+j]=v}
+    }
+    let heard=beats(d).filter{$0>2.6 && $0<19.8}.map{b->Double in
+        let from=Int((b-0.12)*44100),loud=stride(from:0,to:10584,by:88).map{j in wave[from+j..<from+j+88].reduce(Float(0)){max($0,abs($1))}},top=loud.max()!
+        return b-0.12+Double(loud.firstIndex{$0>top*0.5}!)*88/44100-b
+    }
+    let worst=heard.map{abs($0)}.max()!
+    check(heard.count>20 && worst<0.03,"uderzenia w eksporcie \(heard)")
+    print("OK • rytm na osi: przesunięta, przycięta i zwolniona muzyka, eksport zgodny do "+String(format:"%.0f ms",worst*1000))
+
+    // A narrower range shows nothing from outside, not even through the tempo.
+    desk.range=6..<13
+    let inside=await ask().1
+    check(beats(inside).count==want.filter{(6..<13).contains($0)}.count && beats(inside).allSatisfy{(6..<13).contains($0)},"uderzenia spoza zakresu \(beats(inside))")
+    let changed=dir.appendingPathComponent("inna.wav"),low=p.layers[k].clip.source(at:3.6),high=p.layers[k].clip.source(at:10.6)
+    var other=t;for i in other.s.indices where Double(i)/Tune.hz<low || Double(i)/Tune.hz>high {other.s[i]=0}
+    for x in grid(171,0.1,30) where x<low-0.1 || x>high+0.05 {other.click(x,0.9)}
+    try other.write(changed)
+    var twin=p;twin.layers[k].clip.path=changed.path;desk.project=twin
+    let same=await ask().1
+    check(beats(same)==beats(inside) && NSDictionary(dictionary:same).isEqual(to:inside.merging(["wersja":same["wersja"]!]){$1}),"wynik zależy od dźwięku spoza zakresu \(same) \(inside)")
+    desk.project=p;desk.range=nil
+    // Refusals.
+    check(await ask(version:"stara").0.contains("się zmienił"),"stara wersja")
+    desk.later={desk.project.clips[0].volume=0.5}
+    check(await ask().0.contains("się zmienił"),"zmiana montażu w trakcie")
+    desk.project=p
+    check(await ask("D7").0.contains("Nie ma elementu"),"nieznany element");check(await ask("1").1["dzwiek"] as? String=="brak","film bez dźwięku")
+    desk.project.clips[0].muted=true;check(await ask("1").1["dzwiek"] as? String=="wyciszony","wyciszony")
+    t=Tune(20);t.noise(0.2);try t.write(changed);desk.project=p;desk.project.layers[k].clip=try await Movie.probeSound(changed)
+    let quiet=await ask().1;check(quiet["rytm"] as? String=="nie wykryto" && quiet["powod"] is String && quiet["uderzenia_s"]==nil,"szum na osi \(quiet)")
+    print("OK • rytm: zakres bez przecieku, odmowy, „nie wykryto”")
+
+    // Four minutes: time and memory. More than 600 beats ask for a narrower range.
+    g=grid(170,0.2,240);t=Tune(240);for (i,x) in g.enumerated() {if i%2==0 {t.kick(x)} else {t.snare(x)}}
+    let long=dir.appendingPathComponent("dluga.wav");try t.write(long);t=Tune(0)
+    let before=memory(),begin=Date();let c=try await Rhythm.shared.curves(long.path),read=Date().timeIntervalSince(begin)
+    let all=Beats.find(c,from:0,to:240),spent=Date().timeIntervalSince(begin)
+    check(all.beats.count==g.count && spent<8,"4 minuty: \(all.beats.count) z \(g.count), \(spent) s")
+    print(String(format:"4 minuty dźwięku: %.2f s, w tym odczyt %.2f s, pamięć +%.0f MB.",spent,read,memory()-before))
+    var big=Project();big.addSource(a);for _ in 0..<12 {try big.appendExcerpt(a,from:0,to:20)}
+    try big.addMusic(try await Movie.probeSound(long),at:0);desk.project=big
+    check(await ask().0.contains("najwyżej 600"),"za dużo uderzeń");desk.range=0..<60;check(beats(await ask().1).count>160,"węższy zakres długiej muzyki")
+    print("OK • rytm: 4 minuty, limit uderzeń")
+}

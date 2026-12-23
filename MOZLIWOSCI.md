@@ -1,0 +1,128 @@
+# Zmora: co potrafi
+
+Edytor wideo na Maca, w którym montujesz ręcznie albo mówisz asystentowi AI, co ma zrobić.
+Montaż działa bez internetu, a oryginałów Zmora nigdy nie zmienia. Asystent AI jest dodatkiem.
+
+Działa na macOS 13 i nowszym, na Macach z procesorem Intel i Apple Silicon.
+
+**Oznaczenia:** 🆕 = nowe w 1.8. Stan z 23 grudnia 2026.
+Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami w [Opis/index.html](Opis/index.html).
+
+## W skrócie
+- Montaż z biblioteki, przebitki, muzyka, napisy, przejścia i podział ekranu.
+- Jeden projekt w kilku formatach: poziomo, na telefon, 4:5 i kwadrat.
+- Kolor od prostych suwaków po krzywe, maski, LUT i nagrania LOG.
+- Prędkość, płynne zwolnienie, rozmycie ruchu i śledzenie obiektu.
+- Asystent, który mierzy film, proponuje zmiany i czeka na Twoje „Zastosuj”.
+
+## Montaż
+- Import z dysku i z aplikacji Zdjęcia, także z iCloud.
+- Wybór fragmentu w bibliotece, dodanie na oś albo jako przebitka nad ujęciem.
+- Cięcie, skracanie, przestawianie. Luki zamykają się same.
+- Przejścia: przenikanie, przez czerń, przez biel.
+- Podział ekranu na 2–3 filmy, w rzędach lub kolumnach.
+- Znaczniki na osi, cofanie i ponawianie, kopie robocze.
+- Zamiana dwóch ujęć miejscami i podmiana filmu z zachowaniem długości, koloru i prędkości.
+- Zaznaczanie wielu ujęć, kopiowanie, wklejanie, powielanie.
+- 🆕 Zdjęcia na osi, z wybranym czasem i powolnym najazdem.
+
+## Obraz i ruch
+- Formaty 16:9, 9:16, 4:5 i 1:1. Każdy pamięta własne kadry.
+- Kadrowanie ręczne lub „Na osobę”.
+- Stała albo płynnie zmieniana prędkość ujęcia.
+- Płynne zwolnienie: Zmora dorabia brakujące klatki.
+- Rozmycie ruchu: smuga i pęd z ostrym punktem.
+- Śledzenie osoby lub obiektu. Może za nim iść kadr, maska albo środek pędu.
+- Stabilizacja drgań.
+- Usuwanie obiektu: ptak, śmieć, słup, plamka. Zmora najpierw robi próbę i mówi, czy wynik jest dobry.
+- Czarne pasy kinowe, które wysuwają się z góry i z dołu.
+- Powolny najazd i inny ruch kadru w ujęciu.
+
+## Kolor
+- Ekspozycja, balans bieli, kontrast, światła, cienie, nasycenie.
+- Koła barw, krzywe, osobna zmiana ośmiu barw i tabele LUT (.cube).
+- Do 4 masek w ujęciu: gradient (np. niebo) i owal (np. twarz).
+- Kolor zmieniający się w czasie, winieta, ziarno.
+- Histogram, przebieg, porównanie przed i po.
+- Nagrania LOG z iPhone'a: Apple Log i Apple Log 2.
+- Sześć stylów: Mroczny, Filmowy, Zachód słońca, Reklama, Mgła, Czarno-biały. Można zapisać własne.
+- Efekty: poświata, czerwona obwódka świateł, przebłyski, kurz, rozjechane kolory, kaseta.
+- Rozpoznawanie Apple Log zapisanego w pliku z iPhone'a, z przyciskiem „Użyj Apple Log”. Nic nie włącza się samo.
+- D-Log z DJI oraz D-Log M przez tabelę pobraną od DJI.
+- Kilka wersji koloru jednego ujęcia, przełączanych kliknięciem.
+
+## Dźwięk i muzyka
+- Głośność, narastanie, zanikanie, odłączenie dźwięku od obrazu.
+- Muzyka z wyborem miejsca startu i kreskami uderzeń, do których przyciągają się cięcia.
+- Szukanie darmowych dźwięków otoczenia na licencji CC0, np. wiatr albo rower.
+- Usuwanie szumu wiatru.
+- Muzyka cichnie, gdy ktoś mówi.
+- „Tylko do montażu”: muzyka gra w podglądzie, ale nie trafia do filmu.
+- Wystukiwanie rytmu utworu, który gra np. na telefonie.
+
+## Napisy
+- Trzy style, miejsce, wielkość, biały lub złoty kolor.
+- Wczytanie całego pliku SRT.
+- Napis idzie razem z obrazem, gdy przesuwasz lub skracasz ujęcie.
+
+## Asystent AI
+Możesz połączyć Zmorę z Claude lub Codex. Jest też czat w samym programie:
+na Twoim abonamencie Claude lub ChatGPT albo na własnym płatnym kluczu API.
+
+**O co możesz poprosić:**
+- „Wybierz najlepsze fragmenty i zrób 40 sekund na telefon”.
+- „Dopasuj cięcia do muzyki”.
+- „Wyrównaj kolory i zrób ciemny, filmowy wygląd”.
+- „Przyspiesz nudny fragment, a tu zwolnij”.
+- „Dodaj rozmycie w ujęciu 12”.
+- „Dodaj napis na początku”.
+- „Usuń ten znak z ujęcia 3”.
+- „Daj pasy kinowe na przebitkę”.
+
+**Zasady:**
+- Nic się nie zmienia, dopóki nie klikniesz „Zastosuj”. Jedno ⌘Z cofa całą propozycję.
+- Klatki filmu widzi tylko za Twoją zgodą. Wtedy trafiają do firmy, która prowadzi asystenta.
+- Bez zgody dostaje pomiary, układ osi, treść napisów i nazwy znaczników, bez samego obrazu.
+- Nie eksportuje filmu, nie kasuje plików i nie widzi niezaznaczonych filmów z biblioteki.
+- Nie słyszy dźwięku jak człowiek. Mierzy głośność i rytm.
+- 🆕 Oś pokazuje kolorem, co propozycja doda, zmieni i usunie. Możesz przyjąć tylko część.
+- 🆕 Zapamiętany styl: stałe zasady dla każdego filmu. Asystent może zaproponować nową, zapisuje się po Twojej zgodzie.
+- 🆕 Mikrofon przy czacie: mówisz, a tekst wpisuje się w pole wiadomości. Zmora sama go nie wysyła.
+- Historia zmian AI pozwala przywrócić wcześniejszy kolor bez utraty późniejszych cięć.
+
+## Eksport
+- Gotowe ustawienia: Film 1080p, Instagram, 4K.
+- Własne: MOV lub MP4, H.264 lub HEVC, 8 lub 10 bitów, HDR, wybór jakości.
+- 30 lub 60 klatek na sekundę.
+- Przewidywany rozmiar, pozostały czas, przerwanie, dodanie do Zdjęć.
+- 🆕 Kontrola przed eksportem: czarne klatki, zły dźwięk, za duże powiększenie, brakujące pliki, zasłonięte napisy.
+- 🆕 Równa głośność całego filmu, około −14 LUFS.
+
+## Praca na słabszym Macu i porządek
+- Lekkie kopie do podglądu (proxy) 540p i 720p, tworzone tylko po Twoim kliknięciu.
+- Podgląd zajętego miejsca i usuwanie zbędnych plików do Kosza.
+- „Spakuj z filmami…” przygotowuje projekt na drugi komputer.
+
+## Język i pomoc
+- 🆕 Program po polsku albo po angielsku, zmiana w Ustawieniach bez ponownego uruchamiania.
+- 🆕 Instrukcja obsługi w obu językach, z obrazkami i przykładami, w menu obok „O programie”.
+
+## Czego Zmora nie potrafi
+- Nie eksportuje ProRes.
+- Nie rozpoznaje słów w filmach i nie robi napisów z mowy. Mikrofon służy tylko do czatu.
+- Nie pobiera muzyki z Instagrama.
+- Nie ma wersji na telefon.
+- Nie usunie czysto wody, gałęzi tuż przy kamerze ani obiektu na pół kadru. Mówi o tym przy próbie.
+
+## Sprawdzone przez autora na prawdziwych filmach
+- Pełne pliki 4K 60 kl./s z iPhone'a i z DJI O4 Pro.
+- Nagrania LOG z iPhone'a 17 Pro Max.
+- Kilkanaście pociętych filmów w jednym montażu.
+- Dopasowanie do muzyki i praca z asystentami AI.
+- iMac z procesorem Intel i MacBook z M1.
+
+## Jeszcze niesprawdzone w praktyce
+- Mikrofon w czacie z prawdziwym głosem.
+- Wygląd HDR na ekranie HDR.
+- D-Log i D-Log M na prawdziwych nagraniach.
+- Usuwanie obiektów i dorysowywanie tła na prawdziwych nagraniach. Na zdjęciach krajobrazów model AI działa dobrze, na płaskiej grafice potrafi zostawić lekki ślad koloru.
