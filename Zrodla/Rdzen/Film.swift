@@ -100,8 +100,8 @@ struct Movie {
     }
     private static func lay(_ c:Clip,_ source:AVAssetTrack,_ range:CMTimeRange,on track:AVMutableCompositionTrack,at:CMTime,lasting:CMTime,fill:Bool) throws {
         // Sound loses short taps where its pieces meet, so it gets longer ones, as long as it stays within 0.02 s of the picture.
-        let slope = max(0.0001,abs(c.speedEnd-c.speed)/max(0.001,c.length))
-        let step = fill ? 0.1 : min(0.5,max(0.1,(0.16*min(c.speed,c.speedEnd)/slope).squareRoot()))
+        let slope = max(0.0001,c.steepest)
+        let step = fill ? 0.1 : min(0.5,max(0.1,(0.16*c.slowest/slope).squareRoot()))
         let steps = c.constant ? 1 : min(400,max(2,Int((c.length/step).rounded(.up))))
         func out(_ k:Int)->CMTime {k==steps ? at+lasting : at+time(lasting.seconds*Double(k)/Double(steps))}
         func from(_ k:Int)->CMTime {k==0 ? time(c.start) : (k==steps ? time(c.end) : time(c.source(at:c.length*Double(k)/Double(steps))))}
@@ -199,7 +199,7 @@ struct Movie {
             let live = head ? at+still:at,stand = head ? at:at+moving
             func put() throws {
                 guard use>0,moving.seconds>0.001 else {return}
-                var p = c;p.start = head ? c.start-use:c.end;p.end = head ? c.start:c.end+use;p.speed = v;p.speedEnd = v
+                var p = c;p.start = head ? c.start-use:c.end;p.end = head ? c.start:c.end+use;p.steadyPace(v,v)
                 try lay(p,source,range,on:track,at:live,lasting:moving,fill:freeze)
             }
             func hold() throws {
@@ -290,12 +290,12 @@ struct Movie {
             let close = cursor+lasting-(out.map{time($0.length/2)} ?? .zero)
             if close>open {scenes.append((CMTimeRange(start:open,end:close),now))}
             previous = now;open = close
-            try await hear(c,at:cursor,lasting:lasting,before:before,after:after,dipIn:half(into,false).seconds,dipOut:half(out,false).seconds)
+            if !project.main.silent {try await hear(c,at:cursor,lasting:lasting,before:before,after:after,dipIn:half(into,false).seconds,dipOut:half(out,false).seconds)}
             cursor = cursor+lasting
         }
         for layer in project.layers {
             // Music that is added later, for example in Instagram, plays only here.
-            if layer.guide && !preview {continue}
+            if layer.off || (layer.guide && !preview) {continue}
             guard let (at,c) = project.visible(layer) else {continue}
             let start = time(at), lasting = CMTimeMinimum(time(c.length),cursor-start)
             guard lasting.seconds>0.001 else {continue}
@@ -337,8 +337,8 @@ struct Movie {
             let start = CMTime(value:a,timescale:scale), range = CMTimeRange(start:start,end:CMTime(value:b,timescale:scale))
             while i+1<scenes.count,scenes[i].0.end<=start {i += 1}
             // A whole overlay hides the rest completely. Panes leave the clip under them visible until all are taken.
-            let active = tops.filter{$0.0.containsTime(start)},stack = Project.stack(active.map{$0.2})
-            let shown = (stack.base ? [scenes[i].1]:[])+stack.over.compactMap{l in active.first{$0.2.id==l.id}?.1}
+            let active = tops.filter{$0.0.containsTime(start)},stack = Project.stack(active.map{$0.2},project.format)
+            let shown = (stack.base && !project.main.hidden ? [scenes[i].1]:[])+stack.over.compactMap{l in active.first{$0.2.id==l.id}?.1}
             return Step(range,shown,grades,preview:preview,cpu:cpu)
         }
         var mix:AVMutableAudioMix?

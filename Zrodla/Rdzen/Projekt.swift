@@ -47,26 +47,29 @@ struct Clip:Identifiable,Codable,Equatable {
     var looks:[SavedLook] = []          // other versions of its colour
     var worn:Worn?                      // a ready look over the correction
     var erased:[Erase] = []             // things taken out of the recording, before its colour and frame
+    var spots:[String:Placing] = [:]    // size, place and turn in the frame, by format like framing
+    var knots:[Knot] = []               // points of a speed curve between speed and speedEnd
     var blurred:Bool {blend>0 || rush>0 || rushEnd>0}
     func rushing(at t:Double)->Double {rush==rushEnd ? rush : rush+(rushEnd-rush)*t/length}
     // How many different source frames fall into one open shutter.
     static func samples(_ blend:Double,speed:Double,fps:Double,out:Double = 30)->Int {min(8,max(1,Int((speed*fps/out*blend).rounded())))}
-    func samples(fps:Double,out:Double = 30)->Int {Clip.samples(blend,speed:max(speed,speedEnd),fps:fps,out:out)}
+    func samples(fps:Double,out:Double = 30)->Int {Clip.samples(blend,speed:fastest,fps:fps,out:out)}
     // The same clip without both blurs.
     var calm:Clip {var c = self;c.blend = 0;c.rush = 0;c.rushEnd = 0;c.rushX = 0.5;c.rushY = 0.5;c.spotFollows = false;return c}
     var span:Double {end-start}
-    var length:Double {speed==1 && speedEnd==1 ? span : span*2/(speed+speedEnd)}
+    var length:Double {curved ? stretches.reduce(0){$0+$1.length}:(speed==1 && speedEnd==1 ? span : span*2/(speed+speedEnd))}
     var name:String {Still.name(URL(fileURLWithPath:path).lastPathComponent)}
-    var constant:Bool {speed==speedEnd}
-    func rate(at t:Double)->Double {constant ? speed : speed+(speedEnd-speed)*t/length}
+    var constant:Bool {speed==speedEnd && !curved}
+    func rate(at t:Double)->Double {curved ? curvedRate(t):constant ? speed : speed+(speedEnd-speed)*t/length}
     func source(at t:Double)->Double {
-        constant ? start+speed*t : start+speed*t+(speedEnd-speed)*t*t/(2*length)
+        curved ? curvedSource(t):constant ? start+speed*t : start+speed*t+(speedEnd-speed)*t*t/(2*length)
     }
     // The same material between two moments of the clip's timeline time.
     func part(_ from:Double,_ to:Double)->Clip {
         var c = self
         if from>0 {c.join = nil;c.start = source(at:from);c.speed = rate(at:from);c.rush = rushing(at:from);c.grade = look(at:from);for k in ends.keys {c.frames[k] = framing(k,at:from/length)}}
         if to<length {c.end = source(at:to);c.speedEnd = rate(at:to);c.rushEnd = rushing(at:to);if gradeEnd != nil {c.gradeEnd = look(at:to)};for k in ends.keys {c.ends[k] = framing(k,at:to/length)}}
+        if !knots.isEmpty {c.knots = c.inner}
         return c
     }
 }
@@ -100,6 +103,8 @@ extension Clip {
         looks = try c.decodeIfPresent([SavedLook].self,forKey:.looks) ?? []
         worn = try c.decodeIfPresent(Worn.self,forKey:.worn)
         erased = try c.decodeIfPresent([Erase].self,forKey:.erased) ?? []
+        spots = try c.decodeIfPresent([String:Placing].self,forKey:.spots) ?? [:]
+        knots = try c.decodeIfPresent([Knot].self,forKey:.knots) ?? []
     }
 }
 // Overlay picture or separate sound. Anchored layers travel with their main clip.
@@ -114,6 +119,9 @@ struct Layer:Identifiable,Codable,Equatable {
     var pane:Pane?    // part of the screen, nothing means the whole frame
     var guide = false // heard while editing, left out of the finished film
     var duck = 0.0    // how much quieter this sound gets under speech
+    var row:Int?      // the row of the timeline where the user put it, nothing means the first free one
+    var locked = false
+    var off = false   // neither seen nor heard, in the preview and in the film
 }
 extension Layer {
     init(from decoder:Decoder) throws {
@@ -121,7 +129,8 @@ extension Layer {
         self.init(id:try c.decode(UUID.self,forKey:.id),kind:try c.decode(Kind.self,forKey:.kind),clip:try c.decode(Clip.self,forKey:.clip),
                   anchor:try c.decodeIfPresent(UUID.self,forKey:.anchor),at:try c.decode(Double.self,forKey:.at),
                   limit:try c.decodeIfPresent(Double.self,forKey:.limit) ?? 0,pane:try c.decodeIfPresent(Pane.self,forKey:.pane),
-                  guide:try c.decodeIfPresent(Bool.self,forKey:.guide) ?? false,duck:try c.decodeIfPresent(Double.self,forKey:.duck) ?? 0)
+                  guide:try c.decodeIfPresent(Bool.self,forKey:.guide) ?? false,duck:try c.decodeIfPresent(Double.self,forKey:.duck) ?? 0,
+                  row:try c.decodeIfPresent(Int.self,forKey:.row),locked:try c.decodeIfPresent(Bool.self,forKey:.locked) ?? false,off:try c.decodeIfPresent(Bool.self,forKey:.off) ?? false)
     }
 }
 // Half-open intervals. Never attach URLs or media outside the edited timeline.
@@ -152,6 +161,8 @@ struct Project:Codable,Equatable {
     var metro:Metro?        // steady tempo without any music file
     var home:String?        // the file it was last saved to
     var bars:[Bars] = []    // cinema bars
+    var main = MainTrack()
+    var chosen:Fragment?    // only this much goes to the finished film
     var library:[Clip] {
         if let sources {return sources}
         var paths=Set<String>()
@@ -258,7 +269,7 @@ struct Project:Codable,Equatable {
         let files = sources ?? []
         let all = clips+files+music+layers.map{$0.clip}
         let ids = Set(clips.map{$0.id})
-        guard (1...15).contains(version),Project.rates.contains(fps),all.allSatisfy({$0.trail?.valid ?? true}),all.allSatisfy({$0.erased.count<=Erase.most && Set($0.erased.map{$0.id}).count==$0.erased.count && $0.erased.allSatisfy{$0.valid}}), Set(music.map{$0.path}).count==music.count, name?.count ?? 0<=120, Set(files.map{$0.id}).count==files.count,
+        guard (1...16).contains(version),Project.rates.contains(fps),all.allSatisfy({$0.trail?.valid ?? true}),all.allSatisfy({$0.erased.count<=Erase.most && Set($0.erased.map{$0.id}).count==$0.erased.count && $0.erased.allSatisfy{$0.valid}}), Set(music.map{$0.path}).count==music.count, name?.count ?? 0<=120, Set(files.map{$0.id}).count==files.count,
             Set(files.map{$0.path}).count==files.count, length < 360000, ids.count == clips.count,
             Set(layers.map{$0.id}).count==layers.count,
             layers.allSatisfy({$0.at.isFinite && abs($0.at)<360000 && ($0.anchor.map(ids.contains) ?? true) && ($0.pane.map{$0.valid} ?? true)}),
@@ -305,6 +316,8 @@ struct Project:Codable,Equatable {
         if barred {p.version=14}
         // So are things taken out of a recording.
         if emptied {p.version=15}
+        // Placed pictures, rows, speed curves and sharpening before 1.9.
+        if arranged {p.version=16}
         return p
     }
     func save(_ url:URL)throws {
@@ -320,9 +333,10 @@ struct Project:Codable,Equatable {
     func sameCuts(_ o:Project)->Bool {
         func bare(_ p:Project)->Project {
             var n=p;n.version=1;n.sources=nil;n.music=[];n.name=nil;n.titles=[];n.bars=[];n.marks=[];n.four=false;n.suit=false;n.past=[];n.taps=[];n.home=nil;if n.metro?.click != true {n.metro=nil}
-            func bare(_ c:Clip)->Clip {var b=c.calm;b.blend=c.blend;b.grade=Grade();b.gradeEnd=nil;b.frames=[:];b.trail=nil;b.frameFollows=false;b.spotFollows=false;b.ends=[:];b.steady=0;b.looks=[];b.worn=nil;return b}
+            func bare(_ c:Clip)->Clip {var b=c.calm;b.blend=c.blend;b.grade=Grade();b.gradeEnd=nil;b.frames=[:];b.trail=nil;b.frameFollows=false;b.spotFollows=false;b.ends=[:];b.steady=0;b.looks=[];b.worn=nil;b.spots=c.spots.mapValues{_ in Placing(turn:1)};return b}
             for i in n.clips.indices {n.clips[i]=bare(n.clips[i])}
-            for i in n.layers.indices {n.layers[i].clip=bare(n.layers[i].clip);n.layers[i].guide=false}
+            for i in n.layers.indices {n.layers[i].clip=bare(n.layers[i].clip);n.layers[i].guide=false;n.layers[i].row=nil;n.layers[i].locked=false}
+            n.main.locked=false;n.chosen=nil
             return n
         }
         return bare(self)==bare(o)
@@ -361,7 +375,7 @@ extension Project {
     // Blur and grain would falsify measurements of movement and sharpness.
     var calm:Project {
         var p=self
-        func still(_ c:Clip)->Clip {var n=c.calm;n.grade.grain=0;n.gradeEnd?.grain=0;n.worn?.style.grade.grain=0;n.worn?.style.effects=Effects();n.join=nil;n.smooth=false;n.steady=0;n.ends=[:];return n}
+        func still(_ c:Clip)->Clip {var n=c.calm;n.grade.grain=0;n.gradeEnd?.grain=0;n.grade.sharp=0;n.gradeEnd?.sharp=0;n.worn?.style.grade.grain=0;n.worn?.style.effects=Effects();n.join=nil;n.smooth=false;n.steady=0;n.ends=[:];return n}
         p.titles=[];p.bars=[]
         for i in p.clips.indices {p.clips[i]=still(p.clips[i])}
         for i in p.layers.indices {p.layers[i].clip=still(p.layers[i].clip)}
@@ -376,7 +390,7 @@ extension Project {
                   music:try c.decodeIfPresent([Clip].self,forKey:.music) ?? [],name:try c.decodeIfPresent(String.self,forKey:.name),
                   titles:try c.decodeIfPresent([Title].self,forKey:.titles) ?? [],marks:try c.decodeIfPresent([Marker].self,forKey:.marks) ?? [],fps:try c.decodeIfPresent(Int.self,forKey:.fps) ?? 30,
                   four:try c.decodeIfPresent(Bool.self,forKey:.four) ?? false,suit:try c.decodeIfPresent(Bool.self,forKey:.suit) ?? false,past:try c.decodeIfPresent([Past].self,forKey:.past) ?? [],
-                  taps:try c.decodeIfPresent([Tap].self,forKey:.taps) ?? [],metro:try c.decodeIfPresent(Metro.self,forKey:.metro),home:try c.decodeIfPresent(String.self,forKey:.home),bars:try c.decodeIfPresent([Bars].self,forKey:.bars) ?? [])
+                  taps:try c.decodeIfPresent([Tap].self,forKey:.taps) ?? [],metro:try c.decodeIfPresent(Metro.self,forKey:.metro),home:try c.decodeIfPresent(String.self,forKey:.home),bars:try c.decodeIfPresent([Bars].self,forKey:.bars) ?? [],main:try c.decodeIfPresent(MainTrack.self,forKey:.main) ?? MainTrack(),chosen:try c.decodeIfPresent(Fragment.self,forKey:.chosen))
     }
 }
 enum Cut {case first,last,split}

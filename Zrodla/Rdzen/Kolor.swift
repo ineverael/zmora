@@ -40,12 +40,13 @@ struct Grade:Codable,Hashable {
     var vignetteSize = 0.5
     var grain = 0.0
     var grainSize = 0.3
+    var sharp = 0.0
     var valid:Bool {
         let one = [temperature,tint,contrast,highlights,shadows,saturation]
         let wheels = [lift,gamma,gain].flatMap{[$0.x,$0.y,$0.level]}
         return (-6...6).contains(exposure) && (one+wheels).allSatisfy{(-1...1).contains($0)} && (0...1).contains(lutAmount)
             && (bands.isEmpty || bands.count==8) && bands.allSatisfy{(-1...1).contains($0.hue) && (-1...1).contains($0.saturation) && (-1...1).contains($0.light)}
-            && (-1...1).contains(vignette) && [vignetteSize,grain,grainSize].allSatisfy{(0...1).contains($0)}
+            && (-1...1).contains(vignette) && [vignetteSize,grain,grainSize,sharp].allSatisfy{(0...1).contains($0)}
             && !(profile != nil && inputLut != nil) && masks.count<=Mask.most && masks.allSatisfy{$0.valid}
             && [master,red,green,blue].allSatisfy{$0.count<=Grade.mostDots && $0.allSatisfy{(0...1).contains($0.x) && (0...1).contains($0.y)}}
     }
@@ -67,6 +68,7 @@ extension Grade {
         vignetteSize = try c.decodeIfPresent(Double.self,forKey:.vignetteSize) ?? 0.5
         grain = try c.decodeIfPresent(Double.self,forKey:.grain) ?? 0
         grainSize = try c.decodeIfPresent(Double.self,forKey:.grainSize) ?? 0.3
+        sharp = try c.decodeIfPresent(Double.self,forKey:.sharp) ?? 0
     }
 }
 struct Curve {
@@ -288,6 +290,14 @@ final class GradeTable:@unchecked Sendable {
     private var warming=Set<Key>()
     private var belts:[ShownBars]=[]
     private var trails:[UUID:Follow]=[:]
+    private var spots:[UUID:Placing]=[:]
+    // A clip shown as recorded while a tool works on its picture.
+    private var plain:UUID?
+    var flat:UUID? {
+        get {lock.lock();defer{lock.unlock()};return plain}
+        set {lock.lock();plain=newValue;lock.unlock()}
+    }
+    func spot(_ id:UUID)->Placing? {lock.lock();defer{lock.unlock()};return plain==id ? nil:spots[id]}
     var hdr=false
     var stretched:Bool {lock.lock();defer{lock.unlock()};return tints.values.contains{$0.from.log}}
     private var mode=Compare.graded
@@ -300,6 +310,7 @@ final class GradeTable:@unchecked Sendable {
         tints=Dictionary((project.clips+project.layers.map{$0.clip}).map{($0.id,$0.tint)},uniquingKeysWith:{a,_ in a})
         styles=Dictionary((project.clips+project.layers.map{$0.clip}).compactMap{c in c.worn.map{(c.id,$0)}},uniquingKeysWith:{a,_ in a})
         frames=Dictionary(project.clips.map{($0.id,$0.framing(project.format))}+project.layers.map{($0.clip.id,$0.clip.framing(Slot(format:project.format,pane:$0.pane)))},uniquingKeysWith:{a,_ in a})
+        spots=Dictionary(project.clips.compactMap{c in c.spots[project.format.rawValue].map{(c.id,$0)}}+project.layers.compactMap{l in l.clip.spots[Slot(format:project.format,pane:l.pane).key].map{(l.clip.id,$0)}},uniquingKeysWith:{a,_ in a})
         ends=Dictionary(project.clips.compactMap{c in c.ends[project.format.rawValue].map{(c.id,$0)}}+project.layers.compactMap{l in l.clip.ends[Slot(format:project.format,pane:l.pane).key].map{(l.clip.id,$0)}},uniquingKeysWith:{a,_ in a})
         steadies=Dictionary((project.clips+project.layers.filter{$0.kind == .video}.map{$0.clip}).compactMap{c in PrepShelf.shared.steady(c).map{(c.id,$0)}},uniquingKeysWith:{a,_ in a})
         rushes=Dictionary((project.clips+project.layers.map{$0.clip}).filter{$0.rush>0 || $0.rushEnd>0}.map{($0.id,Rush($0))},uniquingKeysWith:{a,_ in a})
@@ -400,7 +411,7 @@ final class GradeTable:@unchecked Sendable {
 }
 extension Grade {
     // Only what one cube can hold.
-    var plain:Grade {var g=self;g.masks=[];g.vignette=0;g.vignetteSize=0.5;g.grain=0;g.grainSize=0.3;return g}
+    var plain:Grade {var g=self;g.masks=[];g.vignette=0;g.vignetteSize=0.5;g.grain=0;g.grainSize=0.3;g.sharp=0;return g}
     // A log recording with masks: first its light, then the masks, then the rest.
     // A table gives an ordinary picture, whose light is corrected with the rest, as in every other clip.
     var log:Bool {profile != nil || inputLut != nil}

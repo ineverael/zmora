@@ -52,13 +52,14 @@ extension Project {
         case .ramp(let a,let b):
             let mean = (a+b)/2
             long = min(room,max(was,l.clip.span/mean),spare/mean)
-            used = long*mean;ends = (a,b)
+            used = long*mean;ends = (a,b);l.clip.knots = []
         case .picture:
             guard let host else {throw Failure.message(tr("Ten dźwięk nie należy do żadnego ujęcia."))}
             let from = host.source(at:l.at)
             func reach(_ span:Double)->Double {from+span>=host.end-0.0001 ? room:host.moment(of:from+span)-l.at}
             long = min(room,max(was,reach(l.clip.span)),reach(spare))
-            used = host.source(at:l.at+long)-from;ends = (host.rate(at:l.at),host.rate(at:l.at+long))
+            used = min(spare,host.source(at:l.at+long)-from);ends = (host.rate(at:l.at),host.rate(at:l.at+long))
+            l.clip.knots = host.part(l.at,l.at+long).inner.map{Knot(at:l.clip.start+$0.at-from,speed:$0.speed)}
         }
         l.clip.end = min(l.clip.start+used,l.clip.start+spare);l.clip.speed = ends.0;l.clip.speedEnd = ends.1
         l.clip.fadeIn = min(l.clip.fadeIn,long);l.clip.fadeOut = min(l.clip.fadeOut,long)

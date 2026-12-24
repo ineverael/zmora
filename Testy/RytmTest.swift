@@ -1,7 +1,7 @@
 import Foundation
 import AVFoundation
 // Music made in code, with known beats.
-private struct Tune {
+struct Tune {
     static let hz = 44100.0
     var s:[Float]
     private var seed:UInt64 = 11

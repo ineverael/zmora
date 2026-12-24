@@ -55,6 +55,10 @@ import Metal
     @Published var showingProxy = false
     @Published var showingPhotos = false
     @Published var showingSplit = false
+    @Published var splitLayout=Pane.Layout.columns2
+    @Published var splitPicks:[Int:SplitPick]=[:]
+    @Published var splitBase:UUID?
+    @Published var splitTakes=true
     @Published var showingExport = false
     @Published var showingStorage = false
     @Published var exporting:Double?
@@ -112,8 +116,16 @@ import Metal
         let slot=project.slot(c.id),upright=CGRect(origin:.zero,size:shown.size).applying(shown.transform)
         let moving=c.frameFollows ? movie?.grades.framing(c.id,part(of:c),CGSize(width:abs(upright.width),height:abs(upright.height)),slot.size):nil
         let r=Renderer.place(shown,CGRect(origin:.zero,size:slot.size),moving ?? draftFraming.map{framed(c,$0,slot)}.map{$0.framing(slot.key,at:part(of:c))} ?? c.framing(slot.key,at:part(of:c))).offsetBy(dx:slot.rect.minX,dy:slot.rect.minY)
-        return CGRect(x:r.minX/size.width,y:r.minY/size.height,width:r.width/size.width,height:r.height/size.height)
+        let v=movie?.grades.flat==c.id ? Placing():(draftPlacing ?? c.placing(slot))
+        // On a turned picture a straight frame would lie in a wrong place.
+        guard v.turn==0,!v.mirror else {return nil}
+        let mid=CGPoint(x:slot.rect.midX,y:slot.rect.midY),q=CGRect(x:mid.x+(r.minX-mid.x)*v.scale+v.x*slot.size.width,y:mid.y+(r.minY-mid.y)*v.scale+v.y*slot.size.height,width:r.width*v.scale,height:r.height*v.scale)
+        return CGRect(x:q.minX/size.width,y:q.minY/size.height,width:q.width/size.width,height:q.height/size.height)
     }
+    // Size and place under the mouse, not yet in history, and the clip that the preview shows with what lies below it.
+    @Published var draftPlacing:Placing?
+    var opened:UUID?
+    @Published var handles = UserDefaults.standard.object(forKey:"handles") as? Bool ?? true {didSet{UserDefaults.standard.set(handles,forKey:"handles")}}
     // Framing under the mouse, not yet in history.
     @Published var draftFraming:Framing?
     func liveFraming(_ f:Framing) {
@@ -273,13 +285,21 @@ import Metal
         guard playing,player.currentTime().seconds.isFinite else {return}
         position = min(project.length,max(0,player.currentTime().seconds))
         if let i=project.clips.indices.first(where:{project.offset($0+1)>position}) {index=i}
+        if player.rate<0 && position<=0.03 {pause();seek(0)}
         if player.rate==0 && position >= project.length-0.04 {if tapping != nil {endTapping()} else {pause()}}
         if player.currentItem?.status == .failed {
             pause();alert=player.currentItem?.error?.localizedDescription ?? tr("Błąd odtwarzania.")
         }
     }
-    func update(_ p:Project,at i:Int,seek t:Double) {
+    // The chosen clip in a changed montage, also when clips before it are gone.
+    func place(in p:Project)->Int {
+        let id = project.clips.indices.contains(index) ? project.clips[index].id:nil
+        return p.clips.firstIndex{$0.id==id} ?? max(0,min(p.clips.count-1,index))
+    }
+    // free: another montage or its whole history, where a lock has no say.
+    func update(_ p:Project,at i:Int,seek t:Double,free:Bool=false) {
         guard !busy,p != project else {return}
+        if !free,p.breaks(project) {draft=nil;draftFraming=nil;draftPlacing=nil;movie?.grades.set(project);redraw();alert=Project.shut;return}
         writing=nil
         undo = Array((undo+[project]).suffix(60));redo.removeAll()
         rebuild(p,at:i,seek:t)
@@ -292,7 +312,7 @@ import Metal
     }
     func rebuild(_ p:Project,at i:Int,seek t:Double,force:Bool=false) {
         let sameEdit = !force && ready && p.sameCuts(project)
-        draft=nil;draftFraming=nil;pointing=false;eraser.aim=nil
+        draft=nil;draftFraming=nil;draftPlacing=nil;pointing=false;eraser.aim=nil
         if let c=caption,!p.titles.contains(where:{$0.id==c}),!p.bars.contains(where:{$0.id==c}) {caption=nil}
         if !picked.isEmpty {picked.formIntersection(p.clips.map{$0.id}+p.layers.map{$0.id}+p.titles.map{$0.id}+p.bars.map{$0.id})}
         sourceViewer.reconcile(p.library)
@@ -304,7 +324,7 @@ import Metal
             return
         }
         // The last frame stays on screen until the new montage is ready.
-        pause();ready=false;movie=nil
+        pause();ready=false;movie=nil;opened=nil
         let all=p.clips+p.layers.map{$0.clip}
         if let c=eraser.clip,!all.contains(where:{$0.id==c}) {eraser.clear()}
         if eraser.hidden,all.allSatisfy({$0.erased.isEmpty}) {eraser.hidden=false}
@@ -340,7 +360,7 @@ import Metal
             defer {busy=false}
             do {
                 let m = try await Movie.make(shown,proxies:map,preview:true,cpu:cpu,smooth:SmoothStore(folder:proxies.folder))
-                movie=m;m.grades.compare=compare
+                movie=m;m.grades.compare=compare;m.grades.flat=flatClip
                 player.replaceCurrentItem(with:m.item());ready=true;seek(position)
                 note=p.format.rawValue+"  •  1080p  •  "+tr("\(p.fps) kl./s")+"  •  "+(map.isEmpty ? tr("Oryginały") : (map.count==p.used.count ? tr("Proxy") : tr("Proxy \(map.count) z \(p.used.count), reszta oryginały")))
                 if let r=replaced {note=r;replaced=nil}
@@ -348,9 +368,19 @@ import Metal
             } catch {player.replaceCurrentItem(with:nil);note=tr("Podgląd niedostępny");alert=error.localizedDescription}
         }
     }
+    // A better version of the same preview, without stopping work.
+    func show(movie m:Movie) {
+        movie=m;m.grades.flat=flatClip
+        player.replaceCurrentItem(with:m.item());player.seek(to:time(position),toleranceBefore:.zero,toleranceAfter:.zero)
+    }
     func edit(_ cut:Cut) {
         pause()
         var p=project
+        // A chosen overlay or sound under the playhead is cut instead of the clip.
+        if let l=chosen,l.pane==nil,let (a,c)=project.visible(l),position>a,position<a+c.length {
+            do {try p.cutLayer(l.id,position,cut);update(p,at:index,seek:position)} catch {alert=error.localizedDescription}
+            return
+        }
         do {
             try p.cut(index,position,cut)
             let i = cut == .split ? index+1 : index
@@ -439,7 +469,7 @@ import Metal
     }
     func speed(_ a:Double,_ b:Double) {
         if let l=chosen,l.pane != nil {attempt{_=try $0.setTempo(l.id,.ramp(a,b))};return}
-        if chosen != nil {change{$0.speed=a;$0.speedEnd=b};return}
+        if chosen != nil {change{$0.steadyPace(a,b)};return}
         attempt{try $0.setSpeed(index,a,b)}
     }
     func detach(){attempt{layer=try $0.detachSound(index)}}
@@ -529,7 +559,7 @@ import Metal
                 try? self.storage.remember(u,p)
                 self.keepCopy()
                 self.sourceViewer.dismiss()
-                self.update(p,at:0,seek:0)
+                self.update(p,at:0,seek:0,free:true)
                 if !self.busy && !self.ready {self.rebuild(p,at:0,seek:0)}
             } catch {self.alert=error.localizedDescription}
         }
@@ -546,7 +576,7 @@ import Metal
         beatsOn=false;picked=[]
         var p=Project(name:text.isEmpty ? nil:text)
         if c.suit {p.suit=true} else {p.format=c.format;p.fps=c.fps;p.four=c.four}
-        update(p,at:0,seek:0)
+        update(p,at:0,seek:0,free:true)
     }
     // Copies never change, so each name is read once.
     private static var names:[URL:String]=[:]
@@ -562,7 +592,7 @@ import Metal
         do {
             // A copy is not the file. The next save asks where to go.
             var p=try Project.open(url);p.home=nil
-            keepCopy();sourceViewer.dismiss();update(p,at:0,seek:0)
+            keepCopy();sourceViewer.dismiss();update(p,at:0,seek:0,free:true)
         } catch {alert=error.localizedDescription}
     }
     func retry(){
@@ -589,7 +619,7 @@ import Metal
                     }
                 } catch {self.alert=error.localizedDescription}
                 self.busy=false
-                if found>0 {self.update(p,at:self.index,seek:self.position);if !self.busy {self.note=tr("Wskazano plików: ")+String(found)}}
+                if found>0 {self.update(p,at:self.index,seek:self.position,free:true);if !self.busy {self.note=tr("Wskazano plików: ")+String(found)}}
             }
         }
     }

@@ -78,7 +78,7 @@ struct Measured {let item:Reach.Item;let look:Look?;let move:Double;let count:In
 enum Probe {
     // Moments well inside the allowed part, only where the item is really visible.
     static func moments(_ i:Reach.Item,_ reach:Reach,_ count:Int,fps:Double,all:Bool=false)->[Double] {
-        let edge=min((i.to-i.from)/2,max(1.0/30,1/max(1,fps)/min(i.clip.speed,i.clip.speedEnd))+0.001)
+        let edge=min((i.to-i.from)/2,max(1.0/30,1/max(1,fps)/i.clip.slowest)+0.001)
         let a=i.from+edge,b=i.to-edge
         // A finer net first, then an even choice among visible moments.
         let fine=count*8,step:Double=(b-a)/Double(fine)
@@ -121,11 +121,13 @@ enum Probe {
         return p
     }
     static func look(_ items:[Reach.Item],_ reach:Reach,trial:[(Reach.Item,Tint,Worn?)],samples:Int,zones:[Zone]=[],cpu:Bool) async throws->[Measured] {
-        let movie=try await Movie.make(project(reach,trial).calm,cpu:cpu)
-        let g=generator(movie,width:zones.isEmpty ? 240:480)
+        // A placed picture is measured as it was recorded, not where it lies, and what lies over others does not count.
+        let film=project(reach,trial).calm,apart=film.placed,common=apart ? nil:generator(try await Movie.make(film,cpu:cpu),width:zones.isEmpty ? 240:480)
         var out:[Measured]=[]
         for i in items {
             try Task.checkCancellation()
+            let g:AVAssetImageGenerator
+            if let common {g=common} else {g=generator(try await Movie.make(film.alone(i.id),cpu:cpu),width:zones.isEmpty ? 240:480)}
             let m=try await MediaCache.shared.get(i.clip.path),slot=reach.project.slot(i.id),box=picture(m,i.clip.framing(slot),slot)
             var looks:[Look]=[],moves:[Double]=[],parts=[[Look]](repeating:[],count:zones.count)
             for t in moments(i,reach,samples,fps:m.fps) {
@@ -144,7 +146,7 @@ enum Probe {
     // Brightness and movement along one item. Only numbers, only from the allowed and visible part.
     static func course(_ i:Reach.Item,_ reach:Reach,cpu:Bool) async throws->[(Double,Double?,Double,[String])] {
         let m=try await MediaCache.shared.get(i.clip.path),slot=reach.project.slot(i.id),box=picture(m,i.clip.framing(slot),slot)
-        let g=generator(try await Movie.make(reach.project.calm,cpu:cpu),width:240),long=i.to-i.from
+        let g=generator(try await Movie.make(reach.project.calm.alone(i.id),cpu:cpu),width:240),long=i.to-i.from
         let n=min(60,max(1,Int(long/0.25))),step=long/Double(n)
         func light(_ t:Double)->(Look,CGImage)? {
             guard t>=i.from,t<i.to-0.001,reach.seen(i,i.start+t) else {return nil}

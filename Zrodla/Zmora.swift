@@ -102,11 +102,11 @@ struct Workbench:View {
         } message:{Text(s.alert ?? "")}
         .sheet(isPresented:$s.showingPhotos){PhotosSheet(s:s)}
         .sheet(item:$s.setup){ProjectSheet(s:s,new:$0 == .new)}
-        .sheet(isPresented:$s.showingSplit){SplitSheet(s:s)}
         .sheet(isPresented:$s.showingExport){ExportSheet(s:s)}
         .sheet(isPresented:$s.showingStorage){if let m=s.storageModel {StorageSheet(s:s,m:m)}}
         .sheet(isPresented:$s.showingProxy){ProxySheet(s:s,q:s.proxies)}
-        .background(EraseHost(s:s,d:s.eraser))
+        .background(EraseHost(s:s,d:s.eraser)).background(Keys(s:s)).overlay{HeldView()}
+        .onChange(of:s.flatClip){id in s.movie?.grades.flat=id;s.redraw()}
         .sheet(isPresented:$s.showingScope){ScopeWindow(s:s)}
     }
     private func studio(_ size:CGSize)->some View {
@@ -178,7 +178,7 @@ struct Monitor:View {
             HStack(spacing:0) {
             ZStack {
                 Color.black
-                if s.ready || (s.busy && s.player.currentItem != nil) {Screen(player:s.player);FramingOverlay(s:s);MaskOverlay(s:s);TrackOverlay(s:s);EraseOverlay(s:s,d:s.eraser)}
+                if s.ready || (s.busy && s.player.currentItem != nil) {Screen(player:s.player);FramingOverlay(s:s);PlacingOverlay(s:s);MaskOverlay(s:s);TrackOverlay(s:s);EraseOverlay(s:s,d:s.eraser)}
                 else if !s.busy && !s.missing.isEmpty && s.current != nil {MissingFiles(s:s)}
                 else if !s.busy {
                     VStack(spacing:14) {
@@ -192,6 +192,7 @@ struct Monitor:View {
                         }
                     }
                 }
+                if s.showingSplit {SplitPanel(s:s)}
                 if let t=s.tapping {TapOverlay(s:s,t:t)}
             }
                 Rule(vertical:true)

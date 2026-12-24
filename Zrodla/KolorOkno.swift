@@ -310,8 +310,9 @@ struct ColorPanel:View {
         if saved.lut != nil {Knobs {percent(tr("Siła LUT"),\.lutAmount,0...1,1)}.id(side)}
     }
     @ViewBuilder private var finish:some View {
-        Heading(tr("Winieta i ziarno"))
+        Heading(tr("Ostrość, winieta i ziarno"))
         Knobs {
+            percent(tr("Wyostrzenie"),\.sharp,0...1,0)
             percent(tr("Winieta"),\.vignette,-1...1,0)
             percent(tr("Jasny środek"),\.vignetteSize,0...1,0.5).disabled(saved.vignette==0)
             percent(tr("Ziarno"),\.grain,0...1,0)

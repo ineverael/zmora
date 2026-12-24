@@ -46,6 +46,7 @@ struct Checkup {
         return Double(lit)<0.002*Double(w*h)
     }
     static func run(_ p:Project,_ m:Movie,media:MediaCache = .shared,progress:@escaping (Double)->Void = {_ in}) async throws->Checkup {
+        let p = p.sounding
         var out = Checkup()
         out.sound = try await m.loudness{progress($0*0.3)}
         for l in p.layers where l.kind == .audio && !l.guide && !l.clip.muted && p.sort(l) == .muzyka && l.clip.fadeOut<0.05 {
@@ -104,7 +105,7 @@ struct Checkup {
             if k*more>=enlarged {big.append((name,k*more,at))}
         }
         for (i,c) in p.clips.enumerated() {await measure(c,"\(i+1)",p.offset(i))}
-        for l in p.layers where l.kind == .video {if let (at,c) = p.visible(l) {await measure(c,tr("przebitka w \(short(at))"),at)}}
+        for l in p.layers where l.kind == .video && !l.off {if let (at,c) = p.visible(l) {await measure(c,tr("przebitka w \(short(at))"),at)}}
         if let first = big.first {
             let names = big.prefix(6).map{$0.name}.joined(separator:", ")+(big.count>6 ? tr(" i \(big.count-6) innych"):""),top = String(format:"%.1f",big.map{$0.k}.max()!).replacingOccurrences(of:".",with:comma)
             all.append(Flaw(kind:.small,text:tr("Obraz jest mocno powiększony, do \(top)×, i może być nieostry. Ujęcia: \(names)."),at:first.at))

@@ -95,11 +95,11 @@ struct ClipTools:View {
                 HStack(spacing:4) {ForEach(Still.lengths,id:\.self){k in Button("\(Int(k)) s"){s.attempt{try $0.showStill(clip.id,for:k)}}.controlSize(.small)}}
                 Text(tr("Ożywi je „Powolny najazd” poniżej.")).font(.small).foregroundColor(.faint)
             }
-            Block{FramingTools(s:s,clip:clip).id(s.frameEnd)}
+            Block{FramingTools(s:s,clip:clip).id(s.frameEnd)};Block{PlacingTools(s:s,clip:clip,layer:layer)}
         } else {moving}
     }
     @ViewBuilder private var moving:some View {
-        if layer?.kind != .audio {Block{FramingTools(s:s,clip:clip).id(s.frameEnd)};Block{SteadyTools(s:s,clip:clip)};Block{TrackTools(s:s,clip:clip)};Block{EraseTools(s:s,d:s.eraser,clip:clip)}}
+        if layer?.kind != .audio {Block{FramingTools(s:s,clip:clip).id(s.frameEnd)};Block{PlacingTools(s:s,clip:clip,layer:layer)};Block{SlipTools(s:s,clip:clip,id:layer?.id ?? clip.id)};Block{SteadyTools(s:s,clip:clip)};Block{TrackTools(s:s,clip:clip)};Block{EraseTools(s:s,d:s.eraser,clip:clip)}}
         Block {
         Heading(tr("Dźwięk"))
         Knobs() {
@@ -125,6 +125,7 @@ struct ClipTools:View {
                 Button(String(format:"%g×",k)){s.speed(k,k)}.controlSize(.small)
             }
         }
+        if !clip.curved {
         Knobs() {
         Dial(title:clip.constant ? tr("Stała"):tr("Na początku"),value:clip.speed,range:0.1...8,standard:1,log:true,format:times){v in s.speed(v,clip.constant ? v:clip.speedEnd)}
         if !clip.constant {
@@ -132,6 +133,8 @@ struct ClipTools:View {
         }
         }
         Toggle(tr("Zmiana prędkości w ujęciu"),isOn:Binding(get:{!clip.constant},set:{$0 ? s.speed(clip.speed,min(8,clip.speed*2)):s.speed(clip.speed,clip.speed)})).font(.small)
+        }
+        if layer?.pane==nil {CurveTools(s:s,clip:clip,layer:layer)}
         if layer?.kind != .audio {SmoothTools(s:s,clip:clip)}
         Text(tr("Wysokość dźwięku pozostaje bez zmian.")).font(.small).foregroundColor(.faint)
         }

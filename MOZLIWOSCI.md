@@ -5,7 +5,7 @@ Montaż działa bez internetu, a oryginałów Zmora nigdy nie zmienia. Asystent 
 
 Działa na macOS 13 i nowszym, na Macach z procesorem Intel i Apple Silicon.
 
-**Oznaczenia:** 🆕 = nowe w 1.8. Stan z 23 grudnia 2026.
+**Oznaczenia:** 🆕 = nowe w 1.9. Stan z 24 grudnia 2026.
 Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami w [Opis/index.html](Opis/index.html).
 
 ## W skrócie
@@ -24,12 +24,19 @@ Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami
 - Znaczniki na osi, cofanie i ponawianie, kopie robocze.
 - Zamiana dwóch ujęć miejscami i podmiana filmu z zachowaniem długości, koloru i prędkości.
 - Zaznaczanie wielu ujęć, kopiowanie, wklejanie, powielanie.
-- 🆕 Zdjęcia na osi, z wybranym czasem i powolnym najazdem.
+- Zdjęcia na osi, z wybranym czasem i powolnym najazdem.
+- 🆕 Filmy jeden nad drugim na wielu ścieżkach. Przy przeciąganiu widać trzymany kawałek i miejsce, w które trafi.
+- 🆕 Kłódka, oko i głośnik przy każdej ścieżce. Ukryta albo wyciszona ścieżka nie trafia do gotowego filmu.
+- 🆕 Przesuwanie zawartości ujęcia i samego cięcia bez zmiany długości filmu.
+- 🆕 Klawisze: strzałki o klatkę, J K L do przewijania, Q i W do przycinania.
+- 🆕 Większe pola podziału ekranu, na które można upuszczać kawałki z osi i filmy z biblioteki.
 
 ## Obraz i ruch
 - Formaty 16:9, 9:16, 4:5 i 1:1. Każdy pamięta własne kadry.
 - Kadrowanie ręczne lub „Na osobę”.
 - Stała albo płynnie zmieniana prędkość ujęcia.
+- 🆕 Transformacja: wielkość, obrót, położenie, krycie i odbicie, także uchwytami na podglądzie.
+- 🆕 Krzywa prędkości z punktami i gotowymi kształtami.
 - Płynne zwolnienie: Zmora dorabia brakujące klatki.
 - Rozmycie ruchu: smuga i pęd z ostrym punktem.
 - Śledzenie osoby lub obiektu. Może za nim iść kadr, maska albo środek pędu.
@@ -43,6 +50,7 @@ Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami
 - Koła barw, krzywe, osobna zmiana ośmiu barw i tabele LUT (.cube).
 - Do 4 masek w ujęciu: gradient (np. niebo) i owal (np. twarz).
 - Kolor zmieniający się w czasie, winieta, ziarno.
+- 🆕 Wyostrzenie obrazu.
 - Histogram, przebieg, porównanie przed i po.
 - Nagrania LOG z iPhone'a: Apple Log i Apple Log 2.
 - Sześć stylów: Mroczny, Filmowy, Zachód słońca, Reklama, Mgła, Czarno-biały. Można zapisać własne.
@@ -56,6 +64,7 @@ Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami
 - Muzyka z wyborem miejsca startu i kreskami uderzeń, do których przyciągają się cięcia.
 - Szukanie darmowych dźwięków otoczenia na licencji CC0, np. wiatr albo rower.
 - Usuwanie szumu wiatru.
+- 🆕 Muzyka na długość filmu: Zmora wycina albo powtarza takty w środku utworu.
 - Muzyka cichnie, gdy ktoś mówi.
 - „Tylko do montażu”: muzyka gra w podglądzie, ale nie trafia do filmu.
 - Wystukiwanie rytmu utworu, który gra np. na telefonie.
@@ -77,26 +86,31 @@ na Twoim abonamencie Claude lub ChatGPT albo na własnym płatnym kluczu API.
 - „Dodaj rozmycie w ujęciu 12”.
 - „Dodaj napis na początku”.
 - „Usuń ten znak z ujęcia 3”.
+- 🆕 „Usuń całe ujęcie 3”.
 - „Daj pasy kinowe na przebitkę”.
+- 🆕 „Połóż ujęcie 4 małe w rogu nad ujęciem 2”.
+- 🆕 „Dopasuj muzykę do długości filmu”.
 
 **Zasady:**
 - Nic się nie zmienia, dopóki nie klikniesz „Zastosuj”. Jedno ⌘Z cofa całą propozycję.
 - Klatki filmu widzi tylko za Twoją zgodą. Wtedy trafiają do firmy, która prowadzi asystenta.
 - Bez zgody dostaje pomiary, układ osi, treść napisów i nazwy znaczników, bez samego obrazu.
 - Nie eksportuje filmu, nie kasuje plików i nie widzi niezaznaczonych filmów z biblioteki.
+- 🆕 Zablokowanej ścieżki nie zmieni i nie odblokuje.
 - Nie słyszy dźwięku jak człowiek. Mierzy głośność i rytm.
-- 🆕 Oś pokazuje kolorem, co propozycja doda, zmieni i usunie. Możesz przyjąć tylko część.
-- 🆕 Zapamiętany styl: stałe zasady dla każdego filmu. Asystent może zaproponować nową, zapisuje się po Twojej zgodzie.
-- 🆕 Mikrofon przy czacie: mówisz, a tekst wpisuje się w pole wiadomości. Zmora sama go nie wysyła.
+- Oś pokazuje kolorem, co propozycja doda, zmieni i usunie. Możesz przyjąć tylko część.
+- Zapamiętany styl: stałe zasady dla każdego filmu. Asystent może zaproponować nową, zapisuje się po Twojej zgodzie.
+- Mikrofon przy czacie: mówisz, a tekst wpisuje się w pole wiadomości. Zmora sama go nie wysyła.
 - Historia zmian AI pozwala przywrócić wcześniejszy kolor bez utraty późniejszych cięć.
 
 ## Eksport
 - Gotowe ustawienia: Film 1080p, Instagram, 4K.
 - Własne: MOV lub MP4, H.264 lub HEVC, 8 lub 10 bitów, HDR, wybór jakości.
 - 30 lub 60 klatek na sekundę.
+- 🆕 Eksport całego filmu albo tylko fragmentu.
 - Przewidywany rozmiar, pozostały czas, przerwanie, dodanie do Zdjęć.
-- 🆕 Kontrola przed eksportem: czarne klatki, zły dźwięk, za duże powiększenie, brakujące pliki, zasłonięte napisy.
-- 🆕 Równa głośność całego filmu, około −14 LUFS.
+- Kontrola przed eksportem: czarne klatki, zły dźwięk, za duże powiększenie, brakujące pliki, zasłonięte napisy.
+- Równa głośność całego filmu, około −14 LUFS.
 
 ## Praca na słabszym Macu i porządek
 - Lekkie kopie do podglądu (proxy) 540p i 720p, tworzone tylko po Twoim kliknięciu.
@@ -104,8 +118,8 @@ na Twoim abonamencie Claude lub ChatGPT albo na własnym płatnym kluczu API.
 - „Spakuj z filmami…” przygotowuje projekt na drugi komputer.
 
 ## Język i pomoc
-- 🆕 Program po polsku albo po angielsku, zmiana w Ustawieniach bez ponownego uruchamiania.
-- 🆕 Instrukcja obsługi w obu językach, z obrazkami i przykładami, w menu obok „O programie”.
+- Program po polsku albo po angielsku, zmiana w Ustawieniach bez ponownego uruchamiania.
+- Instrukcja obsługi w obu językach, z obrazkami i przykładami, w menu obok „O programie”.
 
 ## Czego Zmora nie potrafi
 - Nie eksportuje ProRes.
@@ -122,6 +136,7 @@ na Twoim abonamencie Claude lub ChatGPT albo na własnym płatnym kluczu API.
 - iMac z procesorem Intel i MacBook z M1.
 
 ## Jeszcze niesprawdzone w praktyce
+- Nowości z 1.9 na prawdziwych filmach. Sprawdzone są na filmach testowych.
 - Mikrofon w czacie z prawdziwym głosem.
 - Wygląd HDR na ekranie HDR.
 - D-Log i D-Log M na prawdziwych nagraniach.

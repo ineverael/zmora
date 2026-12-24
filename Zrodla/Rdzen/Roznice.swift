@@ -17,7 +17,7 @@ extension Change {
     }
     var part:Part {
         switch self {
-        case .remove,.speed,.blur,.smooth:return .cuts
+        case .remove,.drop,.speed,.blur,.smooth:return .cuts
         case .grade:return .colour
         case .sound,.ambient,.silence,.tempo,.music:return .sound
         case .frame,.format,.rate,.track:return .frame
@@ -26,9 +26,10 @@ extension Change {
         case .more(let x):
             switch x {
             case .style,.keepStyle,.keepLook,.wearLook:return .colour
-            case .frameEnd,.steady:return .frame
-            case .wind,.duck,.guide,.metro:return .sound
-            case .swap,.replace,.erase,.unerase:return .shots
+            case .frameEnd,.steady,.place,.turn,.lock,.fragment:return .frame
+            case .wind,.duck,.guide,.metro,.song:return .sound
+            case .swap,.replace,.erase,.unerase,.row:return .shots
+            case .curve,.slide,.roll:return .cuts
             case .bars,.unbars:return .text
             }
         }
@@ -79,6 +80,7 @@ extension Project {
         let moved = Set(zip(order,was).filter{$0 != $1}.map{$0.0})
         for (i,c) in clips.enumerated() {
             let at = offset(i),here = new.clips.indices.filter{owner[$0]==i}
+            if here.isEmpty,new.layers.contains(where:{$0.clip.id==c.id}) {add(.changed,.item(c.id),at,at+c.length,"Zmiana: ścieżka");continue}
             guard !here.isEmpty else {add(.removed,.item(c.id),at,at+c.length,"Usunięte ujęcie");continue}
             if new.clips[here[0]].path != c.path {add(.changed,.item(c.id),at,at+c.length,"Inny film w tym miejscu");continue}
             var edge = 0.0
@@ -94,22 +96,25 @@ extension Project {
         }
         // New clips stand where they come in. At the end they get room of their own.
         var room = length
-        for (k,c) in new.clips.enumerated() where owner[k]==nil {
+        for (k,c) in new.clips.enumerated() where owner[k]==nil && !layers.contains(where:{$0.clip.id==c.id}) {
             if owner[k...].contains(where:{$0 != nil}) {let t = back(new.offset(k)+0.0001);add(.added,.over,t,t+c.length,"Nowe ujęcie "+Planned.seconds(c.length))}
             else {add(.added,.clips,room,room+c.length,"Nowe ujęcie "+Planned.seconds(c.length));room += c.length}
         }
         func shares(_ a:Clip,_ b:Clip)->Bool {a.path==b.path && a.start<b.end-0.01 && b.start<a.end-0.01}
         for l in layers {
             guard let (at,c) = visible(l) else {continue}
+            if new.clips.contains(where:{$0.id==l.clip.id}) {add(.changed,.item(l.id),at,at+c.length,"Zmiana: ścieżka");continue}
             let word = l.kind == .video ? "Przebitka":"Dźwięk"
             if let n = new.layers.first(where:{$0.id==l.id}) {
                 var what = Planned.words(l.clip,n.clip,whole:true)
                 if abs(l.clip.start-n.clip.start)>0.002 || abs(l.clip.end-n.clip.end)>0.002 {what.append("długość")}
                 if l.duck != n.duck {what.append("ściszanie pod mową")};if l.guide != n.guide {what.append("tylko do montażu")}
+                if l.off != n.off || l.locked != n.locked || (n.row != nil && rows(l.kind)[l.id] != new.rows(n.kind)[n.id]) {what.append("ścieżka")}
+                if abs(origin(l)-back(new.origin(n)))>0.05,l.anchor != n.anchor || l.at != n.at {what.append("miejsce")}
                 if !what.isEmpty {add(.changed,.item(l.id),at,at+c.length,"Zmiana: "+what.joined(separator:", "))}
             } else if !new.layers.contains(where:{$0.kind==l.kind && shares($0.clip,l.clip)}) {add(.removed,.item(l.id),at,at+c.length,word+" do usunięcia")}
         }
-        for l in new.layers where !layers.contains(where:{$0.id==l.id || ($0.kind==l.kind && $0.pane==l.pane && shares($0.clip,l.clip))}) {
+        for l in new.layers where !clips.contains(where:{$0.id==l.clip.id}) && !layers.contains(where:{$0.id==l.id || ($0.kind==l.kind && $0.pane==l.pane && shares($0.clip,l.clip))}) {
             guard let (at,c) = new.visible(l) else {continue}
             let a = back(at);add(.added,l.kind == .video ? .over:.sound,a,max(a+0.1,back(at+c.length)),l.kind == .video ? (l.pane==nil ? "Nowa przebitka":"Podział ekranu"):(new.sort(l) == .muzyka ? "Nowa muzyka":"Nowy dźwięk"))
         }
@@ -131,12 +136,13 @@ extension Planned {
     static func words(_ a:Clip,_ b:Clip,whole:Bool)->[String] {
         var w:[String] = []
         func near(_ x:Double,_ y:Double)->Bool {abs(x-y)<0.002}
-        if !near(a.speed,b.speed) || !near(a.speedEnd,b.speedEnd) || a.smooth != b.smooth {w.append("prędkość")}
+        if !near(a.speed,b.speed) || !near(a.speedEnd,b.speedEnd) || a.knots != b.knots || a.smooth != b.smooth {w.append("prędkość")}
         if !Blur.same(a,b) {w.append("rozmycie")}
         // Colour that changes over time is worked out again at every cut, so tiny differences do not count.
         if a.worn != b.worn || !Proposal.differences(a.grade,b.grade).isEmpty || !Proposal.differences(a.gradeEnd ?? a.grade,b.gradeEnd ?? b.grade).isEmpty {w.append("kolor")}
         func alike(_ x:[String:Framing],_ y:[String:Framing])->Bool {Set(x.keys).union(y.keys).allSatisfy{k in guard let p = x[k],let q = y[k] else {return false};return p.fit==q.fit && near(p.zoom,q.zoom) && near(p.x,q.x) && near(p.y,q.y)}}
         if !alike(a.frames,b.frames) || !alike(a.ends,b.ends) || a.steady != b.steady || a.trail != b.trail || a.frameFollows != b.frameFollows {w.append("kadr")}
+        if a.spots != b.spots {w.append("transformacja")}
         if a.volume != b.volume || a.muted != b.muted || a.wind != b.wind || (whole && (!near(a.fadeIn,b.fadeIn) || !near(a.fadeOut,b.fadeOut))) {w.append("dźwięk")}
         if a.erased != b.erased {w.append("usunięty obiekt")}
         if whole && a.join != b.join || (!whole && b.join != nil && a.join != b.join) {w.append("przejście")}

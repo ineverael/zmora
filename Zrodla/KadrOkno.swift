@@ -48,7 +48,7 @@ struct FramingOverlay:View {
                 if s.project.format != .wide {
                     Rectangle().stroke(Color.white.opacity(0.18),lineWidth:1).frame(width:size.width*k,height:size.height*k).frame(maxWidth:.infinity,maxHeight:.infinity).allowsHitTesting(false)
                 }
-                if tab==0,s.ready,!s.playing,!s.pointing,let c=s.target,!c.frameFollows,let place=s.place(of:c),let pane=Optional(s.slot),place.width*size.width>pane.size.width*1.001 || place.height*size.height>pane.size.height*1.001 {
+                if tab==0,s.ready,!s.playing,!s.pointing,!s.shaping,let c=s.target,!c.frameFollows,let place=s.place(of:c),let pane=Optional(s.slot),place.width*size.width>pane.size.width*1.001 || place.height*size.height>pane.size.height*1.001 {
                     Color.clear.contentShape(Rectangle()).gesture(DragGesture(minimumDistance:2).onChanged{d in
                         if from==nil {from=s.framingNow(c)}
                         if let b=from {s.liveFraming(moved(b,d.translation,place,size,k))}

@@ -124,10 +124,11 @@ import Combine
         guard let p=proposal,p.id==id,let s else {return}
         if yes {
             guard !s.busy,s.project==p.base,let whole=proposal,let p=chosen else {return}
+            guard !p.result.breaks(p.base) else {s.alert=Project.shut;return}
             skipped=whole.parts.filter{!wanted.contains($0)}
             let left=skipped.isEmpty ? "":tr(" Bez: ")+skipped.map{$0.title.lowercased()}.joined(separator:"; ")+"."
             proposal=nil;proposalState=(id,.przyjeta)
-            s.sourceViewer.dismiss();s.pause();s.update(Project.remembering(p),at:s.index,seek:min(s.position,p.result.length))
+            s.sourceViewer.dismiss();s.pause();s.update(Project.remembering(p),at:s.place(in:p.result),seek:min(s.position,p.result.length))
             for x in p.keeps {do {try s.styles.save(x)} catch {s.alert=error.localizedDescription}}
             log(tr("Zastosowano: ")+p.title+(left.isEmpty ? "":"."+left));chat.tell(tr("Użytkownik zastosował propozycję „")+p.title+"”."+left)
         } else {proposal=nil;proposalState=(id,.odrzucona);log(tr("Odrzucono: ")+p.title);chat.tell(tr("Użytkownik odrzucił propozycję „")+p.title+"”.")}
@@ -332,13 +333,16 @@ struct ProposalText:View {
     // Nothing before means the timeline was empty.
     private var movies:[Movie?]=[]
     @Published private(set) var fresh=false
+    // Nothing after means that every clip goes.
+    @Published private(set) var bare=false
     private var lengths=[0.0,0.0]
     var length:Double {lengths[after ? 1:0]}
     func load(_ a:Project,_ b:Project,cpu:Bool,smooth:SmoothStore) async {
         do {
-            fresh=a.clips.isEmpty
-            movies=[fresh ? nil:try await Movie.make(a,preview:true,cpu:cpu,smooth:smooth),try await Movie.make(b,preview:true,cpu:cpu,smooth:smooth)]
-            lengths=[a.length,b.length];ready=true;show(b.firstChange(since:a))
+            fresh=a.clips.isEmpty;bare=b.clips.isEmpty
+            movies=[fresh ? nil:try await Movie.make(a,preview:true,cpu:cpu,smooth:smooth),bare ? nil:try await Movie.make(b,preview:true,cpu:cpu,smooth:smooth)]
+            lengths=[a.length,b.length];ready=true
+            if bare {after=false} else {show(b.firstChange(since:a))}
         } catch {problem=error.localizedDescription}
     }
     private func show(_ t:Double) {

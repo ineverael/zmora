@@ -34,7 +34,7 @@ finish() {
 xcrun swiftc -swift-version 5 -parse-as-library -O -wmo Zrodla/Rdzen/*.swift Testy/Regresja.swift -o "$work/regresja" & pids+=($!)
 xcrun swiftc -swift-version 5 -parse-as-library -O -wmo Zrodla/Rdzen/*.swift $(ls Testy/*.swift | grep -v Regresja) -o "$work/etapy" & pids+=($!)
 finish
-groups=(predkosc eksport rozmycie wykonczenie montaz miks media proxy kolor barwy kadr wybor asystent muzyka napisy podzial dzwieki rytm sprzatanie zdjecia uklad klatki sledzenie hdr zmiany stabilizacja wiatr style dlog dodatki czat abonament pasy usuwanie usuwanie2 usuwanie3 usuwanie4 usuwanie6 glosnosc kontrola czesci obraz pamiec jezyk)
+groups=(predkosc eksport rozmycie wykonczenie montaz miks media proxy kolor barwy kadr wybor asystent muzyka napisy podzial dzwieki rytm sprzatanie zdjecia uklad klatki sledzenie hdr zmiany stabilizacja wiatr style dlog dodatki czat abonament pasy usuwanie usuwanie2 usuwanie3 usuwanie4 usuwanie6 glosnosc kontrola czesci obraz pamiec jezyk warstwy sciezki przesuwanie dlugosc dodatkios)
 # Najwyżej 5 grup naraz. Przy większej liczbie grupy zabierają sobie procesor i przekraczają limit czasu.
 "$work/regresja" > "$work/regresja.log" 2>&1 & pids+=($!)
 # xargs nie zgłasza błędu grupy, dlatego każda udana zostawia plik .ok, a brak pliku przerywa budowę.

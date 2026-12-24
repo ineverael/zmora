@@ -102,7 +102,7 @@ extension Project {
     // Slowed clips in which frames repeat.
     func jerky(_ media:MediaCache = .shared) async->Set<UUID> {
         var out = Set<UUID>()
-        for c in clips+layers.filter({$0.kind == .video}).map({$0.clip}) where !c.smooth && min(c.speed,c.speedEnd)<0.99 {
+        for c in clips+layers.filter({$0.kind == .video}).map({$0.clip}) where !c.smooth && c.slowest<0.99 {
             if let m = try? await media.get(c.path),SmoothStore.times(c,fps:m.fps,out:Double(fps))>1 {out.insert(c.id)}
         }
         return out

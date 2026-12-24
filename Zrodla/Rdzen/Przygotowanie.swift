@@ -86,7 +86,7 @@ final class PrepShelf:@unchecked Sendable {
     }
     func steady(_ c:Clip)->Steady? {
         guard c.steady>0 else {return nil}
-        let k = key(c.path),name = "\(k)|\(c.start)|\(c.end)|\(c.speed)|\(c.speedEnd)|\(c.steady)"
+        let k = key(c.path),name = "\(k)|\(c.start)|\(c.end)|\(c.speed)|\(c.speedEnd)|\(c.steady)"+(c.knots.isEmpty ? "":"|\(c.knots)")
         lock.lock();let known = ready[name],all = shakes[k] ?? [];lock.unlock()
         if let known {return known}
         guard let s = all.first(where:{$0.from<=c.start+0.003 && $0.to>=c.end-0.003}) else {return nil}
@@ -104,8 +104,8 @@ extension Project {
     func windNeed(_ c:Clip)->Prep? {c.wind>0 && !c.muted ? Prep(kind:.wind,path:c.path,from:c.start,to:c.end,level:PrepStore.level(c.wind)):nil}
     // Clips whose speech makes music quieter. Music and guide sounds never do.
     private var speakers:[(clip:Clip,at:Double)] {
-        clips.enumerated().filter{!$0.element.muted && $0.element.volume>0.01}.map{($0.element,offset($0.offset))}
-            + layers.compactMap{l in l.clip.muted || l.clip.volume<=0.01 || l.guide || l.duck>0 || (l.kind == .audio && sort(l) == .muzyka) ? nil:visible(l).map{($0.1,$0.0)}}
+        clips.enumerated().filter{!main.silent && !$0.element.muted && $0.element.volume>0.01}.map{($0.element,offset($0.offset))}
+            + layers.compactMap{l in l.off || l.clip.muted || l.clip.volume<=0.01 || l.guide || l.duck>0 || (l.kind == .audio && sort(l) == .muzyka) ? nil:visible(l).map{($0.1,$0.0)}}
     }
     // Everything to be worked out before this montage looks and sounds as set.
     func preps(_ media:MediaCache = .shared) async->[Prep] {

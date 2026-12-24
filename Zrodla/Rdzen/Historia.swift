@@ -22,7 +22,7 @@ struct Past:Codable,Equatable,Identifiable {
 }
 extension Clip {
     var fresh:Bool {
-        ends.allSatisfy{Slot.known($0.key) && $0.value.valid} && (0...1).contains(steady) && (0...1).contains(wind)
+        ends.allSatisfy{Slot.known($0.key) && $0.value.valid} && spots.allSatisfy{Slot.known($0.key) && $0.value.valid} && knotsValid && (0...1).contains(steady) && (0...1).contains(wind)
             && looks.count<=SavedLook.most && looks.allSatisfy{$0.valid} && Set(looks.map{$0.name}).count==looks.count && (worn?.valid ?? true)
     }
     // Which saved version is on the clip now.
@@ -81,6 +81,13 @@ extension Project {
         four || suit || !past.isEmpty || !taps.isEmpty || metro != nil || layers.contains{$0.guide || $0.duck>0}
             || (clips+layers.map{$0.clip}).contains{!$0.ends.isEmpty || $0.steady>0 || $0.wind>0 || !$0.looks.isEmpty}
     }
+    var arranged:Bool {
+        func on(_ p:Project)->Bool {
+            p.main != MainTrack() || p.chosen != nil || p.layers.contains{$0.row != nil || $0.locked || $0.off}
+                || (p.clips+p.layers.map{$0.clip}).contains{!$0.spots.isEmpty || !$0.knots.isEmpty || $0.grade.sharp>0 || ($0.gradeEnd?.sharp ?? 0)>0 || $0.looks.contains{$0.from.sharp>0 || ($0.to?.sharp ?? 0)>0}}
+        }
+        return on(self) || past.contains{on($0.was)}
+    }
     var drone:Bool {
         func one(_ g:Grade)->Bool {g.inputLut != nil || g.profile?.recent==true}
         func on(_ p:Project)->Bool {(p.clips+p.library+p.layers.map{$0.clip}).contains{one($0.grade) || $0.looks.contains{one($0.from)}}}
@@ -91,14 +98,14 @@ extension Project {
         return on(self) || past.contains{on($0.was)}
     }
     var extras:Bool {
-        layers.allSatisfy{(0...1).contains($0.duck) && ($0.kind == .audio || (!$0.guide && $0.duck==0))} && past.count<=Past.most && taps.count<=Tap.most && taps.allSatisfy{$0.t.isFinite && $0.t>=0}
-            && (metro?.valid ?? true) && past.allSatisfy{$0.was.past.isEmpty && (try? $0.was.validate()) != nil}
+        layers.allSatisfy{(0...500).contains($0.row ?? 0) && (0...1).contains($0.duck) && ($0.kind == .audio || (!$0.guide && $0.duck==0))} && past.count<=Past.most && taps.count<=Tap.most && taps.allSatisfy{$0.t.isFinite && $0.t>=0}
+            && (metro?.valid ?? true) && (chosen?.valid ?? true) && past.allSatisfy{$0.was.past.isEmpty && (try? $0.was.validate()) != nil}
     }
     static func remembering(_ p:Proposal)->Project {remembering(p.title,p.shown,p.base,p.result)}
     // The montage after a proposal, with a note of how it was before.
     static func remembering(_ title:String,_ lines:[String],_ before:Project,_ after:Project,now:Date = Date())->Project {
         var n = after,was = before
-        was.past = [];was.sources = nil;was.music = [];was.name = nil;was.taps = [];was.metro = nil;was.home = nil;was.version = 1
+        was.past = [];was.sources = nil;was.music = [];was.name = nil;was.taps = [];was.metro = nil;was.chosen = nil;was.home = nil;was.version = 1
         let after = Dictionary((n.clips+n.layers.map{$0.clip}).map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
         let tinted = (was.clips+was.layers.map{$0.clip}).filter{c in after[c.id].map{$0.tint != c.tint || $0.worn != c.worn} ?? false}.map{$0.id}
         // Tracks are long. One that the montage still has is not written twice.

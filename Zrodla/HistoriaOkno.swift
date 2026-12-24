@@ -109,7 +109,7 @@ struct CompareView:View {
             Text(clock(m.position)).foregroundColor(.copper)
             Fader(value:Binding(get:{m.position},set:{m.pause();m.seek($0)}),range:0...max(0.001,m.length))
             Text(clock(m.length))
-            Segments($m.after,[(false,names.0),(true,names.1)]).frame(width:150).disabled(m.fresh)
+            Segments($m.after,[(false,names.0),(true,names.1)]).frame(width:150).disabled(m.fresh || m.bare)
         }.monospacedDigit().disabled(!m.ready)
     }
 }

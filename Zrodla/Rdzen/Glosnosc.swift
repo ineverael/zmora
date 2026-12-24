@@ -142,10 +142,10 @@ extension Movie {
         o.audioMix = mix;o.audioTimePitchAlgorithm = .spectral;o.alwaysCopiesSampleData = false;return o
     }
     // Listens to the whole finished sound. Nothing when the film has none.
-    func loudness(_ progress:((Double)->Void)? = nil) async throws->Loud? {
+    func loudness(_ part:CMTimeRange? = nil,_ progress:((Double)->Void)? = nil) async throws->Loud? {
         guard let o = try await mixed() else {return nil}
         let reader = try AVAssetReader(asset:asset),long = max(0.001,asset.duration.seconds)
-        reader.timeRange = CMTimeRange(start:.zero,duration:asset.duration);reader.add(o)
+        reader.timeRange = part ?? CMTimeRange(start:.zero,duration:asset.duration);reader.add(o)
         guard reader.startReading() else {throw reader.error ?? Failure.message(tr("Nie można odczytać dźwięku."))}
         let m = LoudMeter()
         do {

@@ -59,23 +59,27 @@ extension Project {
     // By clip, because tools work on clips wherever they lie.
     func slot(_ id:UUID)->Slot {Slot(format:format,pane:layers.first{$0.clip.id==id}?.pane)}
     // What is on screen, from the bottom. Nothing hidden is decoded.
-    static func stack(_ active:[Layer])->(base:Bool,over:[Layer]) {
-        let top = active.lastIndex{$0.pane==nil},rest = Array(active.dropFirst(top.map{$0+1} ?? 0))
+    static func stack(_ active:[Layer],_ format:Format)->(base:Bool,over:[Layer]) {
+        // A picture that is smaller, turned or see-through hides nothing.
+        func covers(_ l:Layer)->Bool {l.clip.covers(Slot(format:format,pane:l.pane))}
+        let top = active.lastIndex{$0.pane==nil && covers($0)},rest = Array(active.dropFirst(top.map{$0+1} ?? 0))
         // The newest one wins in a pane.
         var seen = Set<Pane>(),over:[Layer] = []
         for l in rest.reversed() {
-            var p = l.pane!;p.gap = 0;p.white = false
+            guard var p = l.pane else {over.insert(l,at:0);continue}
+            guard covers(l) else {if !seen.contains(Pane(layout:p.layout,index:p.index)) {over.insert(l,at:0)};continue}
+            p.gap = 0;p.white = false
             if seen.insert(p).inserted {over.insert(l,at:0)}
         }
         // A layout whose every pane is taken hides everything below its first pane that is needed.
         for k in Pane.Layout.allCases where (0..<k.count).allSatisfy({seen.contains(Pane(layout:k,index:$0))}) {
-            let first = over.firstIndex{$0.pane!.layout==k}!
+            let first = over.firstIndex{$0.pane?.layout==k && covers($0)}!
             return (false,Array(over[first...]))
         }
         if let top {return (false,[active[top]]+over)}
         return (true,over)
     }
-    func active(_ t:Double)->[Layer] {layers.filter{l in l.kind == .video && (visible(l).map{t>=$0.0 && t<$0.0+$0.1.length} ?? false)}}
+    func active(_ t:Double)->[Layer] {layers.filter{l in l.kind == .video && !l.off && (visible(l).map{t>=$0.0 && t<$0.0+$0.1.length} ?? false)}}
     // Panes and ambient sounds belong to one clip and never run into the next one.
     func bound(_ l:Layer,over c:Clip)->Bool {
         ambient(l,over:c) || (l.pane != nil && l.anchor==c.id && l.at>=0 && l.at+l.clip.length<=c.length+0.001)
@@ -105,15 +109,25 @@ extension Project {
     }
     // One film for each pane, over the clip at a moment. All end together with the clip or with the shortest film.
     @discardableResult mutating func split(_ films:[(film:Clip,from:Double,to:Double)],_ layout:Pane.Layout,over i:Int) throws->UUID {
-        guard clips.indices.contains(i) else {throw Failure.message(tr("Najpierw dodaj ujęcie na oś główną."))}
+        for f in films {addSource(f.film)}
+        return try split(films.map{Clip(path:$0.film.path,start:$0.from,end:$0.to)},layout,over:i)
+    }
+    // The same with ready pieces, which keep their colour, framing and speed. taking: they leave the timeline, apart from the clip under the split.
+    @discardableResult mutating func split(_ films:[Clip],_ layout:Pane.Layout,over n:Int,taking:Set<UUID> = []) throws->UUID {
+        guard clips.indices.contains(n) else {throw Failure.message(tr("Najpierw dodaj ujęcie na oś główną."))}
+        let home = clips[n].id
+        layers.removeAll{taking.contains($0.id)}
+        for c in clips where taking.contains(c.id) && c.id != home {removeClip(clips.firstIndex{$0.id==c.id}!)}
+        let i = clips.firstIndex{$0.id==home}!
         guard films.count==layout.count else {throw Failure.message(tr("Ten podział potrzebuje filmów: \(layout.count)."))}
         let base = clips[i]
-        let long = min(base.length,films.map{$0.to-$0.from}.min()!)
+        let long = min(base.length,films.map{$0.length}.min()!)
         guard long>=0.2 else {throw Failure.message(tr("Zaznaczone fragmenty są za krótkie."))}
         guard !layers.contains(where:{$0.kind == .video && $0.anchor==base.id}) else {throw Failure.message(tr("Nad tym ujęciem leży już przebitka albo podział."))}
         for (k,f) in films.enumerated() {
-            addSource(f.film)
-            layers.append(Layer(kind:.video,clip:Clip(path:f.film.path,start:f.from,end:f.from+long,muted:true),anchor:base.id,at:0,limit:f.film.end,pane:Pane(layout:layout,index:k)))
+            var c = f.length>long ? f.part(0,long):f
+            c.id = UUID();c.muted = true;c.join = nil;c.spots = [:];c.frames = [:];c.ends = [:]
+            layers.append(Layer(kind:.video,clip:c,anchor:base.id,at:0,limit:max(c.end,library.first{$0.path==c.path}?.end ?? c.end),pane:Pane(layout:layout,index:k)))
         }
         try validate();return layers[layers.count-films.count].id
     }

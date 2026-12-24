@@ -62,8 +62,8 @@ struct Reach {
     func layer(_ i:Item)->Layer? {project.layers.first{$0.clip.id==i.id}}
     // Is the picture of this item visible at a moment of the timeline?
     func seen(_ i:Item,_ t:Double)->Bool {
-        let s=Project.stack(project.active(t))
-        return i.kind == .ujecie ? s.base:s.over.contains{$0.clip.id==i.id}
+        let s=Project.stack(project.active(t),project.format)
+        return i.kind == .ujecie ? s.base && !project.main.hidden:s.over.contains{$0.clip.id==i.id}
     }
 }
 // Speed of one part of a clip. Times are the clip's timeline seconds before the whole proposal.
@@ -95,6 +95,7 @@ enum Change {
     case grade(String,Tint)
     case sound(String,volume:Double?,fadeIn:Double?,fadeOut:Double?)
     case remove(String,Double,Double)
+    case drop(String)                         // a whole clip or overlay
     case frame(String,Framing)
     case format(Format)
     case add(String,Double,Double,Framing?)   // to the end, in the given order
@@ -112,6 +113,16 @@ enum Change {
     case smooth(String,Bool)
     case track(String,Trail?,frame:Bool?,spot:Bool?,masks:Bool?)
     case more(Extra)
+    // Clips and overlays it speaks of, so none of them is changed and removed at once. Old splits go with their clip anyway.
+    var about:[String] {
+        switch self {
+        case .blur(let l,_,_),.speed(let l,_,_),.grade(let l,_),.sound(let l,_,_,_),.remove(let l,_,_),.frame(let l,_),.tempo(let l,_),.split(let l,_),.join(let l,_),.mark(let l,_,_),.smooth(let l,_),.track(let l,_,_,_,_):return [l]
+        case .ambient(let l,let s):return [l]+s.more
+        case .title(let e):return e.element.map{[$0]} ?? []
+        case .more(let x):return x.about
+        case .drop,.format,.add,.silence,.music,.unsplit,.untitle,.rate:return []
+        }
+    }
 }
 // A new title over a clip, or changes to a title that is already there. Times in seconds of the clip.
 struct TitleEdit {
@@ -194,7 +205,7 @@ struct Proposal:Identifiable {
         var tunes:[(Reach.Film,Track)]=[]
         func timed(_ label:String)->Bool {
             changes.contains{c in
-                switch c {case .remove(let l,_,_),.speed(let l,_,_):return l.lowercased()==label.lowercased();default:return false}
+                switch c {case .remove(let l,_,_),.speed(let l,_,_),.drop(let l):return l.lowercased()==label.lowercased();default:return false}
             }
         }
         func short(_ t:Double)->String {clock((t*1000).rounded()/1000+0.000001).replacingOccurrences(of:".000",with:"")}
@@ -245,6 +256,20 @@ struct Proposal:Identifiable {
             guard let k=p.titles.indices.first(where:{"n\($0+1)"==label.lowercased()}),let s=p.shown(p.titles[k]),s.to>(reach.range?.lowerBound ?? 0),s.from<(reach.range?.upperBound ?? .infinity) else {throw Failure.message("Nie ma napisu „"+String(label.prefix(12))+"” w wybranym zakresie.")}
             return k
         }
+        // Whole clips and overlays that go. Overlays at once, clips after everything that is told in the old times.
+        var dropped:[Reach.Item]=[]
+        for case .drop(let label) in changes {
+            let i=try reach.item(label);try whole(i)
+            guard i.kind != .dzwiek else {throw Failure.message("Typ usun_ujecie działa na ujęcia i przebitki. Dźwięk otoczenia usuwa usun_dzwiek, muzykę usuwa użytkownik.")}
+            guard reach.layer(i)?.pane==nil else {throw Failure.message("Element \(i.label) to pole podziału ekranu. Cały podział usuwa usun_podzial.")}
+            guard !dropped.contains(where:{$0.id==i.id}) else {throw Failure.message("Element \(i.label) jest usuwany dwa razy.")}
+            guard !changes.contains(where:{$0.about.contains{$0.lowercased()==i.label.lowercased()}}) else {throw Failure.message("Element \(i.label) jest w tej propozycji usuwany i zmieniany.")}
+            dropped.append(i)
+        }
+        for i in dropped where i.kind == .przebitka {
+            n.layers.removeAll{$0.clip.id==i.id};lines.append(name(i)+String(format:" • usunięcie całej przebitki (%.1f s)",i.clip.length))
+        }
+        func over(_ l:Layer)->Bool {l.kind == .video && !dropped.contains{$0.id==l.clip.id}}
         var retitled=Set<UUID>()
         // Tracking last, because colour changes replace masks.
         func late(_ c:Change)->Bool {if case .track=c {return true};return false}
@@ -253,7 +278,7 @@ struct Proposal:Identifiable {
         func early(_ c:Change)->Bool {if case .more(.unbars)=c {return true};return false}
         for c in changes.filter(early)+changes.filter({!late($0) && !early($0)})+changes.filter(late) {
             switch c {
-            case .format,.unsplit,.rate,.smooth:break
+            case .format,.unsplit,.rate,.smooth,.drop:break
             case .more(let x):
                 if x.late {continue}
                 if case .style(_,let e)=x,let l=e.label,let s=e.style {known[l]=s.name}
@@ -329,7 +354,7 @@ struct Proposal:Identifiable {
                     guard x.from+need<=f.clip.end+0.0005 else {throw Failure.message(String(format:"Filmowi %@ od %.2f s brakuje %.2f s. Potrzeba %.2f s nagrania. Zacznij wcześniej, zwolnij albo skróć podział.",f.label,x.from,x.from+need-f.clip.end,need))}
                     let from=max(f.clip.start,x.from),slot=Slot(format:n.format,pane:Pane(layout:s.layout,index:k,gap:s.gap,white:s.white))
                     var c=Clip(path:f.clip.path,start:from,end:min(f.clip.end,from+need),muted:true)
-                    c.speed=x.start;c.speedEnd=x.end
+                    c.steadyPace(x.start,x.end)
                     if let v=x.frame {guard v.valid else {throw Failure.message("Nieprawidłowy kadr filmu \(f.label).")};c.setFraming(v,slot)}
                     if let t=x.tint {
                         guard t.from.valid,t.to?.valid ?? true,t.to?.matches(t.from) ?? true else {throw Failure.message("Nieprawidłowa korekcja filmu \(f.label).")}
@@ -349,7 +374,7 @@ struct Proposal:Identifiable {
                 edit(i){$0=b.on($0)};lines.append(name(i)+" • "+b.text(c))
                 if b.blend ?? 0>0 {
                     // Speeds from the same proposal count too.
-                    var top=max(c.speed,c.speedEnd)
+                    var top=c.fastest
                     for case .speed(let l,let ramps,_) in changes where (try? reach.item(l).id)==i.id {top=max(top,ramps.map{max($0.start,$0.end)}.max() ?? 0)}
                     if Clip.samples(c.blend,speed:top,fps:fps,out:Double(p.fps))<2 {faint=true}
                 }
@@ -465,7 +490,7 @@ struct Proposal:Identifiable {
                 let i=try reach.item(label)
                 guard i.kind == .ujecie else {throw Failure.message("Skracać można tylko ujęcia z głównej ścieżki.")}
                 guard a>=i.from-0.0005,b<=i.to+0.0005,b-a>=0.05 else {throw Failure.message(String(format:"Fragment ujęcia %@ musi leżeć między %.3f a %.3f s i trwać co najmniej 0,05 s.",i.label,i.from,i.to))}
-                guard !p.layers.contains(where:{l in l.kind == .video && (p.visible(l).map{$0.0<i.start+b-0.001 && $0.0+$0.1.length>i.start+a+0.001} ?? false)}) else {
+                guard !p.layers.contains(where:{l in over(l) && (p.visible(l).map{$0.0<i.start+b-0.001 && $0.0+$0.1.length>i.start+a+0.001} ?? false)}) else {
                     throw Failure.message("Nad fragmentem ujęcia \(i.label) leży przebitka. Zostaw ten fragment albo poproś użytkownika o przesunięcie przebitki.")
                 }
                 ops.append((i,max(a,i.from),min(b,i.to),nil))
@@ -475,7 +500,7 @@ struct Proposal:Identifiable {
                 guard i.whole else {throw Failure.message("Ujęcie \(i.label) wystaje poza wybrany zakres. Prędkość można zmienić tylko w ujęciu, które mieści się w nim w całości.")}
                 guard (1...50).contains(ramps.count) else {throw Failure.message("Podaj od 1 do 50 odcinków prędkości.")}
                 // Only detached sound is recalculated with the picture, so an overlay would slide.
-                guard ramps.allSatisfy({$0.to<=long+0.001 && holds(i,max(0,$0.from),min(long,$0.to),$0)}) || !p.layers.contains(where:{l in l.kind == .video && (p.visible(l).map{$0.0<i.start+long-0.001 && $0.0+$0.1.length>i.start+0.001} ?? false)}) else {
+                guard ramps.allSatisfy({$0.to<=long+0.001 && holds(i,max(0,$0.from),min(long,$0.to),$0)}) || !p.layers.contains(where:{l in over(l) && (p.visible(l).map{$0.0<i.start+long-0.001 && $0.0+$0.1.length>i.start+0.001} ?? false)}) else {
                     throw Failure.message("Nad ujęciem \(i.label) leży przebitka, która przesunęłaby się względem obrazu. Zostaw prędkość albo poproś użytkownika o przesunięcie przebitki.")
                 }
                 for r in ramps {
@@ -503,7 +528,7 @@ struct Proposal:Identifiable {
         ops.removeAll{o in o.speed.map{holds(o.item,o.from,o.to,$0) && !blurs(o.item,o.from,o.to,$0)} ?? false}
         for id in Set(ops.map{$0.item.id}) {
             let all=ops.filter{$0.item.id==id},gone=all.filter{$0.speed==nil}.reduce(0){$0+$1.to-$1.from}
-            guard all[0].item.clip.length-gone>=0.05 else {throw Failure.message("Całe ujęcie \(all[0].item.label) może usunąć tylko użytkownik.")}
+            guard all[0].item.clip.length-gone>=0.05 else {throw Failure.message("Całe ujęcie \(all[0].item.label) usuwa typ usun_ujecie, bez od i do.")}
         }
         // From the end, so earlier times stay true. The leftmost part keeps the clip's identity.
         for o in ops.reversed() {
@@ -535,7 +560,7 @@ struct Proposal:Identifiable {
                 else if first {try n.cut(k,at+b,.first)}
                 else if last {try n.cut(k,at+a,.last)}
                 else {try n.cut(k,at+b,.split);try n.cut(k,at+a,.last)}
-            } catch {throw Failure.message("Z ujęcia \(o.item.label) musi zostać co najmniej 0,05 s z każdej strony cięcia. Całe ujęcie może usunąć tylko użytkownik.")}
+            } catch {throw Failure.message("Z ujęcia \(o.item.label) musi zostać co najmniej 0,05 s z każdej strony cięcia. Całe ujęcie usuwa typ usun_ujecie.")}
         }
         func at(_ t:Double)->String {clock((t*1000).rounded()/1000+0.000001)}
         for o in ops {
@@ -548,9 +573,28 @@ struct Proposal:Identifiable {
         }
         if rough,ops.contains(where:{$0.speed != nil}) {lines.append("Zwolnienie może nie być płynne")}
         if faint {lines.append(Blur.faint)}
-        if let early=ops.first {
+        let gaps=dropped.filter{$0.kind == .ujecie}.sorted{$0.start<$1.start}
+        for i in gaps {
+            guard let k=n.clips.firstIndex(where:{$0.id==i.id}) else {throw Failure.message("Brak ujęcia \(i.label).")}
+            // A split belongs to its clip, also when it reaches past the end of it.
+            n.layers.removeAll{$0.pane != nil && $0.anchor==i.id}
+            n.removeClip(k)
+            // What goes with the clip, so nothing disappears without a word.
+            let numbers=p.numbers,bars=p.barNumbers
+            var with=p.titles.enumerated().filter{t in t.element.pin.clip==i.id && !n.titles.contains{$0.id==t.element.id}}.map{"napis N\($0.offset+1)"}
+            with+=p.bars.filter{b in b.pin.clip==i.id && !n.bars.contains{$0.id==b.id}}.map{"pasy "+(bars[$0.id] ?? "")}
+            if p.layers.contains(where:{$0.pane != nil && $0.anchor==i.id}) {with.append("podział ekranu")}
+            with+=p.layers.filter{l in l.kind == .audio && l.anchor==i.id && !n.layers.contains{$0.id==l.id}}.map{"dźwięk "+(numbers[$0.id] ?? "")}
+            let marks=p.marks.filter{$0.pin.clip==i.id}.count
+            if marks>0 {with.append(marks==1 ? "znacznik":"znaczniki")}
+            lines.append(name(i)+String(format:" • usunięcie całego ujęcia (%.1f s)",i.clip.length)+(with.isEmpty ? "":". Razem z nim: "+with.joined(separator:", ")))
+            for l in p.layers where l.anchor==i.id && n.layers.contains(where:{$0.id==l.id}) && p.visible(l) != nil {
+                lines.append((l.kind == .video ? "Przebitka ":"Dźwięk ")+(numbers[l.id] ?? "")+" • zostaje w swoim miejscu na osi")
+            }
+        }
+        if let early=(ops.map{$0.item.start}+gaps.map{$0.start}).min() {
             if p.layers.contains(where:{$0.kind == .audio && $0.anchor==nil}) {lines.append("Muzyka zostaje w swoim miejscu na osi")}
-            if p.layers.contains(where:{$0.kind == .video && $0.anchor==nil && $0.at>early.item.start}) {lines.append("Przebitka bez ujęcia pod spodem zostaje w swoim miejscu na osi")}
+            if p.layers.contains(where:{$0.kind == .video && $0.anchor==nil && $0.at>early}) {lines.append("Przebitka bez ujęcia pod spodem zostaje w swoim miejscu na osi")}
         }
         for case .more(let x) in changes where x.late {
             if case .replace(_,let film,_)=x {let f=try reach.film(film);known[f.label]=f.clip.name}
@@ -572,10 +616,15 @@ struct Proposal:Identifiable {
             n.layers[k].clip.fadeOut=t.fadeOut ?? (cut ? min(1.5,(n.length-t.at)/4):0)
             lines.append("Muzyka "+f.label+" • od "+short(a)+" utworu, na osi od "+short(t.at)+", \(Int((t.volume*100).rounded()))%"+(t.instead.map{", zamiast "+$0.uppercased()} ?? ""))
         }
+        if !gaps.isEmpty {
+            if n.clips.isEmpty {lines.append("Oś będzie pusta")}
+            else {for l in n.layers where p.layers.contains(where:{$0.id==l.id}) && p.visible(l) != nil && n.visible(l)==nil {lines.append((l.kind == .video ? "Przebitka ":"Dźwięk ")+(p.numbers[l.id] ?? "")+" • wypadnie za koniec filmu")}}
+        }
         guard gone.isDisjoint(with:heard),gone.isDisjoint(with:paced) else {throw Failure.message("Ten sam dźwięk jest w tej propozycji usuwany i zmieniany.")}
         names=Dictionary((added.map{$0.0}+tunes.map{$0.0}+filmed).map{($0.label,$0.clip.name)},uniquingKeysWith:{a,_ in a}).merging(known){a,_ in a}
         self.keeps=keeps
         guard n != p || !keeps.isEmpty else {throw Failure.message("Te ustawienia już obowiązują. Nie ma czego zmieniać.")}
+        guard !n.breaks(p) else {throw Failure.message("Ta propozycja zmienia coś na zablokowanej ścieżce. Pomiń te elementy albo poproś użytkownika, żeby kliknął kłódkę przy ścieżce.")}
         try n.validate()
         base=p;result=n;self.lines=lines;self.changes=changes;self.reach=reach
         self.title=Proposal.text(title,80);self.reason=Proposal.text(reason,600)
@@ -613,7 +662,7 @@ enum GradeText {
     static let simple:[(String,WritableKeyPath<Grade,Double>)]=[("ekspozycja",\.exposure),("temperatura",\.temperature),("odcien",\.tint),("kontrast",\.contrast),("swiatla",\.highlights),("cienie",\.shadows),("nasycenie",\.saturation)]
     static let wheels:[(String,WritableKeyPath<Grade,Wheel>)]=[("cienie",\.lift),("srednie",\.gamma),("swiatla",\.gain)]
     static let curves:[(String,WritableKeyPath<Grade,[Dot]>)]=[("rgb",\.master),("r",\.red),("g",\.green),("b",\.blue)]
-    static let finish:[(String,WritableKeyPath<Grade,Double>,ClosedRange<Double>)]=[("winieta",\.vignette,-1...1),("wielkosc_winiety",\.vignetteSize,0...1),("ziarno",\.grain,0...1),("wielkosc_ziarna",\.grainSize,0...1)]
+    static let finish:[(String,WritableKeyPath<Grade,Double>,ClosedRange<Double>)]=[("winieta",\.vignette,-1...1),("wielkosc_winiety",\.vignetteSize,0...1),("ziarno",\.grain,0...1),("wielkosc_ziarna",\.grainSize,0...1),("wyostrzenie",\.sharp,0...1)]
     static func write(_ g:Grade,luts:LutShelf=LutShelf())->[String:Any] {
         var d:[String:Any]=[:]
         for (n,k) in simple {d[n]=Assistant.round(g[keyPath:k])}

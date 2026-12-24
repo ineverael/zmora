@@ -45,52 +45,116 @@ struct PaneTools:View {
         }
     }
 }
-struct SplitSheet:View {
+// Bigger panes over the preview. The timeline and the library stay in reach, so pieces can be dragged from both.
+struct SplitPanel:View {
     @ObservedObject var s:Studio
-    @State private var layout=Pane.Layout.rows3
-    @State private var films=["","",""]
-    private var ready:Bool {(0..<layout.count).allSatisfy{i in s.project.library.contains{$0.path==films[i]}} && s.current != nil}
+    @ObservedObject private var hand=Hand.shared
+    private var ready:Bool {(0..<s.splitLayout.count).allSatisfy{s.splitPicks[$0] != nil} && base != nil}
+    private var base:Int? {s.project.clips.firstIndex{$0.id==s.splitBase}}
+    private var taken:Bool {s.splitPicks.contains{$0.key<s.splitLayout.count && $0.value.from != nil && $0.value.from != s.splitBase}}
     var body:some View {
-        VStack(alignment:.leading,spacing:14) {
-            Text(tr("Podziel ekran")).font(.title2.bold())
-            Text(tr("Filmy pojawią się nad ujęciem \(s.index+1), pod głowicą. Ich dźwięk będzie wyciszony. Gdy w bibliotece zaznaczysz fragment (I i O), użyty będzie ten fragment.")).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)
-            HStack(spacing:12) {
-                ForEach(Pane.Layout.allCases,id:\.self){l in
-                    Button{layout=l} label:{
-                        VStack(spacing:6) {
-                            PanePicture(layout:l,frame:s.project.format.size,tall:70).allowsHitTesting(false)
-                            Text(trName(l.title)).font(.small).foregroundColor(l==layout ? .copper:.faint)
-                        }.padding(8).background(RoundedRectangle(cornerRadius:6).fill(l==layout ? Color.copper.opacity(0.16):Color.clear))
-                    }.buttonStyle(.plain).accessibilityLabel(trName(l.title)).accessibilityAddTraits(l==layout ? .isSelected:[])
+        VStack(spacing:10) {
+            HStack(spacing:10) {
+                Text(tr("Podziel ekran")).font(.headline)
+                HStack(spacing:6) {
+                    ForEach(Pane.Layout.allCases,id:\.self){l in
+                        Button{s.splitLayout=l} label:{
+                            PanePicture(layout:l,frame:s.project.format.size,tall:34).allowsHitTesting(false).padding(4).background(RoundedRectangle(cornerRadius:5).fill(l==s.splitLayout ? Color.copper.opacity(0.35):Color.clear))
+                        }.buttonStyle(.plain).help(trName(l.title)).accessibilityLabel(trName(l.title)).accessibilityAddTraits(l==s.splitLayout ? .isSelected:[])
+                    }
                 }
-            }
-            ForEach(0..<layout.count,id:\.self){i in
-                HStack {
-                    Text(layout.rows ? [tr("Na górze"),layout.count==3 ? tr("W środku"):tr("Na dole"),tr("Na dole")][i]:[tr("Z lewej"),layout.count==3 ? tr("W środku"):tr("Z prawej"),tr("Z prawej")][i]).frame(width:80,alignment:.leading)
-                    Picker("",selection:$films[i]) {
-                        Text(tr("Wybierz film")).tag("")
-                        ForEach(s.project.library){c in Text(c.name).tag(c.path)}
-                    }.labelsHidden()
-                }
-            }
-            HStack {
                 Spacer()
-                Button(tr("Anuluj")){s.showingSplit=false}.keyboardShortcut(.cancelAction)
-                Button(tr("Podziel ekran")){s.showingSplit=false;s.split(Array(films.prefix(layout.count)),layout)}.buttonStyle(KeyStyle(tone:.copper)).keyboardShortcut(.defaultAction).disabled(!ready)
+                Button{s.closeSplit()} label:{Image(systemName:"xmark")}.controlSize(.small).keyboardShortcut(.cancelAction).help(tr("Zamknij bez zmian")).accessibilityLabel(tr("Zamknij bez zmian"))
             }
-        }.padding(22).frame(width:540).background(Color.ground).studioLook()
-        .onAppear {
-            if s.project.format == .wide {layout = .columns2}
-            for (i,c) in s.project.library.filter({$0.path != s.current?.path}).prefix(3).enumerated() {films[i]=c.path}
-        }
+            GeometryReader {g in
+                let f=s.project.format.size,k=min(g.size.width/f.width,g.size.height/f.height),size=CGSize(width:f.width*k,height:f.height*k)
+                ZStack(alignment:.topLeading) {
+                    Color.black
+                    ForEach(0..<s.splitLayout.count,id:\.self){i in
+                        let r=Pane(layout:s.splitLayout,index:i).rect(size)
+                        pane(i,r.size).frame(width:max(10,r.width-4),height:max(10,r.height-4)).offset(x:r.minX+2,y:r.minY+2)
+                    }
+                }.frame(width:size.width,height:size.height).frame(maxWidth:.infinity,maxHeight:.infinity)
+            }
+            HStack(spacing:10) {
+                Text(base.map{tr("Podział położy się nad ujęciem \($0+1). Filmy w polach będą bez dźwięku.")} ?? tr("Wybierz ujęcie pod podział.")).font(.small).foregroundColor(.faint).lineLimit(2)
+                if s.current?.id != s.splitBase,s.layer==nil,s.current != nil {Button(tr("Nad ujęciem \(s.index+1)")){s.splitBase=s.current?.id}.controlSize(.small)}
+                Spacer(minLength:4)
+                if taken {Toggle(tr("Zabierz z osi"),isOn:$s.splitTakes).font(.small).help(tr("Kawałki przeciągnięte z osi znikną ze starego miejsca. Zostaną tylko w polach."))}
+                Button(tr("Podziel ekran")){s.splitNow()}.buttonStyle(KeyStyle(tone:.copper)).keyboardShortcut(.defaultAction).disabled(!ready)
+            }
+        }.padding(12).frame(maxWidth:.infinity,maxHeight:.infinity).background(Color.ground)
+        .onDisappear{hand.panes=[:]}
+        .onChange(of:s.splitLayout){_ in hand.panes=hand.panes.filter{$0.key<s.splitLayout.count}}
+    }
+    private func pane(_ i:Int,_ size:CGSize)->some View {
+        let pick=s.splitPicks[i],on=hand.over==i
+        return ZStack {
+            RoundedRectangle(cornerRadius:5).fill(Color.white.opacity(on ? 0.16:0.07))
+            if let c=pick?.clip {
+                Strip.Tile(path:c.path,at:c.source(at:c.length*0.3)).clipShape(RoundedRectangle(cornerRadius:5))
+                VStack {
+                    Spacer()
+                    Text(c.name+"  •  "+String(clock(c.length).prefix(8))).font(.small).lineLimit(1).truncationMode(.middle).padding(.horizontal,6).padding(.vertical,2).background(Capsule().fill(Color.black.opacity(0.7))).padding(5)
+                }
+            } else {
+                VStack(spacing:6) {
+                    Text(String(i+1)).font(.system(size:22,weight:.bold)).foregroundColor(.copper)
+                    if size.height>90,size.width>110 {Text(tr("Przeciągnij tu kawałek z osi albo film z biblioteki")).font(.small).foregroundColor(.faint).multilineTextAlignment(.center).padding(.horizontal,6)}
+                }
+            }
+            VStack {
+                HStack(spacing:4) {
+                    Menu(pick==nil ? tr("Wybierz film"):tr("Zmień")) {
+                        ForEach(s.project.library){c in Button(c.name){s.offer(c.path,to:i)}}
+                    }.menuStyle(.borderlessButton).font(.small).frame(width:pick==nil ? 96:66).padding(.horizontal,5).padding(.vertical,2).background(RoundedRectangle(cornerRadius:4).fill(Color.key))
+                    Spacer(minLength:0)
+                    if pick != nil {Button{s.splitPicks[i]=nil} label:{Image(systemName:"xmark")}.controlSize(.small).accessibilityLabel(tr("Opróżnij pole \(i+1)"))}
+                }.padding(5)
+                Spacer()
+            }
+        }.overlay(RoundedRectangle(cornerRadius:5).strokeBorder(on ? Color.copper:Color.line,style:StrokeStyle(lineWidth:on ? 3:1,dash:pick==nil && !on ? [6,4]:[])))
+        .contentShape(Rectangle()).dropDestination(for:String.self){paths,_ in guard let p=paths.first else {return false};return s.offer(p,to:i)}
+        .background(GeometryReader{g in Color.clear.onAppear{hand.panes[i]=g.frame(in:.global)}.onChange(of:g.frame(in:.global)){hand.panes[i]=$0}})
+        .accessibilityElement(children:.contain).accessibilityLabel(tr("Pole \(i+1), ")+trName(s.splitLayout.title))
     }
 }
+// A piece chosen for a pane. from: the clip or overlay it was dragged from.
+struct SplitPick:Equatable {var clip:Clip;var from:UUID?}
 extension Studio {
-    func openSplit() {pause();sourceViewer.dismiss();showingSplit=true}
+    func openSplit() {
+        pause();sourceViewer.dismiss()
+        splitPicks=[:];splitBase=current?.id
+        if project.format == .wide {if splitLayout.rows {splitLayout = .columns2}} else if !splitLayout.rows {splitLayout = .rows3}
+        showingSplit=true
+    }
+    func closeSplit() {showingSplit=false;splitPicks=[:]}
+    @discardableResult func offer(_ path:String,to i:Int)->Bool {
+        guard let c=project.library.first(where:{$0.path==path}) else {return false}
+        let (a,b)=sourceViewer.range(c);splitPicks[i]=SplitPick(clip:Clip(path:c.path,start:a,end:b));return true
+    }
+    func offer(_ id:UUID,to i:Int) {
+        guard let c=project.clips.first(where:{$0.id==id}) ?? project.layers.first(where:{$0.id==id && $0.kind == .video})?.clip else {return}
+        // One piece can be in one pane only.
+        for k in splitPicks.keys where splitPicks[k]?.from==id {splitPicks[k]=nil}
+        splitPicks[i]=SplitPick(clip:c,from:id)
+    }
+    func splitNow() {
+        guard !busy,let n=project.clips.firstIndex(where:{$0.id==splitBase}) else {return}
+        let picks=(0..<splitLayout.count).compactMap{splitPicks[$0]};guard picks.count==splitLayout.count else {return}
+        var p=project
+        do {
+            let first=try p.split(picks.map{$0.clip},splitLayout,over:n,taking:splitTakes ? Set(picks.compactMap{$0.from}):[])
+            let base=splitBase;closeSplit();layer=first
+            let i=p.clips.firstIndex{$0.id==base} ?? index;update(p,at:i,seek:p.offset(i))
+        } catch {alert=error.localizedDescription}
+    }
+    // Puts down what was carried on the timeline. A clip taken off the main track stays chosen as an overlay, and the other way round.
+    func put(_ p:Project,_ id:UUID) {
+        let was=chosen?.clip.id ?? id
+        if let l=p.layers.first(where:{$0.id==id || $0.clip.id==id}) {layer=l.id} else if p.clips.contains(where:{$0.id==was}) {layer=nil}
+        commit(p,keeping:was)
+    }
     func pane(_ id:UUID,_ p:Pane?) {attempt{try $0.setPane(id,p)}}
     func line(_ id:UUID,_ gap:Double,_ white:Bool) {attempt{$0.setLine(id,gap,white)}}
-    func split(_ paths:[String],_ layout:Pane.Layout) {
-        let films=paths.compactMap{p in project.library.first{$0.path==p}}.map{c->(film:Clip,from:Double,to:Double) in let r=sourceViewer.range(c);return (c,r.0,r.1)}
-        attempt{layer=try $0.split(films,layout,over:index)}
-    }
 }

@@ -48,8 +48,9 @@ struct ExportSheet:View {
                 }
                 VStack(alignment:.leading,spacing:6) {
                     Text(d.text(f,fps:s.project.fps)).monospacedDigit()
-                    Text(tr("Około ")+ByteCountFormatter.string(fromByteCount:d.bytes(f,s.project.length,fps:s.project.fps),countStyle:.file)+tr("  •  dźwięk AAC 48 kHz")).foregroundColor(.faint)
+                    Text(tr("Około ")+ByteCountFormatter.string(fromByteCount:d.bytes(f,s.project.part.map{$0.upperBound-$0.lowerBound} ?? s.project.length,fps:s.project.fps),countStyle:.file)+tr("  •  dźwięk AAC 48 kHz")).foregroundColor(.faint)
                 }.frame(maxWidth:.infinity,alignment:.leading).plate()
+                piece
                 ForEach(warnings,id:\.self){Label($0,systemImage:"info.circle").font(.small).foregroundColor(.warn).fixedSize(horizontal:false,vertical:true)}
                 if !jerky.isEmpty {
                     HStack {
@@ -92,6 +93,28 @@ struct ExportSheet:View {
             } catch {if !Task.isCancelled {unchecked=error.localizedDescription}}
             checking=nil
         }
+    }
+    // The whole film or only a part of it. The part is kept with the project.
+    @ViewBuilder private var piece:some View {
+        let all=s.project.length,c=s.project.chosen
+        VStack(alignment:.leading,spacing:8) {
+            HStack {
+                Segments(Binding(get:{c != nil},set:{on in s.fragment(on ? Fragment(from:min(s.position,max(0,all-0.5)),to:all):nil)}),[(false,tr("Cały film")),(true,tr("Tylko fragment"))])
+                Spacer()
+                if let r=s.project.part {Text(String(clock(r.upperBound-r.lowerBound).prefix(8))).monospacedDigit().foregroundColor(.faint)}
+            }
+            if let c {
+                Knobs() {
+                    Dial(title:tr("Od sekundy"),value:min(c.from,all),range:0...max(0.2,all),standard:0,format:{String(clock($0).prefix(8))}){v in s.fragment(Fragment(from:min(v,c.to-0.1),to:c.to))}
+                    Dial(title:tr("Do sekundy"),value:min(c.to,all),range:0...max(0.2,all),standard:all,format:{String(clock($0).prefix(8))}){v in s.fragment(Fragment(from:c.from,to:max(v,c.from+0.1)))}
+                }
+                HStack {
+                    Button(tr("Od głowicy")){s.fragment(Fragment(from:s.position,to:max(c.to,s.position+0.1)))}.disabled(s.position>all-0.1)
+                    Button(tr("Do głowicy")){s.fragment(Fragment(from:min(c.from,s.position-0.1),to:s.position))}.disabled(s.position<0.1)
+                    if let r=s.current.map({_ in s.project.offset(s.index)...s.project.offset(s.index+1)}) {Button(tr("Wybrane ujęcie")){s.fragment(Fragment(from:r.lowerBound,to:r.upperBound))}}
+                }.controlSize(.small)
+            }
+        }.frame(maxWidth:.infinity,alignment:.leading).plate()
     }
     private var loudness:String? {
         guard let l=checkup?.sound,let now=l.lufs else {return nil}
@@ -137,6 +160,10 @@ struct ExportSheet:View {
 }
 extension Studio {
     static func savedDelivery()->Delivery {(UserDefaults.standard.data(forKey:"delivery")).flatMap{try? JSONDecoder().decode(Delivery.self,from:$0)} ?? Delivery()}
+    func fragment(_ f:Fragment?) {
+        guard f?.valid ?? true else {return}
+        attempt{$0.chosen=f}
+    }
     func showExport() {guard ready,!busy else {return};sourceViewer.dismiss();pause()
         // The montage was set for a size, so the export begins with it.
         let even=delivery.even
@@ -190,7 +217,7 @@ extension Studio {
                     for (n,need) in needs.enumerated() {_=try await SmoothMaker.make(need,in:store,progress:{x in Task {@MainActor in if self.exporting != nil,self.exportStage=="Dorabiam klatki" {self.exporting=max(self.exporting!,(Double(n)+x)/Double(needs.count))}}})}
                     exportStage="Zapisuję film";exporting=0;exportStarted=Date()
                 }
-                try await Movie.make(p,fine:true,cpu:cpu,smooth:store,hdr:d.bright).export(url,protecting:Array(p.paths),as:d,progress:{x in Task {@MainActor in if self.exporting != nil {self.exporting=max(self.exporting!,x)}}})
+                try await Movie.make(p,fine:true,cpu:cpu,smooth:store,hdr:d.bright).export(url,protecting:Array(p.paths),as:d,part:p.part,progress:{x in Task {@MainActor in if self.exporting != nil {self.exporting=max(self.exporting!,x)}}})
                 let r=await Delivery.hand(url,add);note=r.note;problem=r.problem
             } catch is CancellationError {note=tr("Przerwano eksport. Nie zapisano pliku.")}
             catch {problem=error.localizedDescription;note=tr("Eksport się nie udał.")}

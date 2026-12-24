@@ -80,6 +80,7 @@ private func bad(_ r:[String:Any])->Bool {r["isError"] as? Bool==true}
     check(d(m[0]["r"])>0.7 && (d(m[1]["b"]))>0.5,"przebitka i ujęcie mierzone osobno")
     w.project=p
     print("OK • zakres przez cięcie, odmowy, przebitki")
+    try await testWhole(p,b)
 
     // Trial, proposal and result agree. The montage stays as it was until the user decides.
     r=await call("zmierz_obraz",["elementy":["3"],"odniesienie":"1","korekcja":["ekspozycja":0.5,"temperatura":0.4]])
@@ -133,6 +134,46 @@ private func bad(_ r:[String:Any])->Bool {r["isError"] as? Bool==true}
 }
 
 // Speed, chosen frames and the course of movement, on a flight as long as the user's: 47.047 s at 29.97 frames.
+// Whole clips and overlays that go, with what belongs to them. Asked for as the assistant asks.
+@MainActor private func testWhole(_ p:Project,_ b:Clip) async throws {
+    let w=Window(p),s=Assistant(host:w),ids=p.clips.map{$0.id}
+    func drop(_ l:String)->[String:Any] {["typ":"usun_ujecie","element":l]}
+    func propose(_ list:[[String:Any]]) async->[String:Any] {
+        w.got=nil;return await s.call("zaproponuj_zmiany",["tytul":"Próba","uzasadnienie":"Test","zmiany":list,"wersja":Reach(w.project,w.range).revision])
+    }
+    func take(_ list:[[String:Any]]) async->Proposal {let r=await propose(list);check(!bad(r) && w.got != nil,"przyjęte "+text(r));return w.got!}
+    func refused(_ what:String,_ list:[[String:Any]],_ words:String) async {let r=await propose(list);check(bad(r) && w.got==nil && text(r).contains(words),what+" "+text(r))}
+    var q=await take([drop("2")])
+    check(q.result.clips.map{$0.id}==[ids[0],ids[2]] && same(q.result.length,p.length-2) && q.lines==["Ujęcie 2 • usunięcie całego ujęcia (2.0 s)"] && w.project==p && q.result.library.map{$0.path}==p.library.map{$0.path},"całe ujęcie znika, reszta i biblioteka zostają \(q.lines)")
+    check(q.parts==[.cuts] && same(q.result.firstChange(since:p),2) && p.differences(to:q.result).map{$0.text}==["Usunięte ujęcie"],"część, miejsce podglądu i oś")
+    // Several at once, in any order, beside cuts and colour of other clips. The numbers are those from before.
+    q=await take([drop("3"),["typ":"usun_fragment","element":"2","od":0,"do":0.5],drop("1"),["typ":"kolor","element":"2","korekcja":["kontrast":0.2]]])
+    check(q.result.clips.map{$0.id}==[ids[1]] && same(q.result.length,1.5) && q.result.clips[0].grade.contrast==0.2 && same(q.result.clips[0].start,6.5),"kilka naraz z cięciem i kolorem")
+    q=await take([drop("1"),["typ":"zamien","element":"2","z":"3"]]);check(q.result.clips.map{$0.id}==[ids[2],ids[1]],"usunięcie z zamianą")
+    // What belongs to the clip goes with it and is named. The user's overlay and music stay.
+    var full=p;full.music=[b]
+    full.titles=[Title(text:"Las",pin:Pin(clip:ids[0],src:2.5)),Title(text:"Szczyt",pin:Pin(clip:ids[1],src:6.5))]
+    try full.addBars(at:2.2,length:1);_=try full.detachSound(1);_=try full.addMusic(b,at:0);try full.addOverlay(b,from:0,to:1,at:2.5)
+    let song=full.layers.first{$0.kind == .audio && $0.anchor==nil}!,over=full.layers.first{$0.kind == .video}!;w.project=full
+    q=await take([drop("2")])
+    check(q.result.titles.map{$0.text}==["Las"] && q.result.bars.isEmpty && Set(q.result.layers.map{$0.id})==[song.id,over.id] && same(q.result.origin(q.result.layers.first{$0.id==over.id}!),2.5),"co znika, a co zostaje \(q.lines)")
+    check(q.lines[0].contains("Razem z nim: napis N2, pasy B1, dźwięk D") && q.lines.contains("Przebitka P1 • zostaje w swoim miejscu na osi") && q.lines.contains("Muzyka zostaje w swoim miejscu na osi"),"wszystko powiedziane \(q.lines)")
+    q=await take([drop("P1")]);check(q.result.clips==full.clips && !q.result.layers.contains{$0.id==over.id} && q.result.layers.count==full.layers.count-1 && q.lines==["Przebitka P1 • usunięcie całej przebitki (1.0 s)"],"sama przebitka \(q.lines)")
+    q=await take([drop("P1"),["typ":"usun_fragment","element":"2","od":0.4,"do":1]]);check(q.result.clips.count==4 && same(q.result.length,full.length-0.6),"cięcie pod usuwaną przebitką")
+    q=await take([drop("2"),drop("3")]);check(q.lines.contains("Przebitka P1 • wypadnie za koniec filmu"),"przebitka za końcem \(q.lines)")
+    // An empty timeline is said aloud, and a new film can take the place of everything.
+    q=await take([drop("1"),drop("2"),drop("3")]);check(q.result.clips.isEmpty && q.lines.contains("Oś będzie pusta"),"pusta oś \(q.lines)")
+    w.project=p
+    // Refused, with the way out.
+    await refused("usuwane i zmieniane",[drop("2"),["typ":"kolor","element":"2","korekcja":["kontrast":0.2]]],"usuwany i zmieniany")
+    await refused("usuwane i cięte",[["typ":"usun_fragment","element":"2","od":0,"do":0.5],drop("2")],"usuwany i zmieniany")
+    await refused("usuwane i zamieniane",[["typ":"zamien","element":"1","z":"2"],drop("2")],"usuwany i zmieniany")
+    await refused("napis w usuwanym",[drop("2"),["typ":"napis","element":"2","tekst":"Las","od":0,"do":1]],"usuwany i zmieniany")
+    await refused("dwa razy",[drop("2"),drop("2")],"dwa razy");await refused("nie ma takiego",[drop("9")],"Nie ma elementu");await refused("zbędne pola",[["typ":"usun_ujecie","element":"2","od":0,"do":1]],"ma pola")
+    w.project=full;await refused("muzyka",[drop("D1")],"usuwa użytkownik");w.project=p
+    w.range=0..<3;await refused("częściowo w zakresie",[drop("2")],"wystaje poza wybrany zakres");q=await take([drop("1")]);check(q.result.clips.count==2,"całe w zakresie");w.range=nil
+    print("OK • usuwanie całych ujęć i przebitek, z tym, co do nich należy")
+}
 @MainActor func testSpeed(_ dir:URL) async throws {
     let film=dir.appendingPathComponent("lot.mov"),short=dir.appendingPathComponent("krotki.mov"),music=dir.appendingPathComponent("muzyka.mov"),rate=30000.0/1001
     // Red tells the second, green the moment within it. Nothing moves from 6 to 13 s.
@@ -220,7 +261,7 @@ private func bad(_ r:[String:Any])->Bool {r["isError"] as? Bool==true}
     await refused("za wolno",[speed("1",part(0,6,1,0.05))],"od 0.1 do 8")
     await refused("brak pola",[["typ":"predkosc","element":"1","odcinki":[["od":0,"do":5,"start":2]]]],"ma pola")
     await refused("pusta lista",[["typ":"predkosc","element":"1","odcinki":[Any]()]],"od 1 do 50")
-    await refused("wszystko usunięte",[["typ":"usun_fragment","element":"1","od":0,"do":47.047]],"może usunąć tylko użytkownik")
+    await refused("wszystko usunięte",[["typ":"usun_fragment","element":"1","od":0,"do":47.047]],"usuwa typ usun_ujecie")
     w.range=0..<20;await refused("częściowy zakres",[speed("1",part(0,6,2,1))],"wystaje poza wybrany zakres");w.range=nil
     w.project=loud;await refused("dźwięk",[speed("D1",part(0,6,2,1))],"z głównej ścieżki")
     var veiled=p;try veiled.addOverlay(b,from:0,to:2,at:20);w.project=veiled

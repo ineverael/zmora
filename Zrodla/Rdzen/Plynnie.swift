@@ -13,7 +13,7 @@ struct SmoothStore {
     // How many times more frames the slowest moment needs.
     static func times(_ c:Clip,fps:Double,out:Double)->Int {
         guard fps>0 else {return 1}
-        return min(most,max(1,Int((out/(min(c.speed,c.speedEnd)*fps)-0.05).rounded(.up))))
+        return min(most,max(1,Int((out/(c.slowest*fps)-0.05).rounded(.up))))
     }
     private func key(_ path:String,_ n:Int)->String? {
         guard let stamp = MediaCache.stamp(path) else {return nil}

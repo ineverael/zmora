@@ -23,14 +23,38 @@ struct Wave:View {
     }
 }
 struct Timeline:View {
-    enum Grab:Equatable {case seek,move,start,end}
-    struct Drag {var id:UUID;var layer:Bool;var grab:Grab;var from:Double;var unit:Double;var moved=false;var draft:Project?;var title=false;var bars=false;var other:UUID?}
+    // slip: the content under a clip that stays. roll: the cut between two clips.
+    enum Grab:Equatable {case seek,move,start,end,slip,roll}
+    // Where a carried piece would land. between: a new row opens there.
+    enum Landing:Equatable {case main,row(Int,between:Bool)}
+    // draft is shown at once. result waits until the piece is put down, because the piece itself is in the hand.
+    struct Drag {var id:UUID;var layer:Bool;var grab:Grab;var from:Double;var unit:Double;var moved=false;var draft:Project?;var title=false;var bars=false;var other:UUID?;var result:Project?;var land:Landing?;var right=false}
+    // Heights of the rows, from which the place under the mouse follows.
+    struct Floor {
+        var over=0,under=0,mainY=0.0,tall=62.0,step=33.0
+        func y(_ kind:Layer.Kind,_ r:Int)->Double {kind == .video ? mainY-Double(r+1)*step:mainY+tall+4+Double(r)*step}
+        // The line where a new row would open.
+        func gap(_ kind:Layer.Kind,_ r:Int)->Double {kind == .video ? mainY-3-Double(r)*step:mainY+tall+2+Double(r)*step}
+        func landing(_ y:Double,_ kind:Layer.Kind)->Landing {
+            if kind == .video,y>=mainY {return .main}
+            let rows=kind == .video ? over:under,u=max(0,kind == .video ? (mainY-y)/step:(y-mainY-tall-4)/step),edge=u.rounded()
+            if abs(u-edge)*step<6,Int(edge)<rows {return .row(Int(edge),between:true)}
+            return .row(min(rows,Int(u)),between:false)
+        }
+    }
+    enum Tool:CaseIterable {case plain,slip,roll}
     @ObservedObject var v:SourceViewer
     @ObservedObject var s:Studio
     @ObservedObject var a:AssistantLink
     var height=190.0
     @State private var zoom=1.0
     @State private var drag:Drag?
+    @State private var tool=Tool.plain
+    // Where the tracks begin in the window, and how far they are scrolled.
+    @State private var origin=CGPoint.zero
+    @State private var port=CGPoint.zero
+    private let hand=Hand.shared
+    private let rail=52.0
     @ObservedObject private var typing=Typing.shared
     @AppStorage("timelineSkimmer") private var skimmer=true
     private let ruler=20.0,low=30.0,line=22.0,belt=16.0
@@ -48,25 +72,29 @@ struct Timeline:View {
                 let length=max(p.clips.isEmpty ? p.layers.map{$0.at+$0.clip.length}.max() ?? 0:p.length,0.001)
                 let tail=p.layers.contains{rest($0,p)>0.05} ? 90.0:0
                 let plans=planned,now=max(s.project.clips.isEmpty ? length:max(s.project.length,0.001),plans.map{$0.to}.max() ?? 0)
-                let unit=drag?.unit ?? (g.size.width-tail)*zoom/now
+                let unit=drag?.unit ?? (g.size.width-rail-tail)*zoom/now
                 let over=lanes(p,.video),under=lanes(p,.audio)
                 let belts=p.bars.compactMap{b in p.veil(b).map{(id:b.id,v:$0)}},top=ruler+(belts.isEmpty ? 0:belt+3)
                 let words=rows(p),head=top+Double(words.count)*(line+3)
                 let news=ghosts(plans,.over),tunes=ghosts(plans,.sound)
                 let mainY=head+Double(over.count)*(low+3)+Double(news.count)*(line+3),deep=mainY+tall+4+Double(under.count)*(low+3)
+                let floor=Floor(over:over.count,under:under.count,mainY:mainY,tall:tall,step:low+3)
                 ScrollView([.horizontal,.vertical]) {
+                    HStack(spacing:0) {
+                    switches(p,floor).frame(width:rail).frame(maxHeight:.infinity,alignment:.topLeading).background(Color.ground).overlay(alignment:.trailing){Rule(vertical:true)}.offset(x:max(0,port.x-origin.x+rail)).zIndex(2)
                     ZStack(alignment:.topLeading){
                         Color.panel
+                        if let r=p.part {Rectangle().fill(Color.copper).frame(width:max(2,(r.upperBound-r.lowerBound)*unit),height:3).offset(x:r.lowerBound*unit).allowsHitTesting(false).help(tr("Ten fragment trafi do eksportu"))}
                         marks(length,unit)
                         ForEach(Array(words.enumerated()),id:\.offset){n,list in
                             ForEach(list,id:\.title.id){t in caption(t,p,unit).offset(x:t.from*unit,y:top+Double(n)*(line+3))}
                         }
                         ForEach(belts,id:\.id){b in strip(b.id,b.v,p,unit).offset(x:b.v.from*unit,y:ruler)}
                         ForEach(Array(over.enumerated()),id:\.offset){n,list in
-                            ForEach(list){l in layer(l,p,unit).offset(x:start(l,p)*unit,y:head+Double(news.count)*(line+3)+Double(over.count-1-n)*(low+3))}
+                            ForEach(list){l in layer(l,p,unit,floor).offset(x:start(l,p)*unit,y:floor.y(.video,n))}
                         }
                         ForEach(Array(p.clips.enumerated()),id:\.element.id){i,c in
-                            block(i,c,unit).offset(x:p.offset(i)*unit,y:mainY)
+                            block(i,c,unit,floor).offset(x:p.offset(i)*unit,y:mainY)
                         }
                         ForEach(Array(p.clips.indices.dropFirst()),id:\.self){i in
                             if let j=p.joint(i) {passage(j,unit).offset(x:p.offset(i)*unit-max(14,j.length*unit)/2,y:mainY+tall-21)}
@@ -79,7 +107,7 @@ struct Timeline:View {
                         }
                         ForEach(Array(under.enumerated()),id:\.offset){n,list in
                             ForEach(list){l in
-                                layer(l,p,unit).offset(x:start(l,p)*unit,y:mainY+tall+4+Double(n)*(low+3))
+                                layer(l,p,unit,floor).offset(x:start(l,p)*unit,y:mainY+tall+4+Double(n)*(low+3))
                                 if rest(l,p)>0.05 {more(rest(l,p)).offset(x:p.length*unit,y:mainY+tall+4+Double(n)*(low+3))}
                             }
                         }
@@ -87,9 +115,11 @@ struct Timeline:View {
                         ForEach(Array(tunes.enumerated()),id:\.offset){n,list in ForEach(list){m in ghost(m,unit,line).offset(x:m.from*unit,y:deep+Double(n)*(line+3))}}
                         ForEach(plans.filter{$0.row == .clips}){m in ghost(m,unit,tall).offset(x:m.from*unit,y:mainY)}
                         if s.beatsOn {RhythmLines(all:p.rhythm,unit:unit).frame(width:max(1,p.length*unit),height:max(1,mainY+tall-ruler)).offset(y:ruler)}
+                        landing(p,unit,floor)
                         Rectangle().fill(Color.head).frame(width:1.5).shadow(color:.copper,radius:3).offset(x:s.position*unit).allowsHitTesting(false)
                     }
-                    .frame(width:max(g.size.width,max(length,now)*unit+tail),height:max(g.size.height,deep+2+Double(tunes.count)*(line+3)),alignment:.topLeading)
+                    .frame(width:max(g.size.width-rail,max(length,now)*unit+tail),height:max(g.size.height,deep+2+Double(tunes.count)*(line+3)),alignment:.topLeading)
+                    .background(GeometryReader{q in Color.clear.onAppear{origin=q.frame(in:.global).origin}.onChange(of:q.frame(in:.global).origin){origin=$0}})
                     .contentShape(Rectangle()).coordinateSpace(name:"os")
                     .gesture(DragGesture(minimumDistance:0,coordinateSpace:.named("os")).onChanged{d in seek(d.location.x/unit)})
                     .onContinuousHover(coordinateSpace:.named("os")){phase in
@@ -100,7 +130,9 @@ struct Timeline:View {
                         }
                     }
                     .dropDestination(for:String.self){paths,q in s.drop(paths,at:q.x/unit,overlay:q.y<mainY && !s.project.clips.isEmpty)}
+                    }
                 }
+                .background(GeometryReader{q in Color.clear.onAppear{port=q.frame(in:.global).origin}.onChange(of:q.frame(in:.global).origin){port=$0}})
             }.frame(height:height).clipShape(RoundedRectangle(cornerRadius:6)).overlay(RoundedRectangle(cornerRadius:6).stroke(Color.line,lineWidth:1))
         }.padding(.horizontal,14).padding(.vertical,10)
     }
@@ -125,6 +157,13 @@ struct Timeline:View {
             Toggle(tr("Podgląd pod kursorem"),isOn:$skimmer).font(.small)
             Image(systemName:"minus.magnifyingglass").foregroundColor(.faint)
             Fader(value:$zoom,range:1...20).frame(width:110).accessibilityLabel(tr("Powiększenie osi"))
+            HStack(spacing:2) {
+                ForEach(Tool.allCases,id:\.self){t in
+                    Button{tool=t} label:{Image(systemName:t == .plain ? "cursorarrow":(t == .slip ? "arrow.left.and.right.square":"arrow.left.and.line.vertical.and.arrow.right")).frame(width:14)}
+                        .buttonStyle(KeyStyle(tone:t==tool ? .steel:.plain)).controlSize(.small).accessibilityAddTraits(t==tool ? .isSelected:[])
+                        .help(Timeline.about(t)).accessibilityLabel(Timeline.about(t))
+                }
+            }.fixedSize()
             if !a.marks.isEmpty {legend}
             Spacer()
             if v.inline {
@@ -137,6 +176,57 @@ struct Timeline:View {
             }
         }.disabled(!s.ready && !v.inline && !(s.project.clips.isEmpty && !s.busy))
         .onChange(of:s.project.layers.map{$0.clip.path}){_ in if s.beatsOn {s.showBeats(true)}}
+    }
+    private static func about(_ t:Tool)->String {
+        switch t {
+        case .plain:return tr("Zwykłe narzędzie: przenosi ujęcia, a za brzeg je przycina")
+        case .slip:return tr("Zawartość: ujęcie zostaje w miejscu, przesuwa się nagranie w środku. To samo z klawiszem ⌥.")
+        case .roll:return tr("Cięcie: przeciągnij brzeg między ujęciami. Jedno się wydłuży, drugie skróci. To samo z klawiszem ⌥.")
+        }
+    }
+    // Switches of every track. They stay in place while the timeline is scrolled sideways.
+    private func switches(_ p:Project,_ f:Floor)->some View {
+        ZStack(alignment:.topLeading) {
+            Color.clear
+            ForEach([Layer.Kind.video,.audio],id:\.self){kind in
+                let all=p.rows(kind)
+                ForEach(0..<((all.values.max() ?? -1)+1),id:\.self){n in
+                    let mine=p.layers.filter{all[$0.id]==n},shut=mine.contains{$0.locked},off=mine.contains{$0.off}
+                    HStack(spacing:0) {
+                        lamp(shut ? "lock.fill":"lock.open",shut,shut ? tr("Odblokuj ścieżkę"):tr("Zablokuj ścieżkę, żeby nic się na niej nie zmieniło")){s.toggle(.locked,kind,n)}
+                        if kind == .video {lamp(off ? "eye.slash":"eye",off,off ? tr("Pokaż ścieżkę"):tr("Ukryj ścieżkę w podglądzie i w gotowym filmie")){s.toggle(.off,kind,n)}}
+                        else {lamp(off ? "speaker.slash":"speaker.wave.2",off,off ? tr("Włącz ścieżkę dźwięku"):tr("Wyłącz ścieżkę dźwięku w podglądzie i w gotowym filmie")){s.toggle(.off,kind,n)}}
+                    }.frame(width:rail,height:low).offset(y:f.y(kind,n))
+                }
+            }
+            if !p.clips.isEmpty {
+                VStack(spacing:4) {
+                    HStack(spacing:0) {
+                        lamp(p.main.locked ? "lock.fill":"lock.open",p.main.locked,p.main.locked ? tr("Odblokuj główną ścieżkę"):tr("Zablokuj główną ścieżkę, żeby nic się na niej nie zmieniło")){s.toggleMain(\.locked)}
+                        lamp(p.main.hidden ? "eye.slash":"eye",p.main.hidden,p.main.hidden ? tr("Pokaż obraz głównej ścieżki"):tr("Ukryj obraz głównej ścieżki w podglądzie i w gotowym filmie")){s.toggleMain(\.hidden)}
+                    }
+                    lamp(p.main.silent ? "speaker.slash":"speaker.wave.2",p.main.silent,p.main.silent ? tr("Włącz dźwięk głównej ścieżki"):tr("Wycisz dźwięk głównej ścieżki")){s.toggleMain(\.silent)}
+                }.frame(width:rail,height:f.tall).offset(y:f.mainY)
+            }
+        }
+    }
+    private func lamp(_ icon:String,_ on:Bool,_ name:String,_ act:@escaping ()->Void)->some View {
+        Button(action:act) {Image(systemName:icon).font(.system(size:11,weight:on ? .bold:.regular)).foregroundColor(on ? .copper:.faint).frame(width:24,height:26).contentShape(Rectangle())}
+            .buttonStyle(.plain).disabled(s.busy).help(name).accessibilityLabel(name)
+    }
+    // Where the piece in the hand would land.
+    @ViewBuilder private func landing(_ p:Project,_ unit:Double,_ f:Floor)->some View {
+        if let g=drag,g.grab == .move,let n=g.result {
+            if let l=n.layers.first(where:{$0.id==g.id || $0.clip.id==g.id}) {
+                let r=n.rows(l.kind)[l.id] ?? 0,count=l.kind == .video ? f.over:f.under,w=max(6,l.clip.length*unit),x=n.origin(l)*unit
+                if r<count,(n.rows(l.kind).values.max() ?? 0)<count {
+                    RoundedRectangle(cornerRadius:4).fill(Color.copper.opacity(0.22)).overlay(RoundedRectangle(cornerRadius:4).strokeBorder(Color.copper,style:StrokeStyle(lineWidth:2,dash:[6,4]))).frame(width:w,height:low).offset(x:x,y:f.y(l.kind,r)).allowsHitTesting(false)
+                } else {Capsule().fill(Color.copper).frame(width:w,height:5).shadow(color:.copper,radius:4).offset(x:x,y:f.gap(l.kind,min(r,count))-2).allowsHitTesting(false)}
+            } else if g.other==nil,let k=n.clips.firstIndex(where:{$0.id==g.id || !p.clips.map{$0.id}.contains($0.id)}) {
+                let was=p.clips.firstIndex{$0.id==g.id},x=p.offset(was.map{k>$0 ? k+1:k} ?? k)*unit
+                if was != k {Capsule().fill(Color.copper).frame(width:5,height:f.tall+8).shadow(color:.copper,radius:4).offset(x:x-3,y:f.mainY-4).allowsHitTesting(false)}
+            }
+        }
     }
     private static func tone(_ k:Planned.Kind)->Color {k == .added ? Color(red:0.36,green:0.80,blue:0.47):(k == .removed ? Color(red:0.95,green:0.36,blue:0.32):.warn)}
     private var legend:some View {
@@ -198,14 +288,9 @@ struct Timeline:View {
             .overlay(RoundedRectangle(cornerRadius:4).strokeBorder(style:StrokeStyle(lineWidth:1,dash:[3,3])).foregroundColor(.line))
             .help(tr("Utwór trwa dalej. Gdy wydłużysz montaż, zabrzmi więcej.")).accessibilityLabel(tr("Utwór trwa jeszcze ")+clock(t))
     }
-    // Layers that overlap in time get separate rows.
     private func lanes(_ p:Project,_ kind:Layer.Kind)->[[Layer]] {
-        var rows:[[Layer]]=[],ends:[Double]=[]
-        for l in p.layers where l.kind==kind {
-            guard let (a,c)=part(l,p) else {continue}
-            if let i=rows.indices.first(where:{r in rows[r].allSatisfy{o in part(o,p).map{a>=$0.0+$0.1.length-0.0001 || a+c.length<=$0.0+0.0001} ?? true}}) {rows[i].append(l);ends[i]=max(ends[i],a+c.length)}
-            else {rows.append([l]);ends.append(a+c.length)}
-        }
+        let all=p.rows(kind);var rows=[[Layer]](repeating:[],count:(all.values.max() ?? -1)+1)
+        for l in p.layers where l.kind==kind && part(l,p) != nil {rows[all[l.id]!].append(l)}
         return rows
     }
     private func rows(_ p:Project)->[[ShownTitle]] {
@@ -251,7 +336,7 @@ struct Timeline:View {
             Text(clock(Double(i)*step)).font(.small.monospacedDigit()).foregroundColor(.faint).offset(x:Double(i)*step*unit+3,y:3)
         }.allowsHitTesting(false)
     }
-    private func block(_ i:Int,_ c:Clip,_ unit:Double)->some View {
+    private func block(_ i:Int,_ c:Clip,_ unit:Double,_ floor:Floor)->some View {
         let w=max(2,c.length*unit-2),on=(s.layer==nil && s.caption==nil && i==s.index) || s.picked.contains(c.id)
         return ZStack(alignment:.topLeading){
             (on ? Color(red:0.35,green:0.22,blue:0.16):Color(white:0.2))
@@ -262,11 +347,25 @@ struct Timeline:View {
         .overlay(RoundedRectangle(cornerRadius:4).stroke(on ? Color.copper:Color.clear,lineWidth:2))
         .overlay{if drag?.other==c.id {RoundedRectangle(cornerRadius:4).strokeBorder(Color.head,style:StrokeStyle(lineWidth:2,dash:[6,4]))}}
         .overlay(alignment:.topLeading){plan(c.id,shown.offset(i),unit,w,tall)}.help(planText(c.id))
-        .overlay(alignment:.leading){handle(w)}.overlay(alignment:.trailing){handle(w)}
-        .contentShape(Rectangle()).gesture(grip(c.id,false,w,unit,Double(shown.offset(i))))
+        .overlay(alignment:.leading){handle(shown.main.locked ? 0:w)}.overlay(alignment:.trailing){handle(shown.main.locked ? 0:w)}
+        .overlay{if shown.main.locked {shut}}
+        .opacity(carried(c.id) ? 0.3:(shown.main.hidden ? 0.4:1))
+        .contentShape(Rectangle()).gesture(grip(c.id,false,w,unit,Double(shown.offset(i)),floor))
+        .contextMenu {
+            Button(tr("Na ścieżkę wyżej")){s.choose(c.id,layer:false);s.raise()}.disabled(s.project.clips.count<2)
+            Button(tr("Usuń z osi")){s.choose(c.id,layer:false);s.remove()}
+        }
         .accessibilityElement(children:.ignore).accessibilityLabel(tr("Ujęcie \(i+1): \(c.name), \(clock(c.length))")).accessibilityAddTraits(on ? [.isButton,.isSelected]:.isButton).accessibilityAction{s.choose(c.id,layer:false)}
     }
-    private func layer(_ l:Layer,_ p:Project,_ unit:Double)->some View {
+    private func carried(_ id:UUID)->Bool {drag.map{$0.id==id && $0.grab == .move && $0.moved && !$0.title && !$0.bars} ?? false}
+    // Stripes over what is locked.
+    private var shut:some View {
+        Canvas {ctx,size in
+            var p=Path();for k in stride(from:-size.height,to:size.width,by:12) {p.move(to:CGPoint(x:k,y:size.height));p.addLine(to:CGPoint(x:k+size.height,y:0))}
+            ctx.stroke(p,with:.color(.black.opacity(0.45)),lineWidth:3)
+        }.clipShape(RoundedRectangle(cornerRadius:4)).allowsHitTesting(false).accessibilityHidden(true)
+    }
+    private func layer(_ l:Layer,_ p:Project,_ unit:Double,_ floor:Floor)->some View {
         let c=part(l,p)?.1 ?? l.clip,w=max(2,c.length*unit-2),on=s.layer==l.id || s.picked.contains(l.id)
         return ZStack(alignment:.topLeading){
             (on ? Color(red:0.35,green:0.22,blue:0.16):(l.kind == .video ? Color(red:0.22,green:0.27,blue:0.32):Color(red:0.12,green:0.16,blue:0.19)))
@@ -278,8 +377,16 @@ struct Timeline:View {
         }.frame(width:w,height:low).clipShape(RoundedRectangle(cornerRadius:4))
         .overlay(RoundedRectangle(cornerRadius:4).stroke(on ? Color.copper:Color.clear,lineWidth:2))
         .overlay(alignment:.topLeading){plan(l.id,start(l,p),unit,w,low)}.help(planText(l.id))
-        .overlay(alignment:.leading){handle(w)}.overlay(alignment:.trailing){handle(w)}
-        .contentShape(Rectangle()).gesture(grip(l.id,true,w,unit,start(l,p)))
+        .overlay(alignment:.leading){handle(l.locked ? 0:w)}.overlay(alignment:.trailing){handle(l.locked ? 0:w)}
+        .overlay{if l.locked {shut}}
+        .opacity(carried(l.id) ? 0.3:(l.off ? 0.4:1))
+        .contentShape(Rectangle()).gesture(grip(l.id,true,w,unit,start(l,p),floor))
+        .contextMenu {
+            Button(tr("Ścieżka wyżej")){s.choose(l.id,layer:true);s.shift(true)}
+            Button(tr("Ścieżka niżej")){s.choose(l.id,layer:true);s.shift(false)}
+            if l.kind == .video {Button(tr("Na główną ścieżkę")){s.choose(l.id,layer:true);s.lower()}}
+            Button(tr("Usuń z osi")){s.choose(l.id,layer:true);s.remove()}
+        }
         .accessibilityElement(children:.ignore).accessibilityLabel((l.kind == .video ? tr("Przebitka "):tr("Dźwięk "))+(p.numbers[l.id] ?? "")+": \(c.name), \(clock(c.length))").accessibilityAddTraits(on ? [.isButton,.isSelected]:.isButton).accessibilityAction{s.choose(l.id,layer:true)}
     }
     // The number stays readable on short clips, where the name no longer fits. The assistant uses the same numbers.
@@ -294,7 +401,7 @@ struct Timeline:View {
         }.padding(3)
     }
     private func speed(_ c:Clip)->String {
-        c.constant ? (c.speed==1 ? "":String(format:"  %.2g×",c.speed)) : String(format:"  %.2g→%.2g×",c.speed,c.speedEnd)
+        c.curved ? String(format:"  ∿ %.2g–%.2g×",c.slowest,c.fastest):c.constant ? (c.speed==1 ? "":String(format:"  %.2g×",c.speed)) : String(format:"  %.2g→%.2g×",c.speed,c.speedEnd)
     }
     @ViewBuilder private func handle(_ w:Double)->some View {
         if w>24 {Capsule().fill(Color.white.opacity(0.35)).frame(width:3).padding(.vertical,8).padding(.horizontal,2).allowsHitTesting(false)}
@@ -330,7 +437,7 @@ struct Timeline:View {
         }
     }
     // Everything is computed from the project as it was when the drag began.
-    private func grip(_ id:UUID,_ isLayer:Bool,_ width:Double,_ unit:Double,_ start:Double)->some Gesture {
+    private func grip(_ id:UUID,_ isLayer:Bool,_ width:Double,_ unit:Double,_ start:Double,_ floor:Floor)->some Gesture {
         DragGesture(minimumDistance:0,coordinateSpace:.named("os")).onChanged{d in
             guard s.ready || drag != nil || (s.project.clips.isEmpty && !s.busy) else {return}
             if drag==nil {
@@ -341,22 +448,52 @@ struct Timeline:View {
                 if !keys.isDisjoint(with:[.command,.shift]) {
                     s.pickMore(id,layer:isLayer,range:keys.contains(.shift));drag=Drag(id:id,layer:isLayer,grab:.seek,from:start,unit:unit);return
                 }
-                let x=d.startLocation.x-start*unit,edge=min(8,width/4)
-                drag=Drag(id:id,layer:isLayer,grab:x<edge ? .start:(x>width-edge ? .end:.move),from:start,unit:unit)
-                s.choose(id,layer:isLayer)
+                let x=d.startLocation.x-start*unit,edge=min(8,width/4),i=isLayer ? nil:s.project.clips.firstIndex{$0.id==id}
+                var grab=x<edge ? Grab.start:(x>width-edge ? .end:.move)
+                let deep=tool == .slip || keys.contains(.option),cut=tool == .roll || keys.contains(.option)
+                if grab == .move {if deep {grab = .slip}} else if cut,let i,grab == .start ? i>0:i+1<s.project.clips.count {grab = .roll}
+                // Nothing on a locked track moves. A click still chooses it.
+                if s.project.locked(id) {grab = .seek;s.note=Project.shut}
+                drag=Drag(id:id,layer:isLayer,grab:grab,from:start,unit:unit,right:x>width/2)
+                s.choose(id,layer:isLayer);if grab == .seek {s.seek(d.location.x/unit)}
             }
-            guard var g=drag,g.id==id,g.grab != .seek,abs(d.translation.width)>3 || g.moved else {return}
+            guard var g=drag,g.id==id,g.grab != .seek,abs(d.translation.width)>3 || (g.grab == .move && abs(d.translation.height)>5) || g.moved else {return}
+            if g.grab == .move {carry(&g,d,start,width,floor);drag=g;return}
             g.moved=true
             g.draft=Timeline.draft(s.project,g,Double(d.translation.width)/g.unit,pointer:d.location.x/g.unit,head:s.position,near:7/g.unit,beats:s.beatsOn ? s.project.marks(s.beats):[])
-            g.other=isLayer || g.grab != .move ? nil:Timeline.partner(s.project,id,d.location.x/g.unit).map{s.project.clips[$0].id}
             drag=g
         }.onEnded{d in
             guard let g=drag,g.id==id else {return}
-            drag=nil
+            let pane=hand.over;drag=nil;hand.leave()
             if g.grab == .seek {return}
-            if let p=g.draft {s.commit(p,keeping:id)}
+            if let pane,g.moved {s.offer(id,to:pane)}
+            else if let p=g.result ?? g.draft {s.put(p,id)}
             else if !g.moved {s.seek(d.location.x/g.unit)}
         }
+    }
+    // The piece goes into the hand: it follows the mouse, its old place fades and the new one is marked.
+    private func carry(_ g:inout Drag,_ d:DragGesture.Value,_ start:Double,_ width:Double,_ floor:Floor) {
+        let kind:Layer.Kind=g.layer ? (s.project.layers.first{$0.id==g.id}?.kind ?? .video):.video
+        if !g.moved,let c=s.project.layers.first(where:{$0.id==g.id})?.clip ?? s.project.clips.first(where:{$0.id==g.id}) {
+            let w=min(260,max(44,width)),h=g.layer ? 40.0:min(76,tall),number=s.project.numbers[g.layer ? g.id:c.id] ?? String((s.project.clips.firstIndex{$0.id==c.id} ?? 0)+1)
+            hand.take(Hand.Held(clip:c,sound:kind == .audio,label:number,width:w,height:h,grip:min(w-10,max(10,(d.startLocation.x-start*g.unit)/max(1,width)*w))))
+        }
+        g.moved=true
+        hand.move(CGPoint(x:origin.x+d.location.x,y:origin.y+d.location.y))
+        g.land=abs(d.translation.height)>8 ? floor.landing(d.location.y,kind):nil
+        if g.land == .main,!g.layer {g.land=nil}
+        let t=d.location.x/g.unit
+        g.other=g.layer || g.land != nil || hand.over != nil ? nil:Timeline.partner(s.project,g.id,t).map{s.project.clips[$0].id}
+        g.result=hand.over != nil ? nil:Timeline.draft(s.project,g,Double(d.translation.width)/g.unit,pointer:t,head:s.position,near:7/g.unit,beats:s.beatsOn ? s.project.marks(s.beats):[])
+        hand.say=say(g,kind)
+    }
+    private func say(_ g:Drag,_ kind:Layer.Kind)->String {
+        if let i=hand.over {return tr("Pole \(i+1) podziału")}
+        guard let n=g.result else {return !g.layer && g.land != nil && s.project.clips.count<2 ? tr("Na głównej ścieżce musi zostać ujęcie"):""}
+        if let x=g.other,let i=s.project.clips.firstIndex(where:{$0.id==x}) {return tr("Zamiana z ujęciem \(i+1)")}
+        guard let l=n.layers.first(where:{$0.id==g.id || $0.clip.id==g.id}) else {return g.layer ? tr("Na główną ścieżkę"):""}
+        let r=(n.rows(l.kind)[l.id] ?? 0)+1,fresh=(n.rows(l.kind).values.max() ?? 0)>(s.project.rows(l.kind).values.max() ?? -1)
+        return (fresh ? tr("Nowa ścieżka"):(kind == .video ? tr("Ścieżka obrazu \(r)"):tr("Ścieżka dźwięku \(r)")))+"  •  "+String(clock(n.origin(l)).prefix(8))
     }
     static func snap(_ t:Double,_ p:Project,_ head:Double,_ near:Double,_ beats:[Double]=[])->Double {
         catches(t,p,head,near,beats) ?? (t*Double(p.fps)).rounded()/Double(p.fps)
@@ -400,7 +537,10 @@ struct Timeline:View {
                     let e=a+c.length,far=p.origin(l)+l.clip.length,to=snap(e+delta,p,head,near,beats)
                     if far>p.length+0.001,to>=p.length-0.001,p.length>0 {return nil}
                     try n.trimLayer(g.id,.end,by:to-(far>e+0.001 ? far:e))
-                default:try n.moveLayer(g.id,to:snap(a+delta,p,head,near,beats))
+                case .slip:try n.slide(g.id,by:-delta*c.span/c.length)
+                default:
+                    if g.land == .main {try n.lower(g.id,at:p.landing(-1,pointer))}
+                    else {try n.moveLayer(g.id,to:snap(a+delta,p,head,near,beats));if case .row(let r,let between)=g.land {try n.place(g.id,row:r,between:between)}}
                 }
             } else {
                 guard let i=p.clips.firstIndex(where:{$0.id==g.id}) else {return nil}
@@ -408,7 +548,12 @@ struct Timeline:View {
                 switch g.grab {
                 case .start:try n.trim(i,.start,by:snap(a+delta,p,head,near,beats)-a)
                 case .end:try n.trim(i,.end,by:snap(e+delta,p,head,near,beats)-e)
-                default:if let k=partner(p,g.id,pointer) {n.swap(i,k)} else {n.move(i,to:p.landing(i,pointer))}
+                case .slip:try n.slide(g.id,by:-delta*p.clips[i].span/p.clips[i].length)
+                case .roll:let k=g.right ? i+1:i,x=p.offset(k);try n.roll(k,by:snap(x+delta,p,head,near,beats)-x)
+                default:
+                    if case .row(let r,let between)=g.land {
+                        let id=try n.lift(i,to:snap(a+delta,p,head,near,beats),row:r);if between {try n.place(id,row:r,between:true)}
+                    } else if let k=partner(p,g.id,pointer) {n.swap(i,k)} else {n.move(i,to:p.landing(i,pointer))}
                 }
             }
             return n

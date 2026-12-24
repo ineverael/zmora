@@ -8,7 +8,7 @@ struct Tint:Equatable {
     var to:Grade?
 }
 extension Grade {
-    static let numbers:[WritableKeyPath<Grade,Double>] = [\.exposure,\.temperature,\.tint,\.contrast,\.highlights,\.shadows,\.saturation,\.lutAmount,\.vignette,\.vignetteSize,\.grain,\.grainSize]
+    static let numbers:[WritableKeyPath<Grade,Double>] = [\.exposure,\.temperature,\.tint,\.contrast,\.highlights,\.shadows,\.saturation,\.lutAmount,\.vignette,\.vignetteSize,\.grain,\.grainSize,\.sharp]
     // Both ends must be able to blend: one LUT and the same masks, which may move.
     func matches(_ o:Grade)->Bool {
         lut==o.lut && profile==o.profile && inputLut==o.inputLut && masks.count==o.masks.count && zip(masks,o.masks).allSatisfy{$0.kind==$1.kind && $0.invert==$1.invert && ($0.follow==true)==($1.follow==true)}
@@ -89,9 +89,9 @@ extension Clip {
 }
 // Vignette and grain of the finished picture, after every other correction and blur.
 struct Polish:Equatable {
-    var vignette = 0.0,size = 0.5,grain = 0.0,coarse = 0.3
-    init(_ g:Grade) {vignette = g.vignette;size = g.vignetteSize;grain = g.grain;coarse = g.grainSize}
-    var empty:Bool {vignette==0 && grain==0}
+    var vignette = 0.0,size = 0.5,grain = 0.0,coarse = 0.3,sharp = 0.0
+    init(_ g:Grade) {vignette = g.vignette;size = g.vignetteSize;grain = g.grain;coarse = g.grainSize;sharp = g.sharp}
+    var empty:Bool {vignette==0 && grain==0 && sharp==0}
     // Distance from the middle: 1 in every corner, whatever the shape of the picture.
     private var inner:Double {0.1+0.7*size}
     private var outer:Double {inner+0.6}
@@ -104,6 +104,11 @@ struct Polish:Equatable {
     // `seen` is the visible picture inside the frame, in Core Image's coordinates.
     func draw(_ image:CIImage,_ seen:CGRect,_ t:Double)->CIImage {
         var out = image
+        if sharp>0,!seen.isEmpty {
+            // First, so grain stays as it was chosen. The radius grows with the film, so 4K and the preview look the same.
+            let r = max(0.6,1.4*min(seen.width,seen.height)/1080)
+            out = out.clampedToExtent().applyingFilter("CIUnsharpMask",parameters:["inputRadius":r,"inputIntensity":1.6*sharp]).cropped(to:image.extent)
+        }
         if vignette != 0,!seen.isEmpty {
             let r = 1000.0,most:Double = vignette>0 ? 0.85:0.6,k:Double = -most*vignette
             let s = CIVector(x:1,y:0,z:3*k,w:-2*k)

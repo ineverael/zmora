@@ -55,6 +55,7 @@ struct MusicTools:View {
             Dial(title:tr("Ścisz pod mową"),value:layer.duck,range:0...1,scale:100,format:{"\(Int(($0*100).rounded()))%"}){v in s.smoothProblem=nil;set{$0.duck=v}}
                 .help(tr("Muzyka cichnie, gdy ktoś mówi w ujęciu, i wraca po ostatnim słowie."))
             WorkLine(s:s,stage:Prep.Kind.speech.stage)
+            Button(tr("Dopasuj do długości filmu")){s.fitSong(layer.id)}.controlSize(.small).help(tr("Wycina albo powtarza takty w środku utworu, w miejscach, które do siebie pasują. Początek i koniec zostają."))
             Toggle(tr("Tylko do montażu"),isOn:Binding(get:{layer.guide},set:{v in set{$0.guide=v}})).font(.small)
                 .help(tr("Dźwięk gra w podglądzie, ale nie trafi do gotowego filmu. Dodasz go potem na przykład w Instagramie."))
             if layer.guide {Text(s.project.songStart.map{tr("Tego dźwięku nie będzie w pliku. W Instagramie ustaw początek utworu na \(MusicTools.minutes($0)).")} ?? tr("Tego dźwięku nie będzie w pliku. Utwór nie zaczyna się razem z filmem, więc przesuń go na początek osi, jeśli chcesz dodać go w Instagramie."))

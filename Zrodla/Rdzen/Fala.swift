@@ -63,6 +63,7 @@ enum Meter {
             for v in list[a...min(list.count-1,max(a,b))] {top = pointwiseMax(top,v)}
             sum += SIMD2(Double(top.x),Double(top.y))*gain(c,x,window)
         }
+        let p = p.sounding
         if let i = p.index(at:t),p.clips.indices.contains(i) {add(p.clips[i],p.offset(i))}
         for l in p.layers {if let (at,c) = p.visible(l) {add(c,at)}}
         return sum

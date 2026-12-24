@@ -105,7 +105,9 @@ private func wave(_ url:URL,_ seconds:Double,_ hz:Double) throws->Data {
     var r=await call("szukaj_dzwieku",["haslo":" Wind  in trees "])
     var found=json(r)["nagrania"] as? [[String:Any]] ?? []
     check(found.map{$0["nagranie"] as! String}==(1...9).map{"S\($0)"} && found[0]["tytul"] as! String=="wind in the trees" && found[0]["autor"] as! String=="jan kowal" && found[0]["dlugosc_s"] as! Double==12,"wyniki "+text(r))
-    check(!text(r).contains("http") && !text(r).contains("a1") && !text(r).contains(dir.path) && !["not free","elsewhere","plain http","path"].contains{text(r).contains($0)},"adres lub obca licencja w wyniku "+text(r))
+    // The random revision may hold these two signs by chance.
+    let told=text(r).replacingOccurrences(of:json(r)["wersja"] as! String,with:"")
+    check(!text(r).contains("http") && !told.contains("a1") && !text(r).contains(dir.path) && !["not free","elsewhere","plain http","path"].contains{text(r).contains($0)},"adres lub obca licencja w wyniku "+text(r))
     check(json(r)["pozostalo_wyszukiwan_dzis"] as? Int==4 && w.list.count==9 && w.notes.contains("Wysłano hasło do Openverse: „wind in trees”"),"dziennik \(w.notes)")
     let q=Net.seen[0]
     check(Net.seen.count==1 && q.url!.absoluteString=="https://api.openverse.org/v1/audio/?q=wind%20in%20trees&source=freesound&license=cc0&page_size=20" && q.value(forHTTPHeaderField:"User-Agent")=="Zmora" && q.value(forHTTPHeaderField:"Accept-Language")=="en" && q.value(forHTTPHeaderField:"Cookie")==nil,"zapytanie \(q) \(q.allHTTPHeaderFields ?? [:])")

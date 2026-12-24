@@ -4,6 +4,7 @@ enum Edge {case start,end}
 extension Clip {
     // Timeline time at which a source moment is shown.
     func moment(of source:Double)->Double {
+        if curved {return curvedMoment(source)}
         let d = source-start
         if constant {return d/speed}
         let k = (speedEnd-speed)/(2*length)
@@ -44,10 +45,13 @@ extension Project {
         if edge == .start {
             if delta>=0 {let t = min(delta,c.length-least);return (c.part(t,c.length),t)}
             n.start = max(low,c.start+delta*c.speed)
+            // The curve keeps its shape, the new part simply goes on at the speed of the edge.
+            if c.curved,n.start<c.start-0.002,c.knots.count<Clip.mostKnots {n.knots = [Knot(at:c.start,speed:c.speed)]+c.inner}
             return (n,c.length-n.length)
         }
         if delta<=0 {return (c.part(0,max(least,c.length+delta)),0)}
         n.end = min(high,c.end+delta*c.speedEnd)
+        if c.curved,n.end>c.end+0.002,c.knots.count<Clip.mostKnots {n.knots = c.inner+[Knot(at:c.end,speed:c.speedEnd)]}
         return (n,0)
     }
     // Dragging an edge. The main track closes gaps, so later clips follow.
@@ -110,7 +114,7 @@ extension Project {
     }
     @discardableResult mutating func detachSound(_ i:Int) throws->UUID {
         guard clips.indices.contains(i),!clips[i].muted else {throw Failure.message(tr("To ujęcie jest wyciszone."))}
-        var c = clips[i].calm;c.id = UUID();c.grade = Grade();c.gradeEnd = nil;c.join = nil;c.ends = [:];c.steady = 0;c.looks = [];c.worn = nil
+        var c = clips[i].calm;c.id = UUID();c.grade = Grade();c.gradeEnd = nil;c.join = nil;c.ends = [:];c.steady = 0;c.looks = [];c.worn = nil;c.spots = [:]
         let l = Layer(kind:.audio,clip:c,anchor:clips[i].id,at:0,limit:library.first{$0.path==c.path}?.end ?? c.end)
         clips[i].muted = true
         layers.append(l)
@@ -129,10 +133,15 @@ extension Project {
         titles.removeAll{$0.pin.clip==c.id};marks.removeAll{$0.pin.clip==c.id};bars.removeAll{$0.pin.clip==c.id}
     }
     // Detached sound of the clip follows, so picture and sound stay together.
-    mutating func setSpeed(_ i:Int,_ a:Double,_ b:Double) throws {
+    mutating func setSpeed(_ i:Int,_ a:Double,_ b:Double) throws {try pace(i){$0.steadyPace(a,b)}}
+    mutating func setPace(_ i:Int,_ p:Pace) throws {
+        guard p.valid else {throw Failure.message(tr("Nieprawidłowa krzywa prędkości."))}
+        try pace(i){$0.setPace(p)}
+    }
+    private mutating func pace(_ i:Int,_ f:(inout Clip)->Void) throws {
         guard clips.indices.contains(i) else {return}
         let old = clips[i]
-        clips[i].speed = a;clips[i].speedEnd = b
+        f(&clips[i])
         let new = clips[i]
         layers = layers.map {
             // Wind keeps its own speed. It starts at the same moment of the picture and still ends with the clip,
@@ -148,11 +157,11 @@ extension Project {
             }
             guard detached($0,from:old) else {return $0}
             var l = $0
-            if a==b {l.at = (l.clip.start-new.start)/a;l.clip.speed = a;l.clip.speedEnd = a;return l}
+            if new.constant {let a = new.speed;l.at = (l.clip.start-new.start)/a;l.clip.steadyPace(a,a);return l}
             let t0 = new.moment(of:max(new.start,l.clip.start)),t1 = new.moment(of:min(new.end,l.clip.end))
             guard t1-t0>0.01 else {return l}
             let p = new.part(t0,t1)
-            l.clip.start = p.start;l.clip.end = p.end;l.clip.speed = p.speed;l.clip.speedEnd = p.speedEnd;l.at = t0
+            l.clip.start = p.start;l.clip.end = p.end;l.clip.speed = p.speed;l.clip.speedEnd = p.speedEnd;l.clip.knots = p.knots;l.at = t0
             return l
         }
         try validate()

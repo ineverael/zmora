@@ -86,12 +86,17 @@ class Renderer:NSObject,AVVideoCompositing {
         var out:CIImage?
         for p in step.pictures {
             let buffers = p.tracks.compactMap(source)
-            guard var pane = p.pane else {out = turned(draw(buffers,p,step,frame,at:t),p,step,frame,at:t,source);continue}
+            guard var pane = p.pane else {
+                if p.turn != nil {out = turned(solid(buffers,p,step,frame,at:t),p,step,frame,at:t,source)}
+                else if step.grades.spot(p.clip)==nil {out = draw(buffers,p,step,frame,at:t)}
+                else {out = put(buffers,p,step,frame,at:t).composited(over:out ?? CIImage(color:CIColor(red:0,green:0,blue:0)).cropped(to:frame))}
+                continue
+            }
             // The film may be rendered smaller or larger than 1080. The line keeps its share.
             pane.gap *= min(frame.width,frame.height)/1080
             let r = pane.rect(frame.size),f = pane.full(frame.size)
             func low(_ r:CGRect)->CGRect {CGRect(x:r.minX,y:frame.height-r.maxY,width:r.width,height:r.height)}
-            let picture = draw(buffers,p,step,CGRect(origin:.zero,size:r.size),at:t).transformed(by:CGAffineTransform(translationX:r.minX,y:frame.height-r.maxY))
+            let picture = put(buffers,p,step,CGRect(origin:.zero,size:r.size),at:t).transformed(by:CGAffineTransform(translationX:r.minX,y:frame.height-r.maxY))
             let below = out ?? CIImage(color:CIColor(red:0,green:0,blue:0)).cropped(to:frame)
             let c = pane.white ? step.white:0
             out = picture.composited(over:pane.gap>0 ? CIImage(color:CIColor(red:c,green:c,blue:c)).cropped(to:low(f)).composited(over:below):below)
@@ -110,18 +115,31 @@ class Renderer:NSObject,AVVideoCompositing {
         func mix(_ a:CIImage,_ b:CIImage,_ k:Double)->CIImage {a.applyingFilter("CIDissolveTransition",parameters:["inputTargetImage":b,"inputTime":k]).cropped(to:frame)}
         if turn.kind == .dissolve {
             guard let old = p.under.first else {return image}
-            return mix(draw(old.tracks.compactMap(source),old,step,frame,at:t),image,k)
+            return mix(solid(old.tracks.compactMap(source),old,step,frame,at:t),image,k)
         }
         let c = turn.kind == .white ? step.white:0
         return mix(image,CIImage(color:CIColor(red:c,green:c,blue:c)).cropped(to:frame),1-abs(2*k-1))
     }
+    // The picture where the user put it, with nothing around it. Made at its final size, so an enlarged one stays as sharp as its recording.
+    private static func put(_ buffers:[CVPixelBuffer],_ p:Step.Picture,_ step:Step,_ frame:CGRect,at t:Double)->CIImage {
+        guard let s = step.grades.spot(p.clip) else {return draw(buffers,p,step,frame,at:t)}
+        let big = CGRect(x:0,y:0,width:frame.width*s.scale,height:frame.height*s.scale)
+        // Core Image measures from the bottom and turns the other way.
+        let move = CGAffineTransform(translationX:-big.midX,y:-big.midY).concatenating(CGAffineTransform(scaleX:s.mirror ? -1:1,y:1))
+            .concatenating(CGAffineTransform(rotationAngle:-s.turn*Double.pi/180)).concatenating(CGAffineTransform(translationX:frame.midX+s.x*frame.width,y:frame.midY-s.y*frame.height))
+        let i = draw(buffers,p,step,big,at:t,clear:true).transformed(by:move)
+        return (s.opacity<1 ? i.applyingFilter("CIColorMatrix",parameters:["inputAVector":CIVector(x:0,y:0,z:0,w:s.opacity)]):i).cropped(to:frame)
+    }
+    private static func solid(_ buffers:[CVPixelBuffer],_ p:Step.Picture,_ step:Step,_ frame:CGRect,at t:Double)->CIImage {
+        put(buffers,p,step,frame,at:t).composited(over:CIImage(color:CIColor(red:0,green:0,blue:0)).cropped(to:frame))
+    }
     static func compose(_ buffer:CVPixelBuffer?,_ step:Step,_ frame:CGRect)->CIImage {compose(buffer.map{[$0]} ?? [],step,frame,at:step.picture.start)}
     // One buffer for every sample of motion blur, all of the same size.
     static func compose(_ buffers:[CVPixelBuffer],_ step:Step,_ frame:CGRect,at t:Double)->CIImage {draw(buffers,step.picture,step,frame,at:t)}
-    private static func draw(_ buffers:[CVPixelBuffer],_ p:Step.Picture,_ step:Step,_ frame:CGRect,at t:Double)->CIImage {
+    private static func draw(_ buffers:[CVPixelBuffer],_ p:Step.Picture,_ step:Step,_ frame:CGRect,at t:Double,clear:Bool = false)->CIImage {
         let black = CIImage(color:CIColor(red:0,green:0,blue:0)).cropped(to:frame)
         let sources = buffers.map{CIImage(cvPixelBuffer:$0,options:[.colorSpace:NSNull()])}
-        guard let source = sources.first else {return black}
+        guard let source = sources.first else {return clear ? CIImage.empty():black}
         let e = source.extent
         let rect = CGRect(origin:.zero,size:p.size).applying(p.transform)
         let part = (t-p.start)/p.length
@@ -171,7 +189,7 @@ class Renderer:NSObject,AVVideoCompositing {
                 image = finish(placed).cropped(to:left).composited(over:graded.cropped(to:CGRect(x:frame.midX+1,y:0,width:frame.width,height:frame.height)))
             } else {image = graded}
         }
-        return image.cropped(to:frame).composited(over:black)
+        return clear ? image.cropped(to:whole.integral.intersection(frame)):image.cropped(to:frame).composited(over:black)
     }
 }
 // The same picture with half floats, so 10-bit films keep their fine steps. Only for export.
