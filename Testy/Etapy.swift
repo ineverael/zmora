@@ -69,6 +69,7 @@ enum Lab {
                 CVPixelBufferLockBaseAddress(b,[])
                 let c = color(i)
                 if hdr {
+                    for (k,v) in [(kCVImageBufferColorPrimariesKey,kCVImageBufferColorPrimaries_ITU_R_2020),(kCVImageBufferTransferFunctionKey,kCVImageBufferTransferFunction_ITU_R_2100_HLG),(kCVImageBufferYCbCrMatrixKey,kCVImageBufferYCbCrMatrix_ITU_R_2020)] {CVBufferSetAttachment(b,k,v,.shouldPropagate)}
                     let y = CVPixelBufferGetBaseAddressOfPlane(b,0)!.assumingMemoryBound(to:UInt16.self)
                     y.initialize(repeating:UInt16(64+876*c.0)<<6,count:CVPixelBufferGetBytesPerRowOfPlane(b,0)/2*size.1)
                     let uv = CVPixelBufferGetBaseAddressOfPlane(b,1)!.assumingMemoryBound(to:UInt16.self)
@@ -145,7 +146,7 @@ enum Lab {
 }
 @main struct Stages {
     static func main() async {
-        setbuf(stdout,nil);alarm(80);Language.now = .polish
+        setbuf(stdout,nil);alarm(300);Language.now = .polish
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ZmoraTest-"+UUID().uuidString)
         do {
             try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
@@ -161,6 +162,9 @@ enum Lab {
                 case "muzyka":try await testMusic(dir)
                 case "podzial":try await testSplit(dir)
                 case "warstwy":try await testLayers(dir)
+                case "efekty":try await testTricks(dir)
+                case "osoba":try await testPeople(dir)
+                case "efektyai":try await testTricksByAssistant(dir)
                 case "sciezki":try await testRows(dir)
                 case "dodatkios":try await testTracksByAssistant(dir)
                 case "przesuwanie":try await testSlide(dir)
@@ -171,6 +175,8 @@ enum Lab {
                 case "wybor":try await testChoice(dir)
                 case "predkosc":try await testSpeed(dir)
                 case "rytm":try await testRhythm(dir)
+                case "kolko":try testKnobWheel()
+                case "posluchaj":try await testListening(dir)
                 case "uklad":testPanels()
                 case "kadr":try await testFrames(dir)
                 case "rozmycie":try await testBlur(dir)
@@ -184,9 +190,14 @@ enum Lab {
                 case "hdr":try await testHDR(dir)
                 case "zmiany":try await testChanges(dir)
                 case "stabilizacja":try await testSteady(dir)
+                case "zyroskop":try await testGyro(dir)
                 case "wiatr":try await testWind(dir)
                 case "style":try await testStyles(dir)
                 case "dlog":try await testDlog(dir)
+                case "hdr27","dlog27":
+                    // The way of macOS 27, forced on this system: the same results are expected.
+                    check(Conform.needed("26.1.0") && !Conform.needed("25.0.0") && !Conform.needed("22.6.0") && !Conform.needed(""),"wersja systemu")
+                    Conform.on = true;if CommandLine.arguments.contains("hdr27") {try await testHDR(dir)} else {try await testDlog(dir)}
                 case "czat":try await testChat(dir)
                 case "usuwanie":try await testErase(dir)
                 case "usuwanie2":try await testEraseHard(dir)

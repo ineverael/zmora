@@ -282,6 +282,10 @@ final class GradeTable:@unchecked Sendable {
     private var frames:[UUID:Framing]=[:]
     private var ends:[UUID:Framing]=[:]
     private var steadies:[UUID:Steady]=[:]
+    private var glides:[UUID:Glide]=[:]
+    var reel:Reel?
+    func glide(_ id:UUID)->Glide? {lock.lock();defer{lock.unlock()};return glides[id]}
+    func follow(_ id:UUID)->Follow? {lock.lock();defer{lock.unlock()};return trails[id]}
     private var rushes:[UUID:Rush]=[:]
     private var texts:[ShownTitle]=[]
     private struct Key:Hashable {let grade:Grade,route:Route,converted:Bool;var dye:Dye?}
@@ -291,6 +295,11 @@ final class GradeTable:@unchecked Sendable {
     private var belts:[ShownBars]=[]
     private var trails:[UUID:Follow]=[:]
     private var spots:[UUID:Placing]=[:]
+    private var plans:[UUID:TrickPlan]=[:]
+    private var changes=0
+    var revision:Int {lock.lock();defer{lock.unlock()};return changes}
+    // t: seconds from the start of the clip.
+    func tricks(_ id:UUID,_ t:Double)->[TrickNow] {lock.lock();let p=plain==id ? nil:plans[id];lock.unlock();return p?.now(t) ?? []}
     // A clip shown as recorded while a tool works on its picture.
     private var plain:UUID?
     var flat:UUID? {
@@ -306,7 +315,11 @@ final class GradeTable:@unchecked Sendable {
         set {lock.lock();mode=newValue;lock.unlock()}
     }
     func set(_ project:Project) {
+        let glides=Dictionary((project.clips.map{($0,project.beyond($0))}+project.layers.filter{$0.kind == .video}.map{($0.clip,(0,0))}).compactMap{c,b in GyroShelf.shared.glide(c,beyond:b).map{(c.id,$0)}},uniquingKeysWith:{a,_ in a})
         lock.lock();defer{lock.unlock()}
+        changes&+=1
+        plans=Dictionary((project.clips+project.layers.filter{$0.kind == .video}.map{$0.clip}).compactMap{c in TrickPlan(c).map{(c.id,$0)}},uniquingKeysWith:{a,_ in a})
+        self.glides=glides
         tints=Dictionary((project.clips+project.layers.map{$0.clip}).map{($0.id,$0.tint)},uniquingKeysWith:{a,_ in a})
         styles=Dictionary((project.clips+project.layers.map{$0.clip}).compactMap{c in c.worn.map{(c.id,$0)}},uniquingKeysWith:{a,_ in a})
         frames=Dictionary(project.clips.map{($0.id,$0.framing(project.format))}+project.layers.map{($0.clip.id,$0.clip.framing(Slot(format:project.format,pane:$0.pane)))},uniquingKeysWith:{a,_ in a})
@@ -334,13 +347,13 @@ final class GradeTable:@unchecked Sendable {
         return Rush.Spot(strength:s.strength,x:p.x,y:p.y)
     }
     // Framing at a moment. A frame that goes with an object keeps it as near the middle as the picture allows.
-    func framing(_ id:UUID,_ part:Double,_ picture:CGSize,_ frame:CGSize,warp:CGAffineTransform?=nil)->Framing {
+    func framing(_ id:UUID,_ part:Double,_ picture:CGSize,_ frame:CGSize,warp:CGAffineTransform?=nil,spot:CGPoint?=nil)->Framing {
         lock.lock();let a=frames[id] ?? Framing(),b=ends[id],f=trails[id];lock.unlock()
         let v=b.map{Framing.mix(a,$0,part)} ?? a
         guard let f,f.frame else {return v}
         var p=f.aim(part)
         // The steadied picture has the object in another place.
-        if let warp {let q=CGPoint(x:p.x*picture.width,y:p.y*picture.height).applying(warp);p=CGPoint(x:q.x/picture.width,y:q.y/picture.height)}
+        if let spot {p=spot} else if let warp {let q=CGPoint(x:p.x*picture.width,y:p.y*picture.height).applying(warp);p=CGPoint(x:q.x/picture.width,y:q.y/picture.height)}
         return v.centred(p,picture,frame)
     }
     // Two cubes and how far the picture is from the first to the second. One cube when colour stands still.

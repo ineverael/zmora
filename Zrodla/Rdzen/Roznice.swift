@@ -3,12 +3,13 @@ import Foundation
 // A proposal in parts, so the user can take its cuts and leave its colour.
 extension Change {
     enum Part:String,CaseIterable {
-        case shots,cuts,colour,frame,sound,text
+        case shots,cuts,colour,effects,frame,sound,text
         var title:String {
             switch self {
             case .shots:return tr("Dodane i zamienione ujęcia")
             case .cuts:return tr("Cięcia i prędkość")
             case .colour:return tr("Kolor i styl")
+            case .effects:return tr("Efekty")
             case .frame:return tr("Kadr i format")
             case .sound:return tr("Dźwięk i muzyka")
             case .text:return tr("Napisy, przejścia i pasy")
@@ -31,6 +32,7 @@ extension Change {
             case .swap,.replace,.erase,.unerase,.row:return .shots
             case .curve,.slide,.roll:return .cuts
             case .bars,.unbars:return .text
+            case .trick,.untrick:return .effects
             }
         }
     }
@@ -141,9 +143,10 @@ extension Planned {
         // Colour that changes over time is worked out again at every cut, so tiny differences do not count.
         if a.worn != b.worn || !Proposal.differences(a.grade,b.grade).isEmpty || !Proposal.differences(a.gradeEnd ?? a.grade,b.gradeEnd ?? b.grade).isEmpty {w.append("kolor")}
         func alike(_ x:[String:Framing],_ y:[String:Framing])->Bool {Set(x.keys).union(y.keys).allSatisfy{k in guard let p = x[k],let q = y[k] else {return false};return p.fit==q.fit && near(p.zoom,q.zoom) && near(p.x,q.x) && near(p.y,q.y)}}
-        if !alike(a.frames,b.frames) || !alike(a.ends,b.ends) || a.steady != b.steady || a.trail != b.trail || a.frameFollows != b.frameFollows {w.append("kadr")}
+        if !alike(a.frames,b.frames) || !alike(a.ends,b.ends) || a.steady != b.steady || a.gyro != b.gyro || a.trail != b.trail || a.frameFollows != b.frameFollows {w.append("kadr")}
         if a.spots != b.spots {w.append("transformacja")}
         if a.volume != b.volume || a.muted != b.muted || a.wind != b.wind || (whole && (!near(a.fadeIn,b.fadeIn) || !near(a.fadeOut,b.fadeOut))) {w.append("dźwięk")}
+        if a.tricks != b.tricks {w.append("efekty")}
         if a.erased != b.erased {w.append("usunięty obiekt")}
         if whole && a.join != b.join || (!whole && b.join != nil && a.join != b.join) {w.append("przejście")}
         return w

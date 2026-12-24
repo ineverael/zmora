@@ -165,3 +165,36 @@ private func memory()->Double {
     check(await ask().0.contains("najwyżej 600"),"za dużo uderzeń");desk.range=0..<60;check(beats(await ask().1).count>160,"węższy zakres długiej muzyki")
     print("OK • rytm: 4 minuty, limit uderzeń")
 }
+
+// A song from a phone, heard by a microphone in a room: no bass, noise, quiet, and it starts after a while.
+func testListening(_ dir:URL) async throws {
+    func room(_ bpm:Double,_ first:Double,_ song:Double?,_ long:Double = 26)->(Tune,[Double]) {
+        let g=grid(bpm,first,long);var t=Tune(long)
+        if let song {t.chord(song,long,0.1)} else {t.chord(0,long,0.1)}
+        for (i,x) in g.enumerated() {if i%2==0 {t.kick(x)} else {t.snare(x)};t.hat(x);if i%4==0 {t.click(x,0.4)}}
+        // A phone speaker loses what lies low.
+        var low:Float=0;for i in t.s.indices {low+=(t.s[i]-low)*0.06;t.s[i]=(t.s[i]-low)*0.12}
+        t.noise(0.004);return (t,g)
+    }
+    let u=dir.appendingPathComponent("telefon.wav")
+    for (bpm,first,song) in [(96.0,3.2,3.2),(128,2.5,2.5),(140,0.3,nil as Double?)] {
+        let (t,g)=room(bpm,first,song);try t.write(u);let h=try await Heard.read(u)
+        check(abs(h.bpm-bpm)<0.5,"tempo \(h.bpm) zamiast \(bpm)")
+        let off=g.map{w in h.beats.map{abs($0.t-w)}.min()!}.sorted();check(off[off.count*9/10]<0.035,"uderzenia \(bpm): \(off)")
+        check(song==nil ? h.began==nil:abs((h.began ?? 99)-song!)<0.06,"początek \(String(describing:h.began)) zamiast \(String(describing:song))")
+        // The film is longer than the recording: the beat goes on, and keeps its place.
+        var p=Project();let v=dir.appendingPathComponent("film.mov")
+        if !FileManager.default.fileExists(atPath:v.path) {try await Lab.film(v,times:Lab.even(120,5000,10000),end:time(60),color:{_ in (0.3,0.4,0.5)})}
+        let c=try await Movie.probe(v);p.addSource(c);try p.appendExcerpt(c,from:0,to:60);p.metro=Metro();p.taps=[Tap(t:5),Tap(t:1,strong:true,path:"/muzyka.wav")]
+        let n=p.hear(h,at:2);try p.validate();let mine=p.taps.filter{$0.path==nil}
+        check(n==mine.count && p.metro==nil && p.taps.contains{$0.path != nil} && !mine.contains{$0.t<1.999 || $0.t>=60},"na osi \(n)")
+        check(abs(mine[0].t-2)<0.06 && mine.last!.t>60-2*h.step,"od głowicy do końca \(mine[0].t) \(mine.last!.t)")
+        let gaps=zip(mine,mine.dropFirst()).map{$1.t-$0.t};check(gaps.allSatisfy{abs($0-60/bpm)<0.05},"równo \(gaps.max()!)")
+        check(p.rhythm.count==n,"kreski");let tail=mine.suffix(16).filter{$0.strong}.count;check((3...8).contains(tail),"mocne \(tail)")
+    }
+    var hush=Tune(12);hush.noise(0.0005);try hush.write(u);check(await fails{_=try await Heard.read(u)},"cisza przyjęta")
+    var talk=Tune(12);talk.noise(0.2);try talk.write(u);check(await fails{_=try await Heard.read(u)},"szum przyjęty")
+    let (t,_)=room(120,0.5,0.5,5);try t.write(u);check(await fails{_=try await Heard.read(u)},"za krótkie przyjęte")
+    var empty=Project();check(empty.hear(Heard(beats:[.init(t:1,strong:true),.init(t:1.5,strong:false)],step:0.5,bar:4,began:nil,sure:1),at:0)==2 && empty.taps.map{$0.t}==[0,0.5],"pusta oś")
+    print("OK • rytm z mikrofonu: cichy telefon z szumem, początek utworu, dalszy ciąg do końca filmu, odmowy")
+}

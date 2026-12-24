@@ -1,4 +1,4 @@
-"NSMicrophoneUsageDescription" = "Zmora słucha mikrofonu tylko wtedy, gdy klikniesz mikrofon przy czacie i mówisz wiadomość do AI.";
+"NSMicrophoneUsageDescription" = "Zmora słucha mikrofonu tylko po Twoim kliknięciu: gdy mówisz wiadomość do AI albo gdy ma zmierzyć rytm muzyki.";
 "NSPhotoLibraryAddUsageDescription" = "Zmora doda do Zdjęć film, który eksportujesz z włączonym przełącznikiem „Dodaj też do Zdjęć”.";
 "NSPhotoLibraryUsageDescription" = "Zmora pokaże albumy i skopiuje filmy i zdjęcia, które wybierzesz. Nie zmienia biblioteki Zdjęć.";
 "NSSpeechRecognitionUsageDescription" = "macOS zamieni to, co mówisz do mikrofonu przy czacie, na tekst wiadomości. Jeśli ten Mac nie umie tego sam, nagranie głosu trafi do serwerów Apple.";

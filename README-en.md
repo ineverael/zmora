@@ -40,7 +40,8 @@ One click changes the mood, and a dial sets how strongly. When you want more, th
 | | |
 |---|---|
 | **Editing** | Dragging, overlays, split screen, transitions, titles and SRT files |
-| **Motion** | Variable speed, smooth slow motion, stabilization, object tracking |
+| **Motion** | Variable speed, smooth slow motion, stabilization, also from the DJI gyroscope, object tracking |
+| **Effects** | Snow, rain, flash, glitch, old film, blurred background behind a person |
 | **Cleaning up the frame** | Remove a bird, litter or a spot, with a test before the change |
 | **Sound** | Cuts on the beat, music that ducks under speech, wind removal |
 | **Formats** | Horizontal, phone, 4:5 and square in one project |

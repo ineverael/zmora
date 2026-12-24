@@ -5,7 +5,7 @@ enum Extra {
     case style(items:[String]?,StyleEdit)       // without items: everything in the allowed range
     case keepStyle(String,String)               // look of a clip saved under a name, when the user agrees
     case frameEnd(String,Framing?)
-    case steady(String,Double)
+    case steady(String,SteadyEdit)
     case wind(String,Double)
     case duck(String,Double)
     case guide(String,Bool)
@@ -28,6 +28,9 @@ enum Extra {
     case roll(String,Double)
     case fragment(Fragment?)
     case song(String,Refit.Plan)
+    // Effects. Their work is in DodatkiEfekty.swift.
+    case trick([String],TrickEdit)
+    case untrick([String],Trick.Kind?)
     // These change what lies in a place, so they go after everything that speaks of the old one.
     var late:Bool {switch self {case .swap,.replace,.row,.turn,.lock,.roll,.fragment,.song:return true;default:return false}}
     var about:[String] {
@@ -36,6 +39,7 @@ enum Extra {
         case .keepStyle(let l,_),.frameEnd(let l,_),.steady(let l,_),.wind(let l,_),.duck(let l,_),.guide(let l,_),.replace(let l,_,_),.keepLook(let l,_),.wearLook(let l,_),.erase(let l,_),.unerase(let l,_):return [l]
         case .place(let l,_),.row(let l,_,_),.turn(let l,_,_),.lock(let l),.curve(let l,_),.slide(let l,_),.roll(let l,_),.song(let l,_):return [l]
         case .swap(let a,let b):return [a,b]
+        case .trick(let l,_),.untrick(let l,_):return l
         case .bars(let e):return [e.element,e.over].compactMap{$0}
         case .metro,.unbars,.fragment:return []
         }
@@ -107,10 +111,10 @@ extension Style {
     }
 }
 extension Extra {
-    static let types = ["styl","zapisz_styl","stabilizacja","wiatr","sciszanie","tylko_do_montazu","zamien","podmien","zapisz_wersje","wersja_koloru","metronom","pasy","usun_pasy","usun_obiekt","cofnij_usuniecie"]+trackTypes
+    static let types = ["styl","zapisz_styl","stabilizacja","wiatr","sciszanie","tylko_do_montazu","zamien","podmien","zapisz_wersje","wersja_koloru","metronom","pasy","usun_pasy","usun_obiekt","cofnij_usuniecie"]+trackTypes+trickTypes
     static let words = """
      styl: elementy albo caly_film: true, oraz styl z odczytaj_style (albo „brak”), sila i efekty. Pominięty styl zmienia tylko siłę lub efekty. zapisz_styl: element i nazwa, zapisuje wygląd ujęcia na listę stylów użytkownika. \
-    stabilizacja: element i sila 0–1, usuwa drgania kamery kosztem lekkiego powiększenia. wiatr: element i sila 0–1, usuwa szum wiatru z jego dźwięku. sciszanie: element z muzyką i sila 0–1, o ile muzyka cichnie, gdy ktoś mówi. \
+    stabilizacja: element i sila 0–1, usuwa drgania kamery kosztem lekkiego powiększenia. Gdy element ma zyroskop „jest”, działa z danych kamery i ma też pola najwieksze_powiekszenie, prostowanie, horyzont, falowanie i poprawka_zyroskopu, a zyroskop: false wraca do liczenia z obrazu. wiatr: element i sila 0–1, usuwa szum wiatru z jego dźwięku. sciszanie: element z muzyką i sila 0–1, o ile muzyka cichnie, gdy ktoś mówi. \
     tylko_do_montazu: element z muzyką i wlacz, słychać ją w podglądzie, a gotowy film jej nie ma. zamien: element i z, dwa ujęcia zamieniają się miejscami. podmien: element, film i od, inny film w miejsce ujęcia z tą samą długością, kolorem i napisami. \
     zapisz_wersje: element i nazwa, zapisuje obecny kolor jako wersję. wersja_koloru: element i numer, wraca do zapisanej wersji. metronom: tempo_bpm, pierwszy_s i takt albo wlacz: false. \
     pasy: czarne pasy kinowe wysuwają się z góry i z dołu. Nowe: przebitka (pełne zamknięcie dokładnie na całą przebitkę) albo element z od i do, oraz wysokosc, wsuwanie, wysuwanie. Istniejące: pasy, np. B1. usun_pasy: pasy. \
@@ -120,7 +124,7 @@ extension Extra {
     static let guidance = """
      Wygląd całego filmu to styl: najpierw wyrównaj ujęcia korekcją (ekspozycja, temperatura, odcien), potem daj jeden typ styl z caly_film: true. Wyglądu nie wpisuj do korekcja. Siła zwykle 0.6–1. Efekty oszczędnie, najwyżej dwa naraz. Styl spróbujesz w zmierz_obraz i pokaz_klatki. \
     Przed większą zmianą koloru zapisz obecny kolor typem zapisz_wersje, jeśli użytkownik chce porównywać. Użytkownik sam może cofnąć każdą Twoją zmianę w historii. \
-    Mocne drgania (zmierz_filmy, zmierz_obraz) poprawia stabilizacja, zwykle 0.5–0.8. Szum wiatru w dźwięku ujęcia usuwa wiatr. Gdy w filmie ktoś mówi, a gra muzyka, dodaj sciszanie około 0.6. \
+    Mocne drgania (zmierz_filmy, zmierz_obraz) poprawia stabilizacja, zwykle 0.5–0.8. Gdy użytkownik mówi, że po stabilizacji z żyroskopu obraz dalej drży (tak bywa z DJI O4 Pro z 2026 roku), daj poprawka_zyroskopu 1. Prostowanie i horyzont tylko na prośbę, w locie akrobacyjnym horyzont zostaw na 0. Szum wiatru w dźwięku ujęcia usuwa wiatr. Gdy w filmie ktoś mówi, a gra muzyka, dodaj sciszanie około 0.6. \
     Pasy kinowe (pasy) dawaj raz lub dwa razy w filmie. Ruszają na końcu wypowiedzi, pełne zamknięcie wypada na cięciu, najlepiej na uderzeniu muzyki. Nie słyszysz słów: koniec wypowiedzi oceń z zmierz_dzwiek i powiedz, że to przybliżenie. Przed propozycją sprawdź na klatce, jeśli jest zgoda, czy ważne rzeczy, np. głowa, nie leżą w miejscu pasów. \
     Usuwanie rzeczy z obrazu: zaznacz obiekt z cieniem i małym zapasem, zawsze najpierw sprawdz_usuniecie. Gdy dobry_wynik jest false, powiedz to wprost i zaproponuj przycięcie, inny kadr albo przebitkę. Próbuj na początku, w środku i na końcu ujęcia. Nie obiecuj czystego wyniku dla wody, liści tuż przy kamerze i dużych rzeczy. dorysuj to tło wymyślone przez AI: zawsze o tym mów. Modelu nie pobierzesz sam, poproś użytkownika. Gdy mała rzecz tylko razi kolorem, lepsza jest maska albo barwy. \
     Wolny ruch kadru (kadr_koniec z powiekszenie większym o 0.05–0.15) ożywia nieruchome ujęcia. \
@@ -129,9 +133,9 @@ extension Extra {
     """
     static var schema:[String:Any] {
         return ["pasy":["type":"string","description":"np. B1, istniejące pasy"],"przebitka":["type":"string","description":"np. P1, tylko dla pasy"],"wysokosc":["description":"tylko dla pasy: część wysokości na jeden pas od 0.03 do 0.3 albo „kinowe”"],"wsuwanie":["type":"number","minimum":0,"maximum":3,"description":"tylko dla pasy, sekundy, domyślnie 0.7"],"wysuwanie":["type":"number","minimum":0,"maximum":3],
-            "caly_film":["type":"boolean","description":"tylko dla styl, zamiast elementy"],"sila":["type":"number","minimum":0,"maximum":1,"description":"dla styl, stabilizacja, wiatr i sciszanie"],
+            "caly_film":["type":"boolean","description":"tylko dla styl, zamiast elementy"],"sila":["type":"number","minimum":0,"maximum":1,"description":"dla styl, stabilizacja, wiatr, sciszanie i efekt"],
             "efekty":effects,"z":["type":"string","description":"tylko dla zamien: drugie ujęcie"],"numer":["type":"integer","minimum":1,"description":"dla wersja_koloru i cofnij_usuniecie"],"proba":["type":"string","description":"tylko dla usun_obiekt, np. W1"],
-            "tempo_bpm":["type":"number","minimum":40,"maximum":240],"pierwszy_s":["type":"number","minimum":0,"description":"chwila pierwszego mocnego uderzenia na osi"],"takt":["type":"integer","minimum":1,"maximum":12]].merging(trackSchema){a,_ in a}
+            "tempo_bpm":["type":"number","minimum":40,"maximum":240],"pierwszy_s":["type":"number","minimum":0,"description":"chwila pierwszego mocnego uderzenia na osi"],"takt":["type":"integer","minimum":1,"maximum":12]].merging(trackSchema){a,_ in a}.merging(trickSchema){a,_ in a}.merging(SteadyEdit.schema){a,_ in a}
     }
     static var effects:[String:Any] {
         ["type":"object","description":"efekty stylu, 0 wyłącza","properties":Dictionary(uniqueKeysWithValues:Effects.all.map{($0.word,["type":"number","minimum":0,"maximum":1,"description":$0.title] as [String:Any])}),"additionalProperties":false]
@@ -140,6 +144,7 @@ extension Extra {
     static func read(_ kind:String,_ c:[String:Any],_ shelf:StyleShelf) throws->Extra? {
         guard types.contains(kind) else {return nil}
         if let x = try readTrack(kind,c) {return x}
+        if let x = try readTrick(kind,c) {return x}
         func only(_ keys:String...) throws {guard c.keys.allSatisfy((keys+["typ"]).contains) else {throw Failure.message("Zmiana „\(kind)” ma pola: "+keys.joined(separator:", "))}}
         func word(_ k:String) throws->String {guard let v = c[k] as? String,!v.isEmpty else {throw Failure.message("Zmiana „\(kind)” potrzebuje pola \(k).")};return v}
         func part() throws->Double {try Assistant.number(c["sila"],"sila",0...1)}
@@ -154,7 +159,9 @@ extension Extra {
             try only("element","nazwa")
             guard shelf.own.count<StyleShelf.most else {throw Failure.message("Użytkownik ma już \(StyleShelf.most) własnych stylów. Najpierw musi któryś usunąć.")}
             return .keepStyle(try word("element"),try word("nazwa"))
-        case "stabilizacja":try only("element","sila");return .steady(try word("element"),try part())
+        case "stabilizacja":
+            guard c.keys.allSatisfy((SteadyEdit.keys+["typ","element"]).contains) else {throw Failure.message("Zmiana „stabilizacja” ma pola: element, "+SteadyEdit.keys.joined(separator:", "))}
+            return .steady(try word("element"),try SteadyEdit.read(c))
         case "wiatr":try only("element","sila");return .wind(try word("element"),try part())
         case "sciszanie":try only("element","sila");return .duck(try word("element"),try part())
         case "tylko_do_montazu":try only("element","wlacz");return .guide(try word("element"),try Assistant.yes(c["wlacz"],"wlacz") ?? true)
@@ -226,8 +233,9 @@ extension Extra {
             edit(i){$0.setFramingEnd(new,slot)}
             return [name(i)+(new==nil ? " • kadr bez ruchu":" • płynny ruch kadru do końca ujęcia")]
         case .steady(let label,let v):
-            let i = try whole(label);guard clip(i).steady != v else {return []}
-            edit(i){$0.steady = v};return [name(i)+(v==0 ? " • bez stabilizacji":" • stabilizacja "+Blur.percent(v))]
+            let i = try whole(label),old = clip(i);var new = old;try v.on(&new,i.label)
+            guard new != old else {return []}
+            edit(i){$0 = new};return [name(i)+" • "+SteadyEdit.text(new)]
         case .wind(let label,let v):
             let i = try whole(label,picture:false);guard clip(i).wind != v else {return []}
             guard !i.clip.muted || v==0 else {throw Failure.message("Element \(i.label) jest wyciszony.")}
@@ -266,6 +274,7 @@ extension Extra {
             let i = try whole(label);guard clip(i).erased.indices.contains(k-1),i.clip.erased.indices.contains(k-1) else {throw Failure.message("Element \(i.label) nie ma usuniętego obiektu numer \(k).")}
             let id = i.clip.erased[k-1].id;edit(i){$0.erased.removeAll{$0.id==id}};return [name(i)+" • przywrócenie obiektu \(k)"]
         case .place,.row,.turn,.lock,.curve,.slide,.roll,.fragment,.song:return try applyTrack(&n,reach,timed:timed)
+        case .trick,.untrick:return try applyTrick(&n,reach)
         case .bars(let e):return try e.apply(&n,reach)
         case .unbars(let label):
             var m = reach.project;m.bars = n.bars;n.bars.remove(at:try BarsEdit.find(label,reach,m));return ["Pasy "+label.uppercased()+" • usunięcie"]

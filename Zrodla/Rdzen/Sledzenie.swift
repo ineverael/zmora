@@ -73,7 +73,8 @@ struct Follow {
         guard let t = c.trail,!t.times.isEmpty else {return nil}
         let used = c.frameFollows || c.spotFollows || (c.grade.masks+(c.gradeEnd?.masks ?? [])).contains{$0.follow==true}
         guard used else {return nil}
-        clip = c;near = t.calm(0.06);wide = c.frameFollows ? t.calm(0.35):t;origin = near.at(t.from)
+        // With a gyroscope the place of the object is calmed after the shaking is gone. Before that the calmed place would be a wrong one.
+        clip = c;near = t.calm(c.glides ? 0.015:0.06);wide = c.frameFollows && !c.glides ? t.calm(0.35):t;origin = near.at(t.from)
     }
     private func moment(_ part:Double)->Double {clip.source(at:min(1,max(0,part))*clip.length)}
     // How far the object is from where it was pointed at.
@@ -85,6 +86,7 @@ struct Follow {
     static func back(_ m:Mask,_ d:(x:Double,y:Double,size:Double))->Mask {
         var n = m;n.x = min(1,max(0,m.x-d.x));n.y = min(1,max(0,m.y-d.y));guard m.kind == .oval else {return n};n.width = min(2,max(0.05,m.width/d.size));n.height = min(2,max(0.05,m.height/d.size));return n
     }
+    func seen(_ t:Double)->CGPoint {let p = wide.at(t);return CGPoint(x:p.x,y:p.y)}
     func aim(_ part:Double)->CGPoint {let p = wide.at(moment(part));return CGPoint(x:p.x,y:p.y)}
 }
 enum Tracker {

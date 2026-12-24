@@ -7,7 +7,7 @@ struct Inspector:View {
     @AppStorage("inspectorTab") private var tab=0
     var body:some View {
         VStack(alignment:.leading,spacing:10) {
-            Segments($tab,[(0,tr("Ujęcie")),(1,tr("Kolor")),(2,"AI")])
+            Segments($tab,[(0,tr("Ujęcie")),(3,tr("Efekty")),(1,tr("Kolor")),(2,"AI")])
             ScrollView {
                 VStack(alignment:.leading,spacing:10) {
                     if tab==2,s.assistantOut {
@@ -22,6 +22,8 @@ struct Inspector:View {
                             else if let b=s.chosenBars,tab==0 {BarsTools(s:s,bars:b).id(b.id)}
                             else if s.chosenBars != nil {Text(tr("Wybrane są pasy kinowe. Zmienisz je w zakładce Ujęcie.")).foregroundColor(.faint)}
                             else if s.chosenTitle != nil {Text(tr("Wybrany jest napis. Jego kolor zmienisz w zakładce Ujęcie.")).foregroundColor(.faint)}
+                            else if tab==3,s.chosen?.kind == .audio {Text(tr("Dźwięk nie ma efektów obrazu. Wybierz ujęcie albo przebitkę.")).foregroundColor(.faint)}
+                            else if tab==3 {TrickPanel(s:s,clip:clip).id(clip.id)}
                             else if tab==0 {ClipTools(s:s,clip:clip,layer:s.chosen).id(clip.id)}
                             else if s.chosen?.kind == .audio {Text(tr("Dźwięk nie ma korekcji koloru. Wybierz ujęcie albo przebitkę.")).foregroundColor(.faint)}
                             else {ColorPanel(s:s,clip:clip).id(clip.id)}

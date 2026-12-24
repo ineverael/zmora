@@ -126,7 +126,15 @@ struct Movie {
         let track:AVMutableCompositionTrack
         var end = CMTime.zero
         var sound:AVMutableAudioMixInputParameters?
+        var heard:(track:AVAssetTrack,range:CMTimeRange)?   // the recording that ends this track
+        var level:(volume:Float,free:CMTime,end:CMTime)?    // how the last sound ends, and since when its volume does not change
         init(_ t:AVMutableCompositionTrack){track=t}
+        // The system glides from one volume to the next, so without a hold a sound would slowly take the volume of the one after it.
+        func hold(before v:Float) {
+            guard let l = level,l.volume != v else {return}
+            let start = CMTimeMaximum(l.free,l.end-time(0.01))
+            if (l.end-start).seconds>0.001 {sound?.setVolumeRamp(fromStartVolume:l.volume,toEndVolume:l.volume,timeRange:CMTimeRange(start:start,end:l.end))}
+        }
     }
     // proxies: original path -> smaller picture for preview. Sound always comes from originals.
     // fine: every sample of motion blur, for export. Anything watched live takes at most 4.
@@ -188,6 +196,18 @@ struct Movie {
                 return l.track.trackID
             }
         }
+        // The echo reads the same clip a little earlier. At its start there is nothing earlier, so the echo grows from nothing.
+        func ghosts(_ c:Clip,_ source:AVAssetTrack,_ range:CMTimeRange,at:CMTime,lasting:CMTime) throws->[CMPersistentTrackID] {
+            guard c.echo>0 else {return []}
+            return try (1...3).compactMap{k in
+                let late = 0.07*Double(k),rest = lasting-time(late)
+                guard c.length-late>0.05,rest.seconds>0.05 else {return nil}
+                let l = try lane(.video,&more,at:at)
+                try lay(c.part(0,c.length-late),source,range,on:l.track,at:at+time(late),lasting:rest,fill:true)
+                l.end = at+lasting
+                return l.track.trackID
+            }
+        }
         // The clip goes on past its edges for a dissolve. Where the recording ends, its last frame stands.
         func tail(_ c:Clip,_ source:AVAssetTrack,_ range:CMTimeRange,on track:AVMutableCompositionTrack,at:CMTime,lasting:CMTime,head:Bool,freeze:Bool) throws {
             let v = head ? c.speed:c.speedEnd,need = lasting.seconds*v
@@ -225,7 +245,7 @@ struct Movie {
             if before.seconds>0 {try tail(c,source,range,on:l.track,at:from,lasting:before,head:true,freeze:false)}
             try lay(c,source,range,on:l.track,at:at,lasting:lasting,fill:false)
             if after.seconds>0 {try tail(c,source,range,on:l.track,at:at+lasting,lasting:after,head:false,freeze:false)}
-            l.end = to
+            l.end = to;l.heard = (source,range)
             let p = l.sound ?? AVMutableAudioMixInputParameters(track:l.track)
             l.sound = p
             let v = Float(c.volume)
@@ -241,12 +261,14 @@ struct Movie {
                     return Float(Double(v)*fade*Duck.gain(t,talk,duck))
                 }
                 let all = ([s,e]+[s+a,e-b].filter{$0>s && $0<e}+Duck.corners(talk,s,e)).sorted()
+                l.hold(before:level(s));l.level = nil
                 p.setVolume(level(s),at:from)
                 for (x,y) in zip(all,all.dropFirst()) where y-x>0.002 {
                     p.setVolumeRamp(fromStartVolume:level(x),toEndVolume:level(y),timeRange:CMTimeRange(start:time(x),end:time(y)))
                 }
                 shaped = true;return
             }
+            l.hold(before:a>0.001 ? 0 : v)
             p.setVolume(a>0.001 ? 0 : v,at:from)
             // Two different sounds keep their loudness when the middle of the crossing is at 71%, not at half.
             func ramp(_ x:Double,_ start:CMTime,_ rising:Bool,_ cross:Bool) {
@@ -257,6 +279,7 @@ struct Movie {
             }
             if a>0.001 {ramp(a,from,true,crossIn>0 && crossIn>=c.fadeIn)}
             if b>0.001 {ramp(b,to-time(b),false,crossOut>0 && crossOut>=c.fadeOut)}
+            l.level = b>0.001 ? nil:(v,from+time(a+0.001),to)
             if v != 1 || a>0.001 || b>0.001 {shaped = true}
         }
         let talk = project.layers.contains{$0.duck>0} ? project.talking():[]
@@ -267,7 +290,7 @@ struct Movie {
             let used = CMTimeRange(start:CMTimeMaximum(time(c.start),m.range.start),end:CMTimeMinimum(time(c.end),m.range.end))
             let lasting = c.speed==1 && c.constant ? used.duration : time(c.length)
             let into = project.joint(i),out = project.joint(i+1)
-            func half(_ j:Join?,_ dissolve:Bool)->CMTime {j.map{($0.kind == .dissolve)==dissolve ? time($0.length/2):.zero} ?? .zero}
+            func half(_ j:Join?,_ dissolve:Bool)->CMTime {j.map{$0.kind.crosses==dissolve ? time($0.length/2):.zero} ?? .zero}
             let before = half(into,true),after = half(out,true)
             let l = try lane(.video,&main,at:cursor-before)
             if before.seconds>0 {try tail(c,track,range,on:l.track,at:cursor-before,lasting:before,head:true,freeze:true)}
@@ -276,11 +299,11 @@ struct Movie {
             l.end = cursor+lasting+after
             let later = try smear(c,track,range,m,rate,at:cursor,lasting:lasting)
             var now = Step.Picture(track:l.track.trackID,later:later,clip:c.id,size:m.size,transform:m.transform,start:cursor.seconds,length:lasting.seconds)
-            now.source = source
+            now.source = source;now.ghosts = try ghosts(c,track,range,at:cursor,lasting:lasting);now.dense = m.fps>0 ? max(1,Int((rate/m.fps).rounded())):1
             if let into,let old = previous {
                 let h = time(into.length/2),a = cursor-h,b = cursor+h
                 var x = now;x.turn = Step.Picture.Turn(kind:into.kind,start:a.seconds,length:(b-a).seconds)
-                if into.kind == .dissolve {x.under = [old];scenes.append((CMTimeRange(start:a,end:b),x))}
+                if into.kind.crosses {x.under = [old];scenes.append((CMTimeRange(start:a,end:b),x))}
                 else {
                     var y = old;y.turn = x.turn
                     scenes.append((CMTimeRange(start:a,end:cursor),y));scenes.append((CMTimeRange(start:cursor,end:b),x))
@@ -307,7 +330,7 @@ struct Movie {
                 let later = try smear(c,track,range,m,rate,at:start,lasting:lasting)
                 // The strength runs over the whole overlay, also over a part hidden before the start of the film.
                 var top = Step.Picture(track:l.track.trackID,later:later,clip:c.id,size:m.size,transform:m.transform,start:project.origin(layer),length:layer.clip.length,pane:layer.pane)
-                top.source = source
+                top.source = source;top.ghosts = try ghosts(c,track,range,at:start,lasting:lasting);top.dense = m.fps>0 ? max(1,Int((rate/m.fps).rounded())):1
                 tops.append((CMTimeRange(start:start,duration:lasting),top,layer))
             }
             try await hear(c,at:start,lasting:lasting,duck:layer.duck)
@@ -319,8 +342,17 @@ struct Movie {
                 try l.track.insertTimeRange(r,of:track,at:.zero);l.end = r.end
             }
         }
+        // macOS 27 cuts the end of a sound with a changed speed when nothing follows it on its track. So something silent follows.
+        // Older systems end it well, and there the addition would only make it a little longer.
+        for l in sounds where Conform.on {
+            guard let (track,range) = l.heard,let p = l.sound,let m = l.track.segments.last?.timeMapping,abs(m.source.duration.seconds-m.target.duration.seconds)>0.0005 else {continue}
+            let end = l.track.timeRange.end,more = CMTimeMinimum(CMTimeMinimum(time(0.5),range.duration),cursor-end)
+            guard more.seconds>0.001 else {continue}
+            try l.track.insertTimeRange(CMTimeRange(start:range.start,duration:more),of:track,at:end)
+            l.hold(before:0);p.setVolume(0,at:end);shaped = true
+        }
         let grades = GradeTable()
-        grades.set(project);grades.hdr = hdr
+        grades.reel = Reel(asset);grades.set(project);grades.hdr = hdr
         var edges = Set((scenes.map{$0.0}+tops.map{$0.0}).flatMap{[$0.start.convertScale(scale,method:.default).value,$0.end.convertScale(scale,method:.default).value]})
         edges.insert(0)
         let sorted = edges.sorted()

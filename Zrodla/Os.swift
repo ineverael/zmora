@@ -17,7 +17,7 @@ struct Wave:View {
                 let v=min(1,Double(peaks[a...max(a,min(b,peaks.count-1,a+400))].max() ?? 0)*g)*size.height*0.95
                 p.move(to:CGPoint(x:x,y:size.height));p.addLine(to:CGPoint(x:x,y:size.height-max(0.5,v)))
             }
-            ctx.stroke(p,with:.color(Color.steelLight.opacity(clip.muted ? 0.2:0.85)),lineWidth:1)
+            ctx.stroke(p,with:.color(Color.sound.opacity(clip.muted ? 0.2:0.9)),lineWidth:1)
         }.allowsHitTesting(false)
         .task(id:clip.path){peaks=(try? await Waves.shared.peaks(clip.path)) ?? []}
     }
@@ -284,7 +284,7 @@ struct Timeline:View {
     }
     private func more(_ t:Double)->some View {
         Text("+"+String(clock(t).prefix(5))).font(.small.monospacedDigit()).foregroundColor(.faint).frame(width:84,height:low,alignment:.center)
-            .background(RoundedRectangle(cornerRadius:4).fill(Color(red:0.12,green:0.16,blue:0.19).opacity(0.55)))
+            .background(RoundedRectangle(cornerRadius:4).fill(Color(red:0.08,green:0.17,blue:0.25).opacity(0.55)))
             .overlay(RoundedRectangle(cornerRadius:4).strokeBorder(style:StrokeStyle(lineWidth:1,dash:[3,3])).foregroundColor(.line))
             .help(tr("Utwór trwa dalej. Gdy wydłużysz montaż, zabrzmi więcej.")).accessibilityLabel(tr("Utwór trwa jeszcze ")+clock(t))
     }
@@ -303,10 +303,10 @@ struct Timeline:View {
     private func caption(_ t:ShownTitle,_ p:Project,_ unit:Double)->some View {
         let w=max(3,(t.to-t.from)*unit-2),on=s.caption==t.title.id || s.picked.contains(t.title.id),number=p.titleNumbers[t.title.id] ?? ""
         return HStack(spacing:5) {
-            if w>=26 {Text(number).font(.system(size:10,weight:.bold)).fixedSize().foregroundColor(on ? Color(white:0.05):.head)}
+            if w>=26 {Text(number).font(.system(size:10,weight:.bold)).fixedSize().foregroundColor(on ? Color(white:0.05):.gold)}
             if w>=60 {Text(t.title.line).lineLimit(1).font(.small)}
         }.padding(.horizontal,5).frame(width:w,height:line,alignment:.leading).foregroundColor(on ? Color(white:0.05):.ink)
-        .background(RoundedRectangle(cornerRadius:4).fill(on ? Color.copper:Color(red:0.30,green:0.24,blue:0.20))).clipped().overlay(alignment:.topLeading){plan(t.title.id,t.from,unit,w,line)}.contentShape(Rectangle())
+        .background(RoundedRectangle(cornerRadius:4).fill(on ? Color.copper:Color(red:0.34,green:0.27,blue:0.12))).clipped().overlay(alignment:.topLeading){plan(t.title.id,t.from,unit,w,line)}.contentShape(Rectangle())
         .help(t.title.line).accessibilityElement().accessibilityLabel(tr("Napis ")+number+": "+t.title.line).accessibilityAddTraits(on ? [.isButton,.isSelected]:.isButton).accessibilityAction{s.chooseTitle(t.title.id)}
         .gesture(pinGrip(t.title.id,t.from,w,unit))
     }
@@ -368,7 +368,7 @@ struct Timeline:View {
     private func layer(_ l:Layer,_ p:Project,_ unit:Double,_ floor:Floor)->some View {
         let c=part(l,p)?.1 ?? l.clip,w=max(2,c.length*unit-2),on=s.layer==l.id || s.picked.contains(l.id)
         return ZStack(alignment:.topLeading){
-            (on ? Color(red:0.35,green:0.22,blue:0.16):(l.kind == .video ? Color(red:0.22,green:0.27,blue:0.32):Color(red:0.12,green:0.16,blue:0.19)))
+            (on ? Color(red:0.35,green:0.22,blue:0.16):(l.kind == .video ? Color(red:0.22,green:0.27,blue:0.32):Color(red:0.08,green:0.17,blue:0.25)))
             if l.kind == .video {Strip(clip:c,width:w,height:low).opacity(0.6)} else {
                 Wave(clip:c)
                 if s.beatsOn,p.sort(l) == .muzyka,let f=s.beats[l.clip.path] {BeatLines(clip:c,found:f)}

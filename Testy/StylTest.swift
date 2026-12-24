@@ -24,7 +24,7 @@ private func frame(_ m:Movie,_ t:Double) throws->Bitmap {
     let built = Styles.built
     check(built.map{$0.id}==["mroczny","filmowy","zachod","reklama","mgla","czarnobialy"] && built.allSatisfy{$0.valid},"style na start: \(built.map{$0.id})")
     // Colours: strength, highlights that come back, the look moved to a style.
-    let tones:[SIMD3<Double>] = (0..<216).map{SIMD3(Double($0%6)/5,Double($0/6%6)/5,Double($0/36)/5)}
+    let tones:[SIMD3<Double>] = (0..<216).map{(i:Int)->SIMD3<Double> in let r:Double = Double(i%6)/5,g:Double = Double(i/6%6)/5,b:Double = Double(i/36)/5;return SIMD3<Double>(r,g,b)}
     var even = Grade();even.exposure = 0.3;even.temperature = 0.1;even.tint = -0.05
     for s in built {
         let base = Grader(even),full = Grader(even,dye:Worn(style:s).dye),half = Grader(even,dye:Worn(style:s,strength:0.5).dye)

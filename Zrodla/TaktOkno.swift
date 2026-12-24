@@ -122,6 +122,8 @@ struct RhythmPanel:View {
             }
             Text(s.project.taps.isEmpty ? tr("J to uderzenie, K to mocne uderzenie, na przykład początek taktu."):tr("Wystukane uderzenia: \(s.project.taps.count), w tym mocne: \(s.project.taps.filter{$0.strong}.count)")).font(.small).foregroundColor(.faint)
             Rule()
+            ListenTools(s:s)
+            Rule()
             Toggle(tr("Metronom"),isOn:Binding(get:{s.project.metro != nil},set:{s.metronome($0 ? Metro(from:s.position):nil)})).help(tr("Równe tempo od miejsca głowicy. Klikanie słychać tylko w podglądzie."))
             if s.project.metro != nil {
                 Knobs {

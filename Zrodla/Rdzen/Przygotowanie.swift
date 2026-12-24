@@ -5,9 +5,9 @@ import CryptoKit
 // Things worked out once from a recording and kept next to proxies: its shaking, its sound without wind, and where somebody speaks.
 struct Prep:Hashable {
     enum Kind:String,CaseIterable {
-        case shake = "drgania",wind = "wiatr",speech = "mowa"
+        case shake = "drgania",wind = "wiatr",speech = "mowa",turns = "obroty",mend = "zyroskop"
         var ending:String {self == .wind ? "caf":"json"}
-        var stage:String {["Mierzę drgania kamery","Usuwam szum wiatru","Szukam mowy"][Kind.allCases.firstIndex(of:self)!]}
+        var stage:String {["Mierzę drgania kamery","Usuwam szum wiatru","Szukam mowy","Czytam żyroskop","Sprawdzam żyroskop na obrazie"][Kind.allCases.firstIndex(of:self)!]}
     }
     let kind:Kind
     let path:String
@@ -27,12 +27,14 @@ struct PrepStore {
     func marks(_ path:String)->[String] {
         Prep.Kind.allCases.flatMap{k in (k == .wind ? Array(1...PrepStore.levels):[0]).compactMap{key(k,path,$0)}}
     }
-    static let pattern = "(drgania|wiatr|mowa)-[0-9a-f]{24}-[0-9]+-[0-9]+\\.(json|caf)"
+    static let pattern = "(drgania|wiatr|mowa|zyroskop)-[0-9a-f]{24}-[0-9]+-[0-9]+\\.(json|caf)"
     static func mark(_ name:String)->String {name.split(separator:"-").prefix(2).joined(separator:"-")}
     func url(_ p:Prep)->URL? {
         key(p.kind,p.path,p.level).map{folder.appendingPathComponent($0+"-\(Int((p.from*1000).rounded()))-\(Int((p.to*1000).rounded()))."+p.kind.ending)}
     }
     func find(_ p:Prep)->(url:URL,from:Double,to:Double)? {
+        // Turns are read from the recording itself, so they have no file here.
+        if p.kind == .turns {return GyroShelf.shared.motion(p.path,p.from,p.to).map{_ in (URL(fileURLWithPath:p.path),p.from,p.to)}}
         guard let k = key(p.kind,p.path,p.level) else {return nil}
         for name in (try? FileManager.default.contentsOfDirectory(atPath:folder.path)) ?? [] where name.hasPrefix(k+"-") && name.hasSuffix("."+p.kind.ending) {
             let n = name.dropFirst(k.count+1).dropLast(p.kind.ending.count+1).split(separator:"-").compactMap{Int($0)}
@@ -45,14 +47,24 @@ struct PrepStore {
     func missing(_ all:[Prep])->[Prep] {all.filter{find($0)==nil}}
     // What is already on the disk goes to the memory, where drawing and mixing look for it.
     func load(_ all:[Prep]) {
-        for p in all where p.kind != .wind {
+        for p in all where p.kind == .turns {GyroShelf.shared.load(p.path,p.from,p.to)}
+        for p in all where p.kind != .wind && p.kind != .turns {
             guard let f = find(p),let d = try? Data(contentsOf:f.url) else {continue}
-            PrepShelf.shared.keep(p,d)
+            if p.kind == .mend {if let m = try? JSONDecoder().decode(Mend.self,from:d) {GyroShelf.shared.keep(p.path,m)}} else {PrepShelf.shared.keep(p,d)}
         }
     }
     func make(_ need:Prep,free:(URL)->Int64? = ProxyStore.free,progress:@escaping (Double)->Void = {_ in}) async throws {
         if find(need) != nil {return}
-        let m = try await Media.read(URL(fileURLWithPath:need.path)),whole = need.kind == .shake ? m.range:m.audioRange
+        if need.kind == .turns || need.kind == .mend {
+            switch await Task.detached(operation:{GyroShelf.shared.load(need.path,need.from,need.to)}).value {
+            case .ready:break
+            case .none:throw Failure.message(tr("Ten plik nie ma danych z żyroskopu."))
+            case .held:throw Failure.message(tr("Kamera sama ustabilizowała to nagranie, więc danych z żyroskopu nie da się użyć."))
+            case .broken(let why):throw Failure.message(why)
+            }
+            if need.kind == .turns {progress(1);return}
+        }
+        let m = try await Media.read(URL(fileURLWithPath:need.path)),whole = need.kind != .wind && need.kind != .speech ? m.range:m.audioRange
         // A little more than needed, so a small trim does not start the work again.
         let wide = Prep(kind:need.kind,path:need.path,from:min(need.from,max(whole.start.seconds,need.from-1.5)),to:max(need.to,min(whole.end.seconds,need.to+1.5)),level:need.level)
         guard let target = url(wide) else {throw Failure.message(tr("Brakuje pliku źródłowego."))}
@@ -65,6 +77,10 @@ struct PrepStore {
         switch need.kind {
         case .shake:try JSONEncoder().encode(try await Shake.measure(m,from:wide.from,to:wide.to,progress:progress)).write(to:partial)
         case .speech:try JSONEncoder().encode(try await Speech.measure(m,from:wide.from,to:wide.to,progress:progress)).write(to:partial)
+        case .mend:
+            guard let g = GyroShelf.shared.motion(need.path,need.from,need.to) else {throw Failure.message(tr("Ten plik nie ma danych z żyroskopu."))}
+            try JSONEncoder().encode(try await Mend.measure(m,g,from:wide.from,to:wide.to,progress:progress)).write(to:partial)
+        case .turns:break
         case .wind:try await Wind.clean(m,from:wide.from,to:wide.to,strength:Double(wide.level)/Double(PrepStore.levels),into:partial,progress:progress)
         }
         try Task.checkCancellation()
@@ -85,7 +101,7 @@ final class PrepShelf:@unchecked Sendable {
         if p.kind == .speech,let s = try? JSONDecoder().decode(Speech.self,from:d),!(talks[k] ?? []).contains(s) {talks[k,default:[]].append(s)}
     }
     func steady(_ c:Clip)->Steady? {
-        guard c.steady>0 else {return nil}
+        guard c.steady>0,c.gyro==nil else {return nil}
         let k = key(c.path),name = "\(k)|\(c.start)|\(c.end)|\(c.speed)|\(c.speedEnd)|\(c.steady)"+(c.knots.isEmpty ? "":"|\(c.knots)")
         lock.lock();let known = ready[name],all = shakes[k] ?? [];lock.unlock()
         if let known {return known}
@@ -112,7 +128,8 @@ extension Project {
         var all:[Prep] = []
         func add(_ p:Prep) {if !all.contains(p) {all.append(p)}}
         let shown = clips+layers.filter{$0.kind == .video}.map{$0.clip},heard = clips+layers.map{$0.clip}
-        for c in shown where c.steady>0 {add(Prep(kind:.shake,path:c.path,from:c.start,to:c.end))}
+        for p in gliding(media) {add(p)}
+        for c in shown where c.steady>0 && c.gyro==nil {add(Prep(kind:.shake,path:c.path,from:c.start,to:c.end))}
         for c in heard {if let p = windNeed(c),let m = try? await media.get(c.path),m.audio != nil {add(p)}}
         if layers.contains(where:{$0.kind == .audio && $0.duck>0 && !$0.clip.muted}) {
             for s in speakers {if let m = try? await media.get(s.clip.path),m.audio != nil {add(Prep(kind:.speech,path:s.clip.path,from:s.clip.start,to:s.clip.end))}}

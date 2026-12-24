@@ -20,9 +20,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.9</string>
+	<string>2.0</string>
 	<key>CFBundleVersion</key>
-	<string>24</string>
+	<string>25</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
 	<key>NSHighResolutionCapable</key>
@@ -30,7 +30,7 @@
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Bartłomiej Misiarz. GNU GPL 3.0.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Zmora słucha mikrofonu tylko wtedy, gdy klikniesz mikrofon przy czacie i mówisz wiadomość do AI.</string>
+	<string>Zmora słucha mikrofonu tylko po Twoim kliknięciu: gdy mówisz wiadomość do AI albo gdy ma zmierzyć rytm muzyki.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Zmora doda do Zdjęć film, który eksportujesz z włączonym przełącznikiem „Dodaj też do Zdjęć”.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

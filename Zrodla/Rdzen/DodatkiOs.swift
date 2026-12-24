@@ -68,6 +68,7 @@ extension Project {
         if i.kind != .dzwiek {
             let s = slot(i.id);if !i.clip.covers(s) {d["transformacja"] = i.clip.placing(s).told}
         }
+        if i.kind != .dzwiek,!i.clip.tricks.isEmpty {d["efekty_ujecia"] = i.clip.toldTricks}
         if i.clip.curved {d["krzywa"] = Pace(i.clip).told}
         if !i.clip.still {let r = slack(i.id);if r.upperBound-r.lowerBound>0.05 {d["zapas_nagrania_s"] = [Assistant.round(r.lowerBound),Assistant.round(r.upperBound)]}}
         if let l {

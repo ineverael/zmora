@@ -124,6 +124,10 @@ func testMix(_ dir:URL) async throws {
     check(same(Lab.level(shaped,2,3)/full,0.5,0.03) && same(Lab.level(shaped,0.45,0.55)/full,0.25,0.04) && same(Lab.level(shaped,4.95,5.05)/full,0.25,0.04),"głośność i zanikanie")
     a.clips[0].volume = 1.5;a.clips[0].fadeIn = 0;a.clips[0].fadeOut = 0
     check(same(Lab.level(try await Lab.hear(try await Movie.make(a)),2,3)/full,1.5,0.06),"wzmocnienie")
+    // Neighbours keep their own volumes: the first must not slide towards the second.
+    var pair = Project();pair.addSource(tone);try pair.appendExcerpt(tone,from:0,to:2);try pair.appendExcerpt(tone,from:3,to:5);pair.clips[1].volume = 0.2
+    let steps = try await Lab.hear(try await Movie.make(pair)),near = [0.2,1.0,1.8,2.2,3.0].map{Lab.level(steps,$0-0.05,$0+0.05)/full}
+    check(zip(near,[1,1,1,0.2,0.2]).allSatisfy{same($0,$1,0.04)},"różna głośność sąsiednich ujęć \(near)")
     a.clips[0].muted = true
     let clipSong = try await Movie.probeSound(song)
     try a.addMusic(clipSong,at:2);try a.addOverlay(try await Movie.probe(song),from:0,to:1,at:3)

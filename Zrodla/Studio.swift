@@ -319,7 +319,10 @@ import Metal
         if sameEdit {
             let recolor=p.clips != project.clips || p.layers != project.layers || p.titles != project.titles || p.bars != project.bars
             let library=p.library != project.library || p.music != project.music
+            let calmer=p.steadying != project.steadying
             project=p;missing=p.missing;saveBackup()
+            // Steadying needs the movement of the camera, which has to be worked out although the cuts stay the same.
+            if calmer {makeSmooth()}
             if recolor {movie?.grades.set(p);redraw()} else if library {note=tr("Biblioteka • ")+String(p.library.count)+tr(" filmów")}
             return
         }

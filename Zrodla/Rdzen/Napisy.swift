@@ -23,9 +23,18 @@ struct Title:Identifiable,Codable,Equatable {
     var size = 1.0
     var gold = false
     var soft = true         // short fade at both ends
+    var behind = false      // a person in the picture covers it
     static let most = 300
     var valid:Bool {!text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && text.count<=Title.most && pin.src.isFinite && (0.2...3600).contains(length) && (0.5...2).contains(size)}
     var line:String {text.split(whereSeparator:{$0.isNewline}).joined(separator:" ")}
+}
+extension Title {
+    init(from decoder:Decoder) throws {
+        let c = try decoder.container(keyedBy:CodingKeys.self)
+        self.init(id:try c.decode(UUID.self,forKey:.id),text:try c.decode(String.self,forKey:.text),pin:try c.decode(Pin.self,forKey:.pin),length:try c.decode(Double.self,forKey:.length),
+                  look:try c.decode(Look.self,forKey:.look),place:try c.decode(Place.self,forKey:.place),size:try c.decode(Double.self,forKey:.size),gold:try c.decode(Bool.self,forKey:.gold),
+                  soft:try c.decode(Bool.self,forKey:.soft),behind:try c.decodeIfPresent(Bool.self,forKey:.behind) ?? false)
+    }
 }
 struct Marker:Identifiable,Codable,Equatable {
     var id = UUID()
@@ -34,9 +43,13 @@ struct Marker:Identifiable,Codable,Equatable {
 }
 // How a clip comes in after the previous one. The length of the montage never changes, so cuts stay on their beats.
 struct Join:Codable,Equatable {
-    enum Kind:String,Codable,CaseIterable {case dissolve,black,white
-        var word:String {["przenikanie","czern","biel"][Kind.allCases.firstIndex(of:self)!]}
-        var title:String {[tr("Przenikanie"),tr("Przez czerń"),tr("Przez biel")][Kind.allCases.firstIndex(of:self)!]}
+    enum Kind:String,Codable,CaseIterable {case dissolve,black,white,whip,zoom,spin,glitch,burn
+        var word:String {["przenikanie","czern","biel","przerzut","zoom","obrot","glitch","przepalenie"][Kind.allCases.firstIndex(of:self)!]}
+        var title:String {[tr("Przenikanie"),tr("Przez czerń"),tr("Przez biel"),tr("Przerzut"),tr("Zoom"),tr("Obrót kadru"),tr("Glitch"),tr("Przepalenie światłem")][Kind.allCases.firstIndex(of:self)!]}
+        // Movement or light carries one picture into the other.
+        static let moving:[Kind] = [.whip,.zoom,.spin,.glitch,.burn]
+        // Both clips are seen at the same time, so each goes on past its edge.
+        var crosses:Bool {self != .black && self != .white}
     }
     var kind = Kind.dissolve
     var length = 0.5

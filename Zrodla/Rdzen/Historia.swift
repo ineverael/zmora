@@ -22,7 +22,7 @@ struct Past:Codable,Equatable,Identifiable {
 }
 extension Clip {
     var fresh:Bool {
-        ends.allSatisfy{Slot.known($0.key) && $0.value.valid} && spots.allSatisfy{Slot.known($0.key) && $0.value.valid} && knotsValid && (0...1).contains(steady) && (0...1).contains(wind)
+        ends.allSatisfy{Slot.known($0.key) && $0.value.valid} && spots.allSatisfy{Slot.known($0.key) && $0.value.valid} && knotsValid && (0...1).contains(steady) && (gyro?.valid ?? true) && (0...1).contains(wind)
             && looks.count<=SavedLook.most && looks.allSatisfy{$0.valid} && Set(looks.map{$0.name}).count==looks.count && (worn?.valid ?? true)
     }
     // Which saved version is on the clip now.

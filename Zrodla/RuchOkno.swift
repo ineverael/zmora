@@ -24,17 +24,19 @@ struct WorkLine:View {
 struct SteadyTools:View {
     @ObservedObject var s:Studio
     let clip:Clip
+    @State private var gyro:GyroShelf.State?
     static var levels:[(Double,String)] {[(0,tr("Brak")),(0.3,tr("Lekko")),(0.6,tr("Średnio")),(1,tr("Mocno"))]}
     var body:some View {
         VStack(alignment:.leading,spacing:8) {
             Heading(tr("Stabilizacja"))
-            Segments(Binding(get:{SteadyTools.levels.min{abs($0.0-clip.steady)<abs($1.0-clip.steady)}!.0},set:{v in s.smoothProblem=nil;s.change{$0.steady=v}}),SteadyTools.levels).controlSize(.small).disabled(!s.ready)
+            Segments(Binding(get:{SteadyTools.levels.min{abs($0.0-clip.steady)<abs($1.0-clip.steady)}!.0},set:{v in s.smoothProblem=nil;let known=gyro == .ready;s.change{c in if known,c.steady==0,v>0,c.gyro==nil {c.gyro=Gyro()};c.steady=v}}),SteadyTools.levels).controlSize(.small).disabled(!s.ready)
                 .help(tr("Wygładza drgania kamery. Im mocniej, tym większe przybliżenie obrazu. Liczy to Twój Mac, bez internetu."))
+            GyroTools(s:s,clip:clip,state:gyro)
             WorkLine(s:s,stage:Prep.Kind.shake.stage)
             if clip.steady>0,s.smoothing==nil,s.smoothProblem==nil,let k=PrepShelf.shared.steady(clip) {
                 Text(tr("Obraz przybliżony o \(Int(((k.zoom-1)*100).rounded()))%, żeby nie było widać brzegów.")).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)
             }
-        }
+        }.task(id:clip.path) {let p=clip.path;gyro=nil;gyro=await Task.detached{GyroShelf.shared.probe(p)}.value}
     }
 }
 struct WindTools:View {

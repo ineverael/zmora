@@ -232,7 +232,7 @@ struct EraseSheet:View {
     private func close() {m.pause();if let f=d.trial?.file {try? FileManager.default.removeItem(at:f)};d.trial=nil}
     private func load() async {
         guard var c=s.target,let end=try? await Media.read(t.file).range.end.seconds else {return}
-        c.start=t.from;c.end=min(t.to,end);c.steadyPace(1,1);c.spots=[:];c.smooth=false;c.steady=0;c.erased=[];c.join=nil;c.fadeIn=0;c.fadeOut=0;c.muted=true
+        c.start=t.from;c.end=min(t.to,end);c.steadyPace(1,1);c.spots=[:];c.tricks=[];c.smooth=false;c.steady=0;c.erased=[];c.join=nil;c.fadeIn=0;c.fadeOut=0;c.muted=true
         var a=Project();a.format=s.project.format;a.fps=s.project.fps;var b=a;a.clips=[c];c.path=t.file.path;b.clips=[c]
         await m.load(a,b,cpu:s.cpu,smooth:s.smoothStore)
     }

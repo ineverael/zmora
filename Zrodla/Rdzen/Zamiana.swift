@@ -26,7 +26,12 @@ extension Project {
         func moved(_ p:Pin)->Pin {guard p.clip==old.id else {return p};var n = p;n.src = from+(p.src-old.start)*span/old.span;return n}
         for k in titles.indices {titles[k].pin = moved(titles[k].pin)};for k in marks.indices {marks[k].pin = moved(marks[k].pin)};for k in bars.indices {bars[k].pin = moved(bars[k].pin)}
         var n = old
+        // Moments of effects too. They keep their time in the clip.
+        for k in n.tricks.indices {n.tricks[k].hits = n.tricks[k].hits.map{from+($0-old.start)*span/old.span}.filter{$0>=from-0.0005 && $0<from+span}}
+        n.tricks = zip(old.tricks,n.tricks).filter{$0.hits.isEmpty || !$1.hits.isEmpty}.map{$1}
         n.path = source.path;n.start = from;n.end = from+span;n.stopTracking();n.erased = [];n.join = old.join
+        // A film without gyroscope data is steadied by its picture.
+        if n.gyro != nil,GyroShelf.shared.probe(n.path) != .ready {n.gyro = nil}
         n.fadeIn = min(n.fadeIn,n.length);n.fadeOut = min(n.fadeOut,n.length)
         // Sound taken from the old film would no longer fit the picture.
         let gone = Set(layers.filter{detached($0,from:old)}.map{$0.id}),had = !gone.isEmpty

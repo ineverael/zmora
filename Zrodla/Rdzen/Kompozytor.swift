@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import CoreImage
+import IOSurface
 
 final class Step:NSObject,AVVideoCompositionInstructionProtocol {
     struct Picture {
@@ -16,8 +17,10 @@ final class Step:NSObject,AVVideoCompositionInstructionProtocol {
         var turn:Turn?
         enum Source {case sdr,hdr,raw}      // raw: numbers of a log recording, untouched by the system
         var source = Source.sdr
+        var ghosts:[CMPersistentTrackID] = []   // earlier frames for the echo, the newest first
+        var dense = 1                       // pictures made out of every recorded one
         struct Turn {let kind:Join.Kind;let start:Double;let length:Double}
-        var all:[CMPersistentTrackID] {tracks+under.flatMap{$0.tracks}}
+        var all:[CMPersistentTrackID] {tracks+ghosts+under.flatMap{$0.tracks+$0.ghosts}}
         var tracks:[CMPersistentTrackID] {[track]+later}
     }
     let timeRange:CMTimeRange
@@ -48,7 +51,11 @@ class Renderer:NSObject,AVVideoCompositing {
     var deep:Bool {false}
     private var kind:[String:Any] {[kCVPixelBufferPixelFormatTypeKey as String:deep ? kCVPixelFormatType_64RGBAHalf:kCVPixelFormatType_32BGRA,
         kCVPixelBufferMetalCompatibilityKey as String:true]}
-    var sourcePixelBufferAttributes:[String:Any]? {kind}
+    var sourcePixelBufferAttributes:[String:Any]? {Conform.on ? [kCVPixelBufferPixelFormatTypeKey as String:Conform.formats,kCVPixelBufferMetalCompatibilityKey as String:true]:kind}
+    var supportsWideColorSourceFrames:Bool {Conform.on}
+    var supportsHDRSourceFrames:Bool {Conform.on}
+    var canConformColorOfSourceFrames:Bool {Conform.on}
+    private let conform = Conform()
     var requiredPixelBufferAttributesForRenderContext:[String:Any] {kind}
     func renderContextChanged(_ c:AVVideoCompositionRenderContext) {}
     func cancelAllPendingVideoCompositionRequests() {lock.lock();generation += 1;lock.unlock()}
@@ -61,8 +68,12 @@ class Renderer:NSObject,AVVideoCompositing {
                 guard let step = request.videoCompositionInstruction as? Step,let out = request.renderContext.newPixelBuffer() else {
                     request.finish(with:Failure.message(tr("Nie można przygotować klatki.")));return
                 }
-                let frame = CGRect(origin:.zero,size:request.renderContext.size)
-                let image = Renderer.compose(step,frame,at:request.compositionTime.seconds){request.sourceFrame(byTrackID:$0)}
+                let frame = CGRect(origin:.zero,size:request.renderContext.size),now = request.compositionTime.seconds
+                var ready:[CMPersistentTrackID:CVPixelBuffer] = [:]
+                if Conform.on {for id in Set(step.pictures.flatMap{$0.all}) {if let b = request.sourceFrame(byTrackID:id) {ready[id] = self.conform.frame(b,hdr:step.grades.hdr,deep:self.deep)}}}
+                // The moment is written on the frame that is drawn, so after its colours have been converted.
+                func pick(_ id:CMPersistentTrackID)->CVPixelBuffer? {Reel.mark(Conform.on ? ready[id]:request.sourceFrame(byTrackID:id),step.grades.reel?.source(id,now))}
+                let image = Renderer.compose(step,frame,at:now,pick)
                 if step.cpu {
                     // The write lock tells a separate graphics card that memory has changed.
                     CVPixelBufferLockBaseAddress(out,[])
@@ -71,9 +82,21 @@ class Renderer:NSObject,AVVideoCompositing {
                     CVPixelBufferUnlockBaseAddress(out,[])
                 } else {Renderer.gpu.render(image,to:out,bounds:frame,colorSpace:nil)}
                 // Black bars are not a part of the picture's colours.
-                if step.preview {Scopes.shared.offer(step.grades.bars(request.compositionTime.seconds).isEmpty ? image:Renderer.compose(step,frame,at:request.compositionTime.seconds,bars:false){request.sourceFrame(byTrackID:$0)},frame)}
+                if step.preview {Scopes.shared.offer(step.grades.bars(request.compositionTime.seconds).isEmpty ? image:Renderer.compose(step,frame,at:now,bars:false,pick),frame)}
                 request.finish(withComposedVideoFrame:out)
             }
+        }
+    }
+    // Frames of one clip for one finished frame.
+    struct Feed {
+        var now:[CVPixelBuffer],ghosts:[CVPixelBuffer] = []
+        init(_ all:[CVPixelBuffer]) {now = all}
+        init(_ p:Step.Picture,_ source:(CMPersistentTrackID)->CVPixelBuffer?) {now = p.tracks.compactMap(source);ghosts = p.ghosts.compactMap(source)}
+        // Tells one decoded frame from another, also when its memory is used again.
+        var stamp:Int {
+            var h = Hasher()
+            for b in now.prefix(1) {if let s = CVPixelBufferGetIOSurface(b)?.takeUnretainedValue() {h.combine(IOSurfaceGetID(s));h.combine(IOSurfaceGetSeed(s))} else {h.combine(UnsafeRawPointer(Unmanaged.passUnretained(b).toOpaque()))}}
+            return h.finalize()
         }
     }
     // Where the upright picture lies in the frame, from the top left corner.
@@ -85,7 +108,7 @@ class Renderer:NSObject,AVVideoCompositing {
     static func compose(_ step:Step,_ frame:CGRect,at t:Double,bars:Bool = true,_ source:(CMPersistentTrackID)->CVPixelBuffer?)->CIImage {
         var out:CIImage?
         for p in step.pictures {
-            let buffers = p.tracks.compactMap(source)
+            let buffers = Feed(p,source)
             guard var pane = p.pane else {
                 if p.turn != nil {out = turned(solid(buffers,p,step,frame,at:t),p,step,frame,at:t,source)}
                 else if step.grades.spot(p.clip)==nil {out = draw(buffers,p,step,frame,at:t)}
@@ -103,9 +126,16 @@ class Renderer:NSObject,AVVideoCompositing {
         }
         var done = out ?? CIImage(color:CIColor(red:0,green:0,blue:0)).cropped(to:frame)
         if bars {done = Renderer.bars(done,step.grades.cover(t,frame.height),frame)}
-        for x in step.grades.titles(t) {if let i = TitleArt.shared.image(x.title,frame.size,clear:bars ? x.clear:0) {
+        let scene = done,titles = step.grades.titles(t)
+        var front:CIImage?
+        if titles.contains(where:{$0.title.behind}) {
+            var h = Hasher();h.combine(step.grades.revision);h.combine(bars);for p in step.pictures {h.combine(Feed(p,source).stamp)}
+            front = People.shared.mask(scene,frame,clip:nil,at:t,fine:!step.preview,cpu:step.cpu,part:1,stamp:h.finalize())
+        }
+        for x in titles.filter({$0.title.behind})+titles.filter({!$0.title.behind}) {if let i = TitleArt.shared.image(x.title,frame.size,clear:bars ? x.clear:0) {
             let k = step.white,art = k==1 ? i:i.applyingFilter("CIColorMatrix",parameters:["inputRVector":CIVector(x:k,y:0,z:0,w:0),"inputGVector":CIVector(x:0,y:k,z:0,w:0),"inputBVector":CIVector(x:0,y:0,z:k,w:0)])
-            done = TitleArt.fade(art,x.strength(t)).composited(over:done).cropped(to:frame)
+            let on = TitleArt.fade(art,x.strength(t)).composited(over:done).cropped(to:frame)
+            if x.title.behind,let front {done = done.applyingFilter("CIBlendWithRedMask",parameters:["inputBackgroundImage":on,"inputMaskImage":front]).cropped(to:frame)} else {done = on}
         }}
         return done
     }
@@ -113,15 +143,16 @@ class Renderer:NSObject,AVVideoCompositing {
         guard let turn = p.turn else {return image}
         let k = min(1,max(0,(t-turn.start)/turn.length))
         func mix(_ a:CIImage,_ b:CIImage,_ k:Double)->CIImage {a.applyingFilter("CIDissolveTransition",parameters:["inputTargetImage":b,"inputTime":k]).cropped(to:frame)}
-        if turn.kind == .dissolve {
+        if turn.kind.crosses {
             guard let old = p.under.first else {return image}
-            return mix(solid(old.tracks.compactMap(source),old,step,frame,at:t),image,k)
+            if turn.kind != .dissolve {return TrickArt.pass(turn.kind,solid(Feed(old,source),old,step,frame,at:t),image,k,frame,step.white,seed:Int((turn.start*10).rounded()))}
+            return mix(solid(Feed(old,source),old,step,frame,at:t),image,k)
         }
         let c = turn.kind == .white ? step.white:0
         return mix(image,CIImage(color:CIColor(red:c,green:c,blue:c)).cropped(to:frame),1-abs(2*k-1))
     }
     // The picture where the user put it, with nothing around it. Made at its final size, so an enlarged one stays as sharp as its recording.
-    private static func put(_ buffers:[CVPixelBuffer],_ p:Step.Picture,_ step:Step,_ frame:CGRect,at t:Double)->CIImage {
+    private static func put(_ buffers:Feed,_ p:Step.Picture,_ step:Step,_ frame:CGRect,at t:Double)->CIImage {
         guard let s = step.grades.spot(p.clip) else {return draw(buffers,p,step,frame,at:t)}
         let big = CGRect(x:0,y:0,width:frame.width*s.scale,height:frame.height*s.scale)
         // Core Image measures from the bottom and turns the other way.
@@ -130,24 +161,29 @@ class Renderer:NSObject,AVVideoCompositing {
         let i = draw(buffers,p,step,big,at:t,clear:true).transformed(by:move)
         return (s.opacity<1 ? i.applyingFilter("CIColorMatrix",parameters:["inputAVector":CIVector(x:0,y:0,z:0,w:s.opacity)]):i).cropped(to:frame)
     }
-    private static func solid(_ buffers:[CVPixelBuffer],_ p:Step.Picture,_ step:Step,_ frame:CGRect,at t:Double)->CIImage {
+    private static func solid(_ buffers:Feed,_ p:Step.Picture,_ step:Step,_ frame:CGRect,at t:Double)->CIImage {
         put(buffers,p,step,frame,at:t).composited(over:CIImage(color:CIColor(red:0,green:0,blue:0)).cropped(to:frame))
     }
     static func compose(_ buffer:CVPixelBuffer?,_ step:Step,_ frame:CGRect)->CIImage {compose(buffer.map{[$0]} ?? [],step,frame,at:step.picture.start)}
     // One buffer for every sample of motion blur, all of the same size.
-    static func compose(_ buffers:[CVPixelBuffer],_ step:Step,_ frame:CGRect,at t:Double)->CIImage {draw(buffers,step.picture,step,frame,at:t)}
-    private static func draw(_ buffers:[CVPixelBuffer],_ p:Step.Picture,_ step:Step,_ frame:CGRect,at t:Double,clear:Bool = false)->CIImage {
+    static func compose(_ buffers:[CVPixelBuffer],_ step:Step,_ frame:CGRect,at t:Double)->CIImage {draw(Feed(buffers),step.picture,step,frame,at:t)}
+    private static func draw(_ buffers:Feed,_ p:Step.Picture,_ step:Step,_ frame:CGRect,at t:Double,clear:Bool = false)->CIImage {
         let black = CIImage(color:CIColor(red:0,green:0,blue:0)).cropped(to:frame)
-        let sources = buffers.map{CIImage(cvPixelBuffer:$0,options:[.colorSpace:NSNull()])}
+        let part = (t-p.start)/p.length,glide = step.grades.glide(p.clip)
+        // With a gyroscope every frame is put right first, for the moment in which it was recorded. All the rest sees a calm recording.
+        func moment(_ b:CVPixelBuffer?,_ g:Glide)->Double {g.shown(b.flatMap(Reel.moment) ?? g.clip.source(at:min(1,max(0,part))*g.clip.length),dense:p.dense)}
+        func calm(_ b:CVPixelBuffer)->CIImage {
+            let i = CIImage(cvPixelBuffer:b,options:[.colorSpace:NSNull()]);return glide.map{$0.draw(i,moment(b,$0),cpu:step.cpu)} ?? i
+        }
+        let sources = buffers.now.map(calm)
         guard let source = sources.first else {return clear ? CIImage.empty():black}
         let e = source.extent
         let rect = CGRect(origin:.zero,size:p.size).applying(p.transform)
-        let part = (t-p.start)/p.length
         let still = step.grades.steady(p.clip,part,p.size)
         // The same movement for the upright picture, from its top left corner.
-        let upright = p.transform.concatenating(CGAffineTransform(translationX:-rect.minX,y:-rect.minY)),warp = still.map{upright.inverted().concatenating($0).concatenating(upright)}
+        let upright = p.transform.concatenating(CGAffineTransform(translationX:-rect.minX,y:-rect.minY)),swing = glide.flatMap{step.grades.swing($0,p.clip,moment(buffers.now.first,$0),upright,p.size)},warp = (still ?? swing?.warp).map{upright.inverted().concatenating($0).concatenating(upright)}
         let rush = step.grades.rush(p.clip,part,warp:warp,CGSize(width:abs(rect.width),height:abs(rect.height)))
-        let shown = place(p,frame,step.grades.framing(p.clip,part,CGSize(width:abs(rect.width),height:abs(rect.height)),frame.size,warp:warp)),factor = shown.width/rect.width
+        let shown = place(p,frame,step.grades.framing(p.clip,part,CGSize(width:abs(rect.width),height:abs(rect.height)),frame.size,warp:warp,spot:swing?.spot)),factor = shown.width/rect.width
         // Track transforms use a top-left origin, Core Image a bottom-left one.
         let fit = CGAffineTransform(scaleX:p.size.width/e.width,y:p.size.height/e.height)
             .concatenating(CGAffineTransform(a:1,b:0,c:0,d:-1,tx:0,ty:p.size.height))
@@ -158,9 +194,16 @@ class Renderer:NSObject,AVVideoCompositing {
         // A steadied picture sticks out of its place. What sticks out is cut off, as if it had never been recorded.
         let whole = still==nil ? CGRect(x:0,y:0,width:e.width,height:e.height).applying(fit):CGRect(x:shown.minX,y:frame.height-shown.maxY,width:shown.width,height:shown.height)
         let edge = whole.integral.intersection(rush.map{$0.reach(shown,frame)} ?? frame)
-        let placed = Blend.mean(sources.map{(fit.isIdentity ? $0 : $0.clampedToExtent().transformed(by:fit)).cropped(to:edge)})
-        func finish(_ i:CIImage)->CIImage {rush.map{$0.draw(i,shown,frame)} ?? i}
+        func laid(_ i:CIImage)->CIImage {(fit.isIdentity ? i:i.clampedToExtent().transformed(by:fit)).cropped(to:edge)}
+        var placed = Blend.mean(sources.map(laid))
         let compare = step.preview ? step.grades.compare : .graded
+        let tricks = compare == .graded ? step.grades.tricks(p.clip,t-p.start):[]
+        if let echo = tricks.first(where:{$0.kind == .echo}),!buffers.ghosts.isEmpty {
+            // Older frames lie deeper and show through the newer ones.
+            let old = buffers.ghosts.reversed().map{laid(calm($0))}
+            placed = TrickArt.mix(old.dropFirst().reduce(old[0]){TrickArt.mix($0,$1,0.55)},placed,1-0.62*echo.power).cropped(to:edge)
+        }
+        func finish(_ i:CIImage)->CIImage {rush.map{$0.draw(i,shown,frame)} ?? i}
         var image = finish(placed)
         let look = compare == .original ? GradeTable.Look():step.grades.look(p.clip,part,p.source)
         if !look.empty {
@@ -188,6 +231,12 @@ class Renderer:NSObject,AVVideoCompositing {
                 let left = CGRect(x:0,y:0,width:frame.midX-1,height:frame.height)
                 image = finish(placed).cropped(to:left).composited(over:graded.cropped(to:CGRect(x:frame.midX+1,y:0,width:frame.width,height:frame.height)))
             } else {image = graded}
+        }
+        if !tricks.isEmpty {
+            let seen = CGRect(x:shown.minX,y:frame.height-shown.maxY,width:shown.width,height:shown.height).intersection(CGRect(origin:.zero,size:frame.size)),plain = placed
+            var h = Hasher();for v in [fit.a,fit.b,fit.c,fit.d,fit.tx,fit.ty] {h.combine(v)};h.combine(buffers.stamp);if let g = glide {h.combine("\(g.clip.steady) \(String(describing:g.clip.gyro))")}
+            let stamp = h.finalize()
+            image = TrickArt.draw(image,tricks,TrickArt.Scene(seen:seen,t:t,white:step.white){People.shared.mask(plain,seen,clip:p.clip,at:t,fine:!step.preview,cpu:step.cpu,stamp:stamp)})
         }
         return clear ? image.cropped(to:whole.integral.intersection(frame)):image.cropped(to:frame).composited(over:black)
     }

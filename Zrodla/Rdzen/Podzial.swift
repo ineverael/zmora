@@ -126,7 +126,7 @@ extension Project {
         guard !layers.contains(where:{$0.kind == .video && $0.anchor==base.id}) else {throw Failure.message(tr("Nad tym ujęciem leży już przebitka albo podział."))}
         for (k,f) in films.enumerated() {
             var c = f.length>long ? f.part(0,long):f
-            c.id = UUID();c.muted = true;c.join = nil;c.spots = [:];c.frames = [:];c.ends = [:]
+            c.id = UUID();c.muted = true;c.join = nil;c.spots = [:];c.tricks = [];c.frames = [:];c.ends = [:]
             layers.append(Layer(kind:.video,clip:c,anchor:base.id,at:0,limit:max(c.end,library.first{$0.path==c.path}?.end ?? c.end),pane:Pane(layout:layout,index:k)))
         }
         try validate();return layers[layers.count-films.count].id

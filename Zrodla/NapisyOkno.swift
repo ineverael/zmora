@@ -28,7 +28,7 @@ extension Studio {
         if writing==id {redo.removeAll();rebuild(p,at:index,seek:position)} else {update(p,at:index,seek:position);writing=id}
     }
     func styleAll(_ t:Title) {
-        attempt{p in for i in p.titles.indices {p.titles[i].look=t.look;p.titles[i].place=t.place;p.titles[i].size=t.size;p.titles[i].gold=t.gold;p.titles[i].soft=t.soft}}
+        attempt{p in for i in p.titles.indices {p.titles[i].look=t.look;p.titles[i].place=t.place;p.titles[i].size=t.size;p.titles[i].gold=t.gold;p.titles[i].soft=t.soft;p.titles[i].behind=t.behind}}
     }
     func pickSubtitles() {
         pause();sourceViewer.dismiss()
@@ -97,6 +97,7 @@ struct TitleTools:View {
                 }
                 Toggle(tr("Złoty kolor"),isOn:Binding(get:{title.gold},set:{v in change{$0.gold=v}})).font(.small)
                 Toggle(tr("Łagodne pojawianie i znikanie"),isOn:Binding(get:{title.soft},set:{v in change{$0.soft=v}})).font(.small)
+                Toggle(tr("Za osobą"),isOn:Binding(get:{title.behind},set:{v in change{$0.behind=v}})).font(.small).help(tr("Człowiek w kadrze zasłania napis. Najlepiej wygląda duży napis na środku."))
                 if s.project.titles.count>1 {Button(tr("Taki wygląd we wszystkich napisach")){keep();s.styleAll(s.chosenTitle ?? title)}.controlSize(.small)}
                 Text(tr("Napis idzie razem z obrazem, gdy przycinasz i przesuwasz ujęcia.")).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)
             }
@@ -116,7 +117,13 @@ struct JoinTools:View {
     var body:some View {
         VStack(alignment:.leading,spacing:10) {
             Heading(tr("Wejście po poprzednim ujęciu"))
-            Segments(Binding(get:{clip.join?.kind},set:{k in if let k {set{$0.kind=k}} else {s.join(nil)}}),[(Join.Kind?.none,tr("Cięcie")),(.dissolve,tr("Przenik.")),(.black,tr("Czerń")),(.white,tr("Biel"))]).controlSize(.small)
+            LazyVGrid(columns:[GridItem(.adaptive(minimum:112),spacing:4)],spacing:4) {
+                ForEach([Join.Kind?.none]+Join.Kind.allCases.map{Optional($0)},id:\.self){k in
+                    let on=clip.join?.kind==k
+                    Button{if let k {set{$0.kind=k}} else {s.join(nil)}} label:{Text(k?.title ?? tr("Cięcie")).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth:.infinity)}
+                        .buttonStyle(KeyStyle(tone:on ? .steel:.plain)).controlSize(.small).accessibilityAddTraits(on ? .isSelected:[])
+                }
+            }
             if let j=clip.join {
                 Knobs() {Dial(title:tr("Długość"),value:j.length,range:0.2...3,standard:0.5,log:true,format:{String(format:"%.1f s",$0)}){v in set{$0.length=v}}}
                 if let real=s.project.joint(s.index),real.length<j.length-0.001 {Text(String(format:tr("Skrócone do %.1f s, bo jedno z ujęć jest krótsze."),real.length)).font(.small).foregroundColor(.warn)}

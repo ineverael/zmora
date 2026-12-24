@@ -114,7 +114,7 @@ extension Project {
     }
     @discardableResult mutating func detachSound(_ i:Int) throws->UUID {
         guard clips.indices.contains(i),!clips[i].muted else {throw Failure.message(tr("To ujęcie jest wyciszone."))}
-        var c = clips[i].calm;c.id = UUID();c.grade = Grade();c.gradeEnd = nil;c.join = nil;c.ends = [:];c.steady = 0;c.looks = [];c.worn = nil;c.spots = [:]
+        var c = clips[i].calm;c.id = UUID();c.grade = Grade();c.gradeEnd = nil;c.join = nil;c.ends = [:];c.steady = 0;c.looks = [];c.worn = nil;c.spots = [:];c.tricks = []
         let l = Layer(kind:.audio,clip:c,anchor:clips[i].id,at:0,limit:library.first{$0.path==c.path}?.end ?? c.end)
         clips[i].muted = true
         layers.append(l)

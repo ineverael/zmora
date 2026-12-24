@@ -149,12 +149,14 @@ struct Storage {
     func remove(_ wanted:[Piece],_ chosen:Set<String>,media:Bool,loose:Bool,current:Project,found:[URL],trash:(URL) throws->Void)->(done:Int,bytes:Int64,failed:[String]) {
         let fresh = Set(read(current:current,found:found).pieces(chosen,media:media,loose:loose,size:size).map{$0.url.path})
         var done = 0,bytes:Int64 = 0,failed:[String] = []
+        // Asked before anything is removed: a path under /private is spelled differently once its file is gone.
+        let asked = Set(wanted.map{$0.url.path}),leaving = Set(known().map{$0.path}.filter{asked.contains(Storage.real($0))})
         for p in wanted {
             guard fresh.contains(p.url.path) else {failed.append(p.url.lastPathComponent+tr(": używa go teraz inny projekt"));continue}
             do {try trash(p.url);done += 1;bytes += p.bytes} catch {failed.append(p.url.lastPathComponent+": "+error.localizedDescription)}
         }
         if done>0 {
-            let left = known().filter{k in !wanted.contains{$0.url.path==Storage.real(k.path)} || files.fileExists(atPath:k.path)}
+            let left = known().filter{!leaving.contains($0.path) || files.fileExists(atPath:$0.path)}
             try? JSONEncoder().encode(left).write(to:list,options:.atomic)
         }
         return (done,bytes,failed)

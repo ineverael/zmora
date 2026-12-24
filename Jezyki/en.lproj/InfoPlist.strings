@@ -1,4 +1,4 @@
-"NSMicrophoneUsageDescription" = "Zmora listens to the microphone only when you click the microphone by the chat and speak a message to the AI.";
+"NSMicrophoneUsageDescription" = "Zmora listens to the microphone only after you click: when you speak a message to the AI, or when it measures the rhythm of music.";
 "NSPhotoLibraryAddUsageDescription" = "Zmora will add to Photos the film you export with the switch “Also add to Photos” turned on.";
 "NSPhotoLibraryUsageDescription" = "Zmora will show your albums and copy the films and photos you choose. It does not change the Photos library.";
 "NSSpeechRecognitionUsageDescription" = "macOS will turn what you say into the microphone by the chat into the text of a message. If this Mac cannot do it by itself, the recording of your voice goes to Apple’s servers.";

@@ -1,7 +1,7 @@
 import SwiftUI
 import Combine
 
-// Neutral greys around the picture, copper only on small active parts.
+// Neutral greys around the picture, copper only on small active parts. Blue is sound, gold is titles and changed values, coral is too loud.
 extension Color {
     static let ground=Color(white:0.086)
     static let panel=Color(white:0.06)
@@ -14,6 +14,10 @@ extension Color {
     static let steel=Color(red:0.42,green:0.50,blue:0.58)
     static let steelLight=Color(red:0.66,green:0.74,blue:0.80)
     static let head=Color(red:1,green:0.86,blue:0.75)
+    static let sound=Color(red:0.40,green:0.70,blue:0.93)
+    static let soundDark=Color(red:0.24,green:0.47,blue:0.68)
+    static let gold=Color(red:0.93,green:0.76,blue:0.38)
+    static let coral=Color(red:0.96,green:0.42,blue:0.36)
     static let warn=Color(red:0.96,green:0.79,blue:0.30)
 }
 extension Font {
@@ -124,6 +128,35 @@ struct Fader:View {
     // Asks the open field to keep its number and close.
     let leave=PassthroughSubject<Void,Never>()
 }
+// The mouse wheel over a knob. One monitor serves all of them.
+@MainActor final class KnobWheel {
+    static let shared=KnobWheel()
+    // A part of the range to add, or nil when the turning is over.
+    let turn=PassthroughSubject<(id:UUID,by:Double?),Never>()
+    private var spin=Spin(),watch:Any?,late:DispatchWorkItem?,held:UUID?
+    func enter(_ id:UUID) {
+        if watch==nil {watch=NSEvent.addLocalMonitorForEvents(matching:.scrollWheel){e in var mine=false;MainActor.assume{mine=KnobWheel.shared.take(e)};return mine ? nil:e}}
+        spin.enter(id,at:ProcessInfo.processInfo.systemUptime)
+    }
+    func leave(_ id:UUID) {spin.leave(id);if held==id {finish()}}
+    func ready(_ id:UUID)->Bool {spin.ready(at:ProcessInfo.processInfo.systemUptime,mouse:NSEvent.mouseLocation)==id}
+    private func take(_ e:NSEvent)->Bool {
+        guard e.window?.attachedSheet==nil else {return false}
+        let beat:Spin.Beat = !e.momentumPhase.isEmpty ? .glide:(e.phase.isEmpty ? .notch:(e.phase.contains(.began) || e.phase.contains(.mayBegin) ? .began:.going))
+        switch spin.take(beat,at:ProcessInfo.processInfo.systemUptime,mouse:NSEvent.mouseLocation) {
+        case .panel:return false
+        case .nobody:return true
+        case .knob(let id):
+            // With Shift a wheel reports the sideways direction.
+            let slow=e.modifierFlags.contains(.shift),d=e.scrollingDeltaY==0 && slow ? e.scrollingDeltaX:e.scrollingDeltaY
+            if d != 0 {held=id;turn.send((id,Spin.step(d,precise:e.hasPreciseScrollingDeltas,inverted:e.isDirectionInvertedFromDevice,slow:slow)))}
+            // The whole turn is one edit, so one undo.
+            late?.cancel();let w=DispatchWorkItem{MainActor.assume{KnobWheel.shared.finish()}};late=w
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.4,execute:w);return true
+        }
+    }
+    private func finish() {late?.cancel();late=nil;if let h=held {held=nil;turn.send((h,nil))}}
+}
 // A knob that edits once, when released. Double-click restores the default, clicking the number lets you type it.
 struct Dial:View {
     let title:String
@@ -139,6 +172,9 @@ struct Dial:View {
     @State private var last:CGSize?
     @State private var place=0.0
     @State private var typed:String?
+    @State private var id=UUID()
+    @State private var hot=false
+    @State private var inside=false
     @FocusState private var focus:Bool
     @Environment(\.isEnabled) private var enabled
     static let turn=2.36
@@ -160,6 +196,11 @@ struct Dial:View {
     var body:some View {
         VStack(spacing:2){
             face.frame(width:48,height:48).contentShape(Circle())
+                .onContinuousHover{h in
+                    guard case .active=h,enabled else {away();return}
+                    if !inside {inside=true;KnobWheel.shared.enter(id)}
+                    if !hot {light()}
+                }
                 .gesture(DragGesture(minimumDistance:1).onChanged{d in
                     if last==nil {last = .zero;place=part(value)}
                     let was=last ?? .zero
@@ -169,7 +210,7 @@ struct Dial:View {
                     draft=whole(place);live?(whole(place))
                 }.onEnded{_ in last=nil;if let d=draft {draft=nil;commit(d)}})
                 .onTapGesture(count:2){draft=nil;commit(standard)}
-                .help(tr("Przeciągnij w górę lub w dół. Shift spowalnia. Dwuklik przywraca ustawienie domyślne."))
+                .help(tr("Przeciągnij w górę lub w dół. Shift spowalnia. Dwuklik przywraca ustawienie domyślne. Zatrzymaj kursor na pokrętle, aby kręcić kółkiem lub gładzikiem myszy."))
             Text(title).font(.small).lineLimit(1).minimumScaleFactor(0.8)
             // A closing field writes its text once more. That must not open it again.
             if typed != nil {
@@ -179,20 +220,31 @@ struct Dial:View {
                     .onChange(of:focus){if !$0 {finish(true)}}
                     .onAppear{DispatchQueue.main.async{focus=true}}
             } else {
-                Text(format(now)).font(.small.monospacedDigit()).foregroundColor(value==standard && draft==nil ? .faint:.copper).frame(height:16)
+                Text(format(now)).font(.small.monospacedDigit()).foregroundColor(value==standard && draft==nil ? .faint:.gold).frame(height:16)
                     .frame(maxWidth:.infinity).contentShape(Rectangle())
                     .onTapGesture{if enabled {typed=String(format:"%g",(value*scale*100).rounded()/100);Typing.shared.on=true}}
                     .help(tr("Kliknij, aby wpisać wartość"))
             }
         }.frame(maxWidth:.infinity).opacity(enabled ? 1:0.4)
-        .onChange(of:enabled){if !$0 {finish(false)}}
-        .onDisappear{finish(false)}
+        .onChange(of:enabled){if !$0 {finish(false);away()}}
+        .onDisappear{finish(false);away()}
+        .onReceive(KnobWheel.shared.turn){m in
+            guard m.id==id,typed==nil,last==nil else {return}
+            guard let by=m.by else {if let d=draft {draft=nil;if d != value {commit(d)}};return}
+            if draft==nil {place=part(value)}
+            place=min(1,max(0,place+by));draft=whole(place);live?(whole(place))
+        }
         .onReceive(Typing.shared.leave){finish(true)}
         .accessibilityElement(children:.ignore).accessibilityLabel(title).accessibilityValue(format(now))
         .accessibilityAdjustableAction{d in
             let p=min(1,max(0,part(value)+(d == .increment ? 0.05:-0.05)));commit(whole(p))
         }
     }
+    // The ring shows that the wheel turns this knob now.
+    private func light() {
+        DispatchQueue.main.asyncAfter(deadline:.now()+Spin.rest+0.02){if inside {hot=KnobWheel.shared.ready(id)}}
+    }
+    @MainActor private func away() {inside=false;hot=false;KnobWheel.shared.leave(id)}
     @MainActor private func finish(_ keep:Bool) {
         guard let t=typed else {return}
         typed=nil;Typing.shared.on=false
@@ -209,7 +261,7 @@ struct Dial:View {
             }
             let r=16.0,body=Path(ellipseIn:CGRect(x:c.x-r,y:c.y-r,width:2*r,height:2*r))
             ctx.fill(body,with:.linearGradient(Gradient(colors:[Color(white:0.24),Color(white:0.12)]),startPoint:CGPoint(x:c.x,y:c.y-r),endPoint:CGPoint(x:c.x,y:c.y+r)))
-            ctx.stroke(body,with:.color(.black),lineWidth:1.5)
+            ctx.stroke(body,with:.color(hot ? .copper:.black),lineWidth:1.5)
             var needle=Path();needle.move(to:spot(p,6));needle.addLine(to:spot(p,14))
             ctx.stroke(needle,with:.color(Color(white:0.93)),style:StrokeStyle(lineWidth:2.5,lineCap:.round))
         }
@@ -251,14 +303,14 @@ struct MeterView:View {
     let paths:Set<String>
     var body:some View {
         VStack(spacing:5) {
-            Circle().fill(m.over ? Color.red:Color(white:0.2)).frame(width:7,height:7).shadow(color:.red.opacity(m.over ? 0.8:0),radius:4)
+            Circle().fill(m.over ? Color.coral:Color(white:0.2)).frame(width:7,height:7).shadow(color:.red.opacity(m.over ? 0.8:0),radius:4)
                 .onTapGesture{m.over=false}
             Canvas {ctx,size in
                 func y(_ db:Double)->Double {size.height*(1-min(1,max(0,(db-low)/(high-low))))}
                 for i in 0..<2 {
                     let x=2+Double(i)*8,h=y(m.shown[i])
                     ctx.fill(Path(CGRect(x:x,y:0,width:6,height:size.height)),with:.color(.black))
-                    for (a,b,c) in [(low,-12.0,Color.steel),(-12.0,-3.0,Color.steelLight),(-3.0,high,Color.copper)] {
+                    for (a,b,c) in [(low,-12.0,Color.soundDark),(-12.0,-3.0,Color.sound),(-3.0,high,Color.coral)] {
                         let top=max(h,y(b)),bottom=y(a)
                         if bottom>top {ctx.fill(Path(CGRect(x:x,y:top,width:6,height:bottom-top)),with:.color(c))}
                     }

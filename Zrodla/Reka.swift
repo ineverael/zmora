@@ -41,20 +41,37 @@ struct HeldView:View {
 struct Keys:NSViewRepresentable {
     let s:Studio
     final class Catcher:NSView {
-        var s:Studio?,watch:Any?
+        var s:Studio?,watch:Any?,clicks:Any?
         override func hitTest(_ p:NSPoint)->NSView? {nil}
         override func viewDidMoveToWindow() {
-            if let w=watch {NSEvent.removeMonitor(w);watch=nil}
+            for w in [watch,clicks].compactMap({$0}) {NSEvent.removeMonitor(w)}
+            watch=nil;clicks=nil
             guard window != nil else {return}
             watch=NSEvent.addLocalMonitorForEvents(matching:.keyDown){[weak self] e in
-                guard let self,let s=self.s,let w=self.window,e.window===w,w.attachedSheet==nil,e.modifierFlags.intersection([.command,.control,.option]).isEmpty,!((w.firstResponder as? NSText)?.isEditable ?? false) else {return e}
+                guard let self,let s=self.s,let w=self.window,e.window===w,w.attachedSheet==nil,e.modifierFlags.intersection([.command,.control,.option]).isEmpty else {return e}
+                // No message starts with a space, so in an empty chat the space bar still plays the film.
+                if e.keyCode==49,let a=w.firstResponder as? ChatField.Area,a.string.isEmpty,!a.hasMarkedText() {
+                    var mine=false;MainActor.assume{mine=Keys.play(e,s)};return mine ? nil:e
+                }
+                guard !((w.firstResponder as? NSText)?.isEditable ?? false) else {return e}
                 var mine=false;MainActor.assume{mine=Keys.act(e,s)};return mine ? nil:e
             }
+            // A click outside a field of many lines ends typing there. Such a field does not let the keyboard go by itself.
+            clicks=NSEvent.addLocalMonitorForEvents(matching:.leftMouseDown){[weak self] e in
+                if let w=self?.window,e.window===w,w.attachedSheet==nil,let t=w.firstResponder as? NSTextView,t.isEditable,!t.isFieldEditor,
+                   !(t.enclosingScrollView ?? t).bounds.contains((t.enclosingScrollView ?? t).convert(e.locationInWindow,from:nil)) {w.makeFirstResponder(nil)}
+                return e
+            }
         }
-        deinit {if let w=watch {NSEvent.removeMonitor(w)}}
+        deinit {for w in [watch,clicks].compactMap({$0}) {NSEvent.removeMonitor(w)}}
     }
     func makeNSView(context:Context)->Catcher {let v=Catcher();v.s=s;return v}
     func updateNSView(_ v:Catcher,context:Context) {v.s=s}
+    @MainActor static func play(_ e:NSEvent,_ s:Studio)->Bool {
+        guard !Typing.shared.on,s.tapping==nil,s.ready,!s.busy else {return false}
+        if !e.isARepeat {if s.sourceViewer.inline {s.sourceViewer.toggle()} else {s.toggle()}}
+        return true
+    }
     @MainActor static func act(_ e:NSEvent,_ s:Studio)->Bool {
         guard !Typing.shared.on,s.tapping==nil,!s.sourceViewer.inline,s.ready,!s.busy else {return false}
         let far=e.modifierFlags.contains(.shift)

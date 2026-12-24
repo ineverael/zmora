@@ -200,9 +200,9 @@ struct CurveTools:View {
         VStack(alignment:.leading,spacing:8) {
             HStack {
                 Text(tr("Krzywa prędkości")).font(.small);Spacer()
-                Menu(tr("Gotowe")) {
+                Menu(tr("Gotowe krzywe")) {
                     ForEach(Pace.ready,id:\.word){r in Button(trName(r.title)+(Pace.word(clip)==r.word ? "  ✓":"")){s.pace(r.pace)}}
-                }.menuStyle(.borderlessButton).font(.small).frame(width:78)
+                }.menuStyle(.borderlessButton).font(.small).frame(width:112)
                 Button(tr("Zeruj")){s.speed(1,1)}.controlSize(.small).disabled(clip.constant && clip.speed==1)
             }
             GeometryReader {g in

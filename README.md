@@ -40,7 +40,8 @@ Jedno kliknięcie zmienia nastrój, a siłę ustawiasz pokrętłem. Gdy chcesz w
 | | |
 |---|---|
 | **Montaż** | Przeciąganie, przebitki, podział ekranu, przejścia, napisy i pliki SRT |
-| **Ruch** | Zmienna prędkość, płynne zwolnienie, stabilizacja, śledzenie obiektu |
+| **Ruch** | Zmienna prędkość, płynne zwolnienie, stabilizacja, także z żyroskopu DJI, śledzenie obiektu |
+| **Efekty** | Śnieg, deszcz, błysk, glitch, stary film, rozmyte tło za osobą |
 | **Porządki w kadrze** | Usuwanie ptaka, śmiecia albo plamki, z próbą przed zmianą |
 | **Dźwięk** | Cięcia do uderzeń muzyki, ściszanie pod mową, usuwanie wiatru |
 | **Formaty** | Poziomo, na telefon, 4:5 i kwadrat w jednym projekcie |

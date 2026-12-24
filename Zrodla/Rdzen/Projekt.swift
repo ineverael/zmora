@@ -49,6 +49,8 @@ struct Clip:Identifiable,Codable,Equatable {
     var erased:[Erase] = []             // things taken out of the recording, before its colour and frame
     var spots:[String:Placing] = [:]    // size, place and turn in the frame, by format like framing
     var knots:[Knot] = []               // points of a speed curve between speed and speedEnd
+    var tricks:[Trick] = []             // weather, camera movement, accents and what is done with a person
+    var gyro:Gyro?                      // steadied by the camera's own gyroscope
     var blurred:Bool {blend>0 || rush>0 || rushEnd>0}
     func rushing(at t:Double)->Double {rush==rushEnd ? rush : rush+(rushEnd-rush)*t/length}
     // How many different source frames fall into one open shutter.
@@ -105,6 +107,8 @@ extension Clip {
         erased = try c.decodeIfPresent([Erase].self,forKey:.erased) ?? []
         spots = try c.decodeIfPresent([String:Placing].self,forKey:.spots) ?? [:]
         knots = try c.decodeIfPresent([Knot].self,forKey:.knots) ?? []
+        tricks = try c.decodeIfPresent([Trick].self,forKey:.tricks) ?? []
+        gyro = try c.decodeIfPresent(Gyro.self,forKey:.gyro)
     }
 }
 // Overlay picture or separate sound. Anchored layers travel with their main clip.
@@ -269,7 +273,7 @@ struct Project:Codable,Equatable {
         let files = sources ?? []
         let all = clips+files+music+layers.map{$0.clip}
         let ids = Set(clips.map{$0.id})
-        guard (1...16).contains(version),Project.rates.contains(fps),all.allSatisfy({$0.trail?.valid ?? true}),all.allSatisfy({$0.erased.count<=Erase.most && Set($0.erased.map{$0.id}).count==$0.erased.count && $0.erased.allSatisfy{$0.valid}}), Set(music.map{$0.path}).count==music.count, name?.count ?? 0<=120, Set(files.map{$0.id}).count==files.count,
+        guard (1...18).contains(version),all.allSatisfy({$0.tricksValid}),Project.rates.contains(fps),all.allSatisfy({$0.trail?.valid ?? true}),all.allSatisfy({$0.erased.count<=Erase.most && Set($0.erased.map{$0.id}).count==$0.erased.count && $0.erased.allSatisfy{$0.valid}}), Set(music.map{$0.path}).count==music.count, name?.count ?? 0<=120, Set(files.map{$0.id}).count==files.count,
             Set(files.map{$0.path}).count==files.count, length < 360000, ids.count == clips.count,
             Set(layers.map{$0.id}).count==layers.count,
             layers.allSatisfy({$0.at.isFinite && abs($0.at)<360000 && ($0.anchor.map(ids.contains) ?? true) && ($0.pane.map{$0.valid} ?? true)}),
@@ -318,6 +322,10 @@ struct Project:Codable,Equatable {
         if emptied {p.version=15}
         // Placed pictures, rows, speed curves and sharpening before 1.9.
         if arranged {p.version=16}
+        // Effects, people cut out and moving transitions before 2.0.
+        if tricked {p.version=17}
+        // Steadying by a gyroscope keeps its own number.
+        if gyroscopic {p.version=18}
         return p
     }
     func save(_ url:URL)throws {
@@ -333,7 +341,7 @@ struct Project:Codable,Equatable {
     func sameCuts(_ o:Project)->Bool {
         func bare(_ p:Project)->Project {
             var n=p;n.version=1;n.sources=nil;n.music=[];n.name=nil;n.titles=[];n.bars=[];n.marks=[];n.four=false;n.suit=false;n.past=[];n.taps=[];n.home=nil;if n.metro?.click != true {n.metro=nil}
-            func bare(_ c:Clip)->Clip {var b=c.calm;b.blend=c.blend;b.grade=Grade();b.gradeEnd=nil;b.frames=[:];b.trail=nil;b.frameFollows=false;b.spotFollows=false;b.ends=[:];b.steady=0;b.looks=[];b.worn=nil;b.spots=c.spots.mapValues{_ in Placing(turn:1)};return b}
+            func bare(_ c:Clip)->Clip {var b=c.calm;b.blend=c.blend;b.grade=Grade();b.gradeEnd=nil;b.frames=[:];b.trail=nil;b.frameFollows=false;b.spotFollows=false;b.ends=[:];b.steady=0;b.gyro=nil;b.looks=[];b.worn=nil;b.spots=c.spots.mapValues{_ in Placing(turn:1)};b.tricks=c.echo>0 ? [Trick(.echo,1)]:[];return b}
             for i in n.clips.indices {n.clips[i]=bare(n.clips[i])}
             for i in n.layers.indices {n.layers[i].clip=bare(n.layers[i].clip);n.layers[i].guide=false;n.layers[i].row=nil;n.layers[i].locked=false}
             n.main.locked=false;n.chosen=nil
@@ -341,6 +349,8 @@ struct Project:Codable,Equatable {
         }
         return bare(self)==bare(o)
     }
+    // Which clips are steadied, and from what. A change needs new data although the cuts stay the same.
+    var steadying:[String] {(clips+layers.map{$0.clip}).filter{$0.steady>0}.map{"\($0.id) \($0.gyro != nil) \(($0.gyro?.repair ?? 0)>0)"}}
     var missing:[String] {paths.filter{!FileManager.default.fileExists(atPath:$0)}.sorted()}
     // Point every use of a moved file at its new place. Cuts must still fit inside.
     mutating func relink(_ old:String,to fresh:Clip) throws {
@@ -375,7 +385,7 @@ extension Project {
     // Blur and grain would falsify measurements of movement and sharpness.
     var calm:Project {
         var p=self
-        func still(_ c:Clip)->Clip {var n=c.calm;n.grade.grain=0;n.gradeEnd?.grain=0;n.grade.sharp=0;n.gradeEnd?.sharp=0;n.worn?.style.grade.grain=0;n.worn?.style.effects=Effects();n.join=nil;n.smooth=false;n.steady=0;n.ends=[:];return n}
+        func still(_ c:Clip)->Clip {var n=c.calm;n.grade.grain=0;n.gradeEnd?.grain=0;n.grade.sharp=0;n.gradeEnd?.sharp=0;n.worn?.style.grade.grain=0;n.worn?.style.effects=Effects();n.join=nil;n.smooth=false;n.steady=0;n.gyro=nil;n.ends=[:];n.tricks=[];return n}
         p.titles=[];p.bars=[]
         for i in p.clips.indices {p.clips[i]=still(p.clips[i])}
         for i in p.layers.indices {p.layers[i].clip=still(p.layers[i].clip)}

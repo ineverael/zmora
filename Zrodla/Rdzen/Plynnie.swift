@@ -58,13 +58,13 @@ extension Project {
     }
     // Clips on screen with the seconds of recording that dissolves show beyond their edges.
     private var smoothSpans:[(Clip,Double,Double)] {
-        func half(_ i:Int)->Double {joint(i).map{$0.kind == .dissolve ? $0.length/2:0} ?? 0}
+        func half(_ i:Int)->Double {joint(i).map{$0.kind.crosses ? $0.length/2:0} ?? 0}
         return clips.enumerated().filter{$0.element.smooth}.map{i,c in (c,half(i)*c.speed,half(i+1)*c.speedEnd)}
             + layers.filter{$0.kind == .video && $0.clip.smooth}.map{($0.clip,0,0)}
     }
     func beyond(_ c:Clip)->(Double,Double) {
         guard let i = clips.firstIndex(where:{$0.id==c.id}) else {return (0,0)}
-        func half(_ i:Int)->Double {joint(i).map{$0.kind == .dissolve ? $0.length/2:0} ?? 0}
+        func half(_ i:Int)->Double {joint(i).map{$0.kind.crosses ? $0.length/2:0} ?? 0}
         return (half(i)*c.speed,half(i+1)*c.speedEnd)
     }
     func need(_ c:Clip,_ m:Media)->SmoothStore.Need? {

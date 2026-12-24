@@ -20,6 +20,8 @@ struct Scene {
         v.transform = transform;v.mediaTimeScale = times[0].timescale;a.add(v);a.startWriting();a.startSession(atSourceTime:.zero)
         for c in times {
             var made:CVPixelBuffer?;CVPixelBufferCreate(nil,w,h,kind,[kCVPixelBufferIOSurfacePropertiesKey:[:]] as CFDictionary,&made);let b = made!,t = c.seconds
+            // The encoder in macOS 27 refuses HLG frames without colour tags.
+            if hdr && !log {for (k,v) in [(kCVImageBufferColorPrimariesKey,kCVImageBufferColorPrimaries_ITU_R_2020),(kCVImageBufferTransferFunctionKey,kCVImageBufferTransferFunction_ITU_R_2100_HLG),(kCVImageBufferYCbCrMatrixKey,kCVImageBufferYCbCrMatrix_ITU_R_2020)] {CVBufferSetAttachment(b,k,v,.shouldPropagate)}}
             CVPixelBufferLockBaseAddress(b,[]);let (w,h,deep) = (w,h,deep)
             for p in 0..<2 {
                 let base = CVPixelBufferGetBaseAddressOfPlane(b,p)!,row = CVPixelBufferGetBytesPerRowOfPlane(b,p)
