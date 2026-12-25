@@ -3,7 +3,8 @@
 <p align="center">
 <a href="https://ineverael.github.io/zmora/index-en.html"><b>See the program</b></a> &nbsp;•&nbsp;
 <a href="https://ineverael.github.io/zmora/instrukcja-en.html"><b>User guide</b></a> &nbsp;•&nbsp;
-<a href="#run-it-yourself"><b>Download</b></a> &nbsp;•&nbsp;
+<a href="#run-it-yourself"><b>Download for Mac</b></a> &nbsp;•&nbsp;
+<a href="iPhone/README-en.md"><b>iPhone version</b></a> &nbsp;•&nbsp;
 <a href="README.md"><b>Polski</b></a>
 </p>
 
@@ -46,6 +47,14 @@ One click changes the mood, and a dial sets how strongly. When you want more, th
 | **Sound** | Cuts on the beat, music that ducks under speech, wind removal |
 | **Formats** | Horizontal, phone, 4:5 and square in one project |
 | **Export** | Instagram, 1080p, 4K, HDR, even loudness and a check for mistakes |
+
+<br>
+
+## Also for iPhone
+
+<a href="iPhone/README-en.md"><img src="iPhone/Obrazy/baner-en.jpg" alt="Zmora for iPhone: clip tools and a list of looks at the edge of the screen"></a>
+
+The same editing engine in a separate app, with the tools under your thumb. For now only through TestFlight, the link will appear when testing opens. **[See the iPhone version](iPhone/README-en.md)**
 
 <br>
 

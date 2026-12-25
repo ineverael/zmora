@@ -1,0 +1,185 @@
+import SwiftUI
+
+// The manual, in the same shape as on the Mac: chapters, short entries, a picture and one example.
+struct Chapter:Identifiable {
+    struct Entry:Identifiable {
+        let icon:String?,name:String,text:String
+        var id:String {name}
+        init(_ icon:String?,_ name:String,_ text:String) {self.icon = icon;self.name = name;self.text = text}
+    }
+    let id:String,title:String,lead:String
+    var steps:[Entry] = []
+    var picture:String?,caption = ""
+    var entries:[Entry] = []
+    var example:String?
+}
+extension Chapter {
+    static let all:[Chapter] = [
+        Chapter(id:"Start",title:"Pierwszy film w 5 minut",lead:"Tyle wystarczy, żeby zmontować i zapisać krótki film. Resztę czytaj, gdy czegoś potrzebujesz.",steps:[
+            .init(nil,"Zrób projekt","Dotknij „Nowy projekt” i wybierz kształt filmu. Na rolkę wybierz 9:16."),
+            .init(nil,"Wybierz filmy","Trafią do biblioteki projektu. Oryginały w Zdjęciach zostają bez zmian."),
+            .init(nil,"Ułóż je na osi","Dotknij „Dodaj wszystko” albo dodawaj filmy po jednym."),
+            .init(nil,"Skróć ujęcia","Dotknij ujęcia i przesuń jego miedziany brzeg."),
+            .init(nil,"Dodaj muzykę","Dotknij nuty w bocznym menu i wybierz plik albo film, z którego wziąć dźwięk."),
+            .init(nil,"Zapisz film","Dotknij „Eksport”, ostatniego znaku w bocznym menu. Gotowy film trafi do Zdjęć.")
+        ],picture:"pomoc-ekran",caption:"Film, menu pod kciukiem i oś czasu",entries:[
+            .init("arrow.uturn.backward","Nic nie zepsujesz","Strzałka w lewo cofa każdą zmianę. Projekt zapisuje się sam.")
+        ]),
+        Chapter(id:"Menu",title:"Menu pod kciukiem",lead:"Wszystkie narzędzia są przy brzegu filmu. Po dotknięciu ujęcia, napisu albo muzyki menu pokazuje to, co do nich pasuje.",picture:"pomoc-narzedzia",caption:"Nazwy widać, gdy przytrzymasz kciuk",entries:[
+            .init("hand.tap","Dotknij znaku","Otwiera narzędzie. AI jest zawsze pierwsze, „Eksport” ostatni."),
+            .init("hand.point.up.left","Przytrzymaj i zjedź kciukiem","Pokażą się nazwy. Puść palec na tej, której chcesz. Odsuń palec daleko w bok, żeby nic nie wybrać."),
+            .init("arrow.up.and.down","Długa lista","Przesuń palcem po znakach, a zobaczysz resztę."),
+            .init("dial.low","Podziałka","Przesuń po niej palcem, żeby zmienić wartość albo wybrać z listy. Z palcem dalej od brzegu zmieniasz dokładniej. Dwa dotknięcia przywracają zwykłą wartość."),
+            .init("ellipsis","Znaki pod filmem","To kolejne ustawienia tego samego narzędzia. Żółty znak znaczy, że coś w nim zmieniono."),
+            .init("sidebar.right","Schowaj menu","Odsuń je palcem do brzegu ekranu. Dotknij brzegu, żeby wróciło."),
+            .init("hand.point.left","Lewa ręka","W „Więcej”. Przenosi menu na drugą stronę."),
+            .init("rectangle.bottomthird.inset.filled","Stary układ","W „Więcej”. Narzędzia wracają na dół ekranu. Nowy układ włączysz tam przez „Menu pod kciukiem”.")
+        ],example:"Rozjaśnij ujęcie: dotknij go na osi, wybierz „Kolor”, potem słońce pod filmem i przesuń palec po podziałce w górę."),
+        Chapter(id:"Biblioteka",title:"Biblioteka filmów",lead:"Tu czekają wszystkie filmy projektu. Obejrzyj je i wybierz, co wejdzie do montażu.",picture:"pomoc-biblioteka",caption:"Podgląd, wybrany kawałek i filmy projektu",entries:[
+            .init("play.fill","Podgląd","Dotknij filmu na dole, a potem obrazu, żeby go odtworzyć. Kreskę na pasku przesuniesz palcem."),
+            .init("scissors","Kawałki","Przesuń miedziane brzegi paska, a powstanie kawałek. „+ Kawałek” dodaje następny z tego samego filmu."),
+            .init("plus.rectangle.on.rectangle","Dodaj na oś","Wybrany film albo kawałek staje na końcu montażu. „Dodaj wszystko” i „Kawałki” dodają resztę naraz."),
+            .init("checkmark.circle","Co już jest na osi","Film na osi ma znaczek, a użyte miejsca mają pod paskiem miedzianą kreskę."),
+            .init("sparkles","Najlepsze momenty","AI wybiera kawałki za Ciebie. Napisz, na czym Ci zależy, i wybierz długość. Klatki zobaczy tylko za Twoją zgodą."),
+            .init("film.stack","Powrót do biblioteki","Znak „Biblioteka” jest w menu zaraz pod AI, gdy nic nie jest zaznaczone.")
+        ],example:"Długi lot dronem: zaznacz trzy dobre miejsca jako kawałki i dotknij „Kawałki (3)”. Reszta nagrania nie trafi na oś."),
+        Chapter(id:"Oś czasu",title:"Oś czasu i cięcie",lead:"Ujęcia stoją jedno za drugim, bez przerw. Pionowa kreska pokazuje miejsce, które widzisz na podglądzie.",entries:[
+            .init("hand.draw","Przewijanie","Przesuwaj oś palcem. Dwoma palcami ją rozciągniesz lub ściśniesz."),
+            .init("arrow.left.and.right.square","Cały film","Pokazuje całą oś naraz. Drugie dotknięcie wraca."),
+            .init("scissors","Podziel","Przecina ujęcie w miejscu kreski."),
+            .init("arrow.right.to.line","Początek i koniec tutaj","Ucina ujęcie dokładnie przy kresce."),
+            .init("arrow.left","Kolejność","Przytrzymaj ujęcie i przenieś je. Możesz też użyć „W lewo” i „W prawo”."),
+            .init("plus.square.on.square","Powiel i Usuń","Kopia staje zaraz za ujęciem. Usunięte ujęcie wróci po cofnięciu.")
+        ],example:"Jazda jest za długa: ustaw kreskę tam, gdzie robi się nudno, i dotknij „Podziel”. Zrób to samo tam, gdzie znów jest ciekawie. Potem usuń środkowy kawałek."),
+        Chapter(id:"Kadr i ruch",title:"Kadr, ruch i prędkość",lead:"Dotknij ujęcia, a w menu pojawią się jego narzędzia. Przesuń palcem po znakach, żeby zobaczyć wszystkie.",entries:[
+            .init("crop","Kadr","Przesuń obraz palcem na podglądzie, dwoma palcami go powiększ. „Na osobę” sama szuka człowieka. „Powolny najazd” ożywia spokojne ujęcia."),
+            .init("gauge.with.needle","Prędkość","Od 0,25× do 4×, stała albo zmienna. „Płynne zwolnienie” dorabia brakujące klatki."),
+            .init("wind","Rozmycie","„Smuga” rozmywa to, co się rusza. Najlepiej widać ją na przyspieszonych ujęciach. „Pęd” rozciąga brzegi obrazu, jak przy dużej szybkości."),
+            .init("camera.metering.center.weighted","Stabilizacja","Uspokaja drgania kamery i lekko przybliża obraz."),
+            .init("person.and.background.dotted","Śledzenie","Zaznacz osobę albo obiekt, a kadr pójdzie za nim. Obraz musi być większy od kadru."),
+            .init("eraser","Usuń obiekt","Obrysuj obiekt razem z cieniem i dotknij „Pokaż próbę”. Zmora powie, czy wynik będzie dobry. Najlepiej wychodzą małe rzeczy na spokojnym tle. Ujęcie może mieć najwyżej 2 minuty.")
+        ],example:"Dynamiczny zjazd: „Prędkość”, potem „Zmienna”, na początku 1×, na końcu 3×. Następne ujęcie zwolnij do 0,5×."),
+        Chapter(id:"Kolor",title:"Kolor",lead:"Wybierz gotowy styl albo popraw obraz sam. „Kolor” działa na zaznaczone ujęcie, a bez zaznaczenia na to pod kreską.",picture:"pomoc-kolor",caption:"Każdy styl widać na Twoim filmie",entries:[
+            .init("camera.filters","Style","Przesuwaj palec po liście, a film od razu się zmienia. Potem ustaw siłę stylu."),
+            .init("slider.horizontal.3","Światło i barwy","Ekspozycja rozjaśnia lub przyciemnia. Są też kontrast, światła, cienie, temperatura, odcień i nasycenie."),
+            .init("square.on.square","Na cały film","Przenosi styl i ustawienia koloru na wszystkie ujęcia."),
+            .init("circle.lefthalf.filled","Nagranie w LOG","Dla szarych nagrań z iPhone'a lub drona. Wybierz swój profil, a kolory wrócą.")
+        ],example:"Ujęcia z różnych dni: najpierw wyrównaj ekspozycję i temperaturę, dopiero potem daj jeden styl na cały film."),
+        Chapter(id:"Efekty",title:"Efekty",lead:"Dotknij ujęcia i wybierz „Efekty”. Efekt widać na filmie, zanim go dodasz. Jedno ujęcie może ich mieć do sześciu.",picture:"pomoc-efekty",caption:"Deszcz na próbę, przed dodaniem",entries:[
+            .init("cloud.snow","Pogoda","Śnieg, deszcz, mgła, błyskawica i promienie światła."),
+            .init("waveform.path","Ruch","Trzęsienie kamery, szybki najazd i uderzenie obrazu."),
+            .init("bolt","Akcenty","Błysk, glitch, stroboskop, negatyw i echo ruchu."),
+            .init("film","Styl","Stary film, komiks, piksele, kalejdoskop i lustro."),
+            .init("hand.tap","Tutaj i Do rytmu","Niektóre efekty możesz ustawić w wybranym miejscu: „Tutaj” znaczy przy kresce, „Do rytmu” w uderzeniach muzyki."),
+            .init("square.on.square","Na cały film","Daje ten sam efekt wszystkim ujęciom.")
+        ],example:"Mocne wejście refrenu: ustaw kreskę na uderzeniu, włącz „Błysk” i dotknij „Tutaj”."),
+        Chapter(id:"Dźwięk",title:"Dźwięk, muzyka i rytm",lead:"Dotknij ujęcia albo utworu na osi, żeby zmienić jego dźwięk.",picture:"pomoc-muzyka",caption:"Ustawienia muzyki",entries:[
+            .init("speaker.wave.2","Dźwięk ujęcia","Głośność, narastanie, zanikanie i wyciszenie."),
+            .init("wind","Usuń wiatr","Ścisza szum wiatru w mikrofonie. Mowa zostaje."),
+            .init("music.note","Zacznij od","Wybierasz, od której sekundy gra utwór."),
+            .init("waveform","Ścisz pod mową","Muzyka cichnie, gdy ktoś mówi, i sama wraca."),
+            .init("bell.slash","Tylko do montażu","Muzykę słychać w Zmorze, ale nie w gotowym filmie. Tę samą dodasz potem w Instagramie."),
+            .init("metronome","Cięcia do rytmu","W „Więcej”. Zmora znajduje uderzenia i dopasowuje do nich końce ujęć. Rytm możesz też wystukać palcem.")
+        ],example:"Muzyka jest tylko w Instagramie: puść ją na innym urządzeniu, wejdź w „Cięcia do rytmu”, dotknij „Wystukaj sam” i stukaj do taktu."),
+        Chapter(id:"Napisy",title:"Napisy, przejścia i podział ekranu",lead:"Napis i pasy zobaczysz na osi pod ujęciami. Przesuniesz je i skrócisz palcem.",picture:"pomoc-napis",caption:"Ustawienia napisu",entries:[
+            .init("textformat","Napis","Pojawia się w miejscu kreski. Stuknij go na filmie i pisz wprost w nim. Na podziałce zmienisz czcionkę, wygląd, wielkość i czas."),
+            .init("hand.draw","Miejsce napisu","Przesuń napis palcem na podglądzie. Przy środku sam się wyrówna."),
+            .init("captions.bubble","Napisy z pliku SRT","W „Więcej”. Wczytuje cały plik naraz."),
+            .init("rectangle.compress.vertical","Pasy kinowe","W „Więcej”. Czarne pasy wsuwają się z góry i z dołu."),
+            .init("square.on.square.dashed","Przejście","Osiem sposobów wejścia w ujęcie: przenikanie, czerń, biel, przerzut, zoom, obrót, glitch i przepalenie światłem. Długość filmu się nie zmienia."),
+            .init("rectangle.split.1x2","Podział ekranu","Dwa lub trzy filmy naraz, w rzędach albo w kolumnach. Wybierzesz je z osi albo ze Zdjęć. Jeśli film już jest na osi, Zmora zapyta, czy go stamtąd usunąć."),
+            .init("list.number","Pola podziału na osi","Każde pole ma swój pasek pod ujęciem. Dotknij go, żeby zmienić film albo jego początek.")
+        ],example:"Przed i po remoncie: dotknij ujęcia, wybierz „Podział ekranu” i 2 kolumny. W pierwsze pole daj stary film, w drugie nowy."),
+        Chapter(id:"AI",title:"Asystent AI",lead:"Piszesz, co ma się zmienić, a AI przygotowuje propozycję. Film się nie zmieni, dopóki nie dotkniesz „Zastosuj”. Bez AI Zmora działa tak samo.",picture:"pomoc-ai",caption:"Propozycja czeka, a film widać nad nią",entries:[
+            .init("sparkles","Gdzie jest AI","Na samej górze bocznego menu. Rozmowa leży nad montażem, więc film widać cały czas. Możesz ją schować, gdy AI pracuje. Żółta kropka znaczy, że coś na Ciebie czeka."),
+            .init("scope","Zaznacz i napisz","Zaznacz ujęcie, napis albo muzykę i napisz na przykład „skróć to”. AI wie, o co chodzi."),
+            .init("arrow.up.left.and.arrow.down.right","Mała i duża","Przeciągnij uchwyt w górę, żeby zobaczyć całą rozmowę, a w dół, żeby ją zmniejszyć lub schować."),
+            .init("rectangle.bottomhalf.inset.filled","Przezroczyste menu","Podział ekranu, śledzenie, usuwanie obiektu i rytm leżą nad osią, tak jak rozmowa z AI. Schowasz je przeciągnięciem w dół."),
+            .init("circle.lefthalf.filled","Przezroczystość","Suwak odsłania montaż pod rozmową. Tło pod literami dobiera się samo, żeby dało się czytać."),
+            .init("key","Klucz API","Asystent potrzebuje klucza od Anthropic albo OpenAI. Płacisz tej firmie za pytania. Abonament Claude lub ChatGPT tu nie działa. Klucz zostaje w telefonie."),
+            .init("play.rectangle","Przed i po","Obie wersje obejrzysz na głównym podglądzie, zanim się zdecydujesz. Zastosowaną propozycję cofniesz strzałką."),
+            .init("eye","Co AI widzi","Układ filmu, treść napisów i pomiary, na przykład jasność i rytm. Klatki filmu zobaczy tylko za Twoją zgodą.")
+        ],example:"„Zrób z tego 20 sekund na Instagram, zostaw najlepsze fragmenty i dopasuj cięcia do muzyki”."),
+        Chapter(id:"Eksport",title:"Eksport",lead:"Zmora bierze oryginalne filmy w pełnej jakości i zapisuje gotowy film w Zdjęciach.",picture:"pomoc-eksport",caption:"Wybierz, gdzie pójdzie film",entries:[
+            .init("camera","Instagram","Najlepsze ustawienia dla rolki i posta."),
+            .init("film","Film 1080p i 4K","1080p do telefonu i YouTube. 4K ma największą jakość i największy plik."),
+            .init("gauge.with.dots.needle.67percent","Jakość","Zwykła wystarcza na co dzień. Wyższa pomaga, gdy obraz jest szybki albo pełen szczegółów, ale plik rośnie. Dla Instagrama Zmora dobiera ją sama."),
+            .init("speaker.wave.3","Równa głośność","Film będzie tak głośny jak inne filmy w internecie."),
+            .init("iphone","Zostań w Zmorze","Eksport działa tylko przy otwartej aplikacji. Nie blokuj telefonu do końca.")
+        ],example:"Rolka na Instagram: projekt w formacie 9:16, przy ujęciach z ludźmi „Kadr” i „Na osobę”, potem Eksport i „Instagram”."),
+        Chapter(id:"Projekty",title:"Projekty i Mac",lead:"Trzy kropki przy projekcie pokazują, co możesz z nim zrobić.",entries:[
+            .init("ellipsis","Opcje projektu","Zmiana nazwy, kopia, przeniesienie na Maca i usunięcie. Usunięty projekt przywrócisz tylko przez chwilę, przyciskiem „Cofnij”."),
+            .init("laptopcomputer.and.arrow.down","Przenieś na Maca","Zmora robi jeden plik z projektem i filmami. Wyślij go przez AirDrop, na Macu kliknij dwa razy i otwórz w Zmorze plik .lumora z nowego folderu."),
+            .init("square.and.arrow.down","Z Maca","Na Macu wybierz „Spakuj z filmami…”, prześlij cały folder na telefon i wskaż go tutaj."),
+            .init("internaldrive","Miejsce w telefonie","Projekt ma własne kopie filmów. Kopie po usuniętych projektach znikają przy następnym otwarciu Zmory.")
+        ]),
+        Chapter(id:"Kłopoty",title:"Gdy coś nie działa",lead:"Najczęstsze sytuacje i co wtedy zrobić.",entries:[
+            .init("hourglass","Napis z procentami nad filmem","Zmora coś przygotowuje, na przykład płynne zwolnienie. Możesz w tym czasie montować dalej."),
+            .init("tortoise","Zwolnienie szarpie","Włącz „Płynne zwolnienie” w „Prędkości”."),
+            .init("icloud.and.arrow.down","Film długo się dodaje","Pewnie pobiera się z iCloud. Połącz się z Wi-Fi."),
+            .init("music.note.list","Nie ma muzyki z Instagrama","Nie da się jej pobrać. Montuj do własnego utworu albo wystukaj rytm, a muzykę dodaj w Instagramie."),
+            .init("sparkles","AI nie odpowiada","Sprawdź internet oraz środki i limit na koncie z kluczem API.")
+        ])
+    ]
+}
+struct HelpView:View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var place = ScrollPosition(id:Chapter.all[0].id,anchor:.top)
+    private var at:String {place.viewID(type:String.self) ?? Chapter.all[0].id}
+    var body:some View {
+        VStack(spacing:0) {
+            ZStack {Text("Instrukcja obsługi").font(.headline).accessibilityAddTraits(.isHeader);HStack {Sign("xmark","Zamknij instrukcję") {dismiss()};Spacer()}}.padding(.horizontal,8).frame(height:52)
+            ScrollViewReader {bar in
+                ScrollView(.horizontal) {
+                    HStack(spacing:6) {
+                        ForEach(Chapter.all) {c in
+                            let on = c.id==at
+                            Button {withAnimation(.easeOut(duration:0.25)) {place.scrollTo(id:c.id,anchor:.top)}} label:{
+                                Text(c.id).font(.subheadline.weight(.medium)).foregroundStyle(on ? Shade.copper:Shade.ink).padding(.horizontal,14).frame(minHeight:44).background(on ? Shade.glow:.clear,in:RoundedRectangle(cornerRadius:10)).contentShape(Rectangle())
+                            }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected:[]).id(c.id)
+                        }
+                    }.padding(.horizontal,12)
+                }.scrollIndicators(.hidden).onChange(of:at) {_,v in withAnimation(.easeOut(duration:0.2)) {bar.scrollTo(v,anchor:.center)}}
+            }.padding(.bottom,6)
+            Divider().overlay(Shade.line)
+            ScrollView {
+                VStack(spacing:0) {ForEach(Array(Chapter.all.enumerated()),id:\.element.id) {n,c in ChapterView(c:c,first:n==0,deep:n%2==1).id(c.id)}}.scrollTargetLayout()
+            }.scrollPosition($place,anchor:.top)
+        }.foregroundStyle(Shade.ink).background(Shade.ground.ignoresSafeArea())
+    }
+}
+private struct ChapterView:View {
+    let c:Chapter,first:Bool,deep:Bool
+    var body:some View {
+        VStack(alignment:.leading,spacing:20) {
+            VStack(alignment:.leading,spacing:8) {
+                Text(c.title).font(.title.bold()).accessibilityAddTraits(.isHeader)
+                Text(c.lead).font(.body).foregroundStyle(first ? Shade.head:Shade.faint)
+            }
+            ForEach(Array(c.steps.enumerated()),id:\.element.id) {n,s in
+                line(s) {Text("\(n+1)").font(.headline).foregroundStyle(Shade.copper).frame(width:36,height:36).background(Shade.key,in:Circle())}
+            }
+            if let p = c.picture {
+                VStack(alignment:.leading,spacing:8) {
+                    Image(p).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius:12)).overlay(RoundedRectangle(cornerRadius:12).stroke(Shade.line)).accessibilityHidden(true)
+                    Text(c.caption).font(.footnote).foregroundStyle(Shade.faint)
+                }.padding(.vertical,4)
+            }
+            ForEach(c.entries) {e in
+                line(e) {Image(systemName:e.icon ?? "circle").font(.system(size:18,weight:.medium)).foregroundStyle(Shade.copper).frame(width:36,height:28)}
+            }
+            if let x = c.example {
+                VStack(alignment:.leading,spacing:4) {Text("Przykład").font(.footnote.weight(.semibold)).foregroundStyle(Shade.copper);Text(x).font(.subheadline)}
+                    .padding(16).frame(maxWidth:.infinity,alignment:.leading).background(Shade.glow,in:RoundedRectangle(cornerRadius:12)).overlay(RoundedRectangle(cornerRadius:12).stroke(Shade.copper.opacity(0.35)))
+            }
+        }
+        .fixedSize(horizontal:false,vertical:true).padding(.horizontal,18).padding(.vertical,28).frame(maxWidth:.infinity,alignment:.leading)
+        .background {if first {LinearGradient(colors:[Color(red:0.33,green:0.26,blue:0.23),Color(red:0.14,green:0.11,blue:0.09),Shade.ground],startPoint:.top,endPoint:.bottom)} else {deep ? Shade.panel:Shade.ground}}
+    }
+    private func line(_ e:Chapter.Entry,@ViewBuilder _ sign:()->some View)->some View {
+        HStack(alignment:.top,spacing:14) {
+            sign().accessibilityHidden(true)
+            VStack(alignment:.leading,spacing:3) {Text(e.name).font(.headline);Text(e.text).font(.subheadline).foregroundStyle(Shade.faint)}.padding(.top,2)
+        }.accessibilityElement(children:.combine)
+    }
+}

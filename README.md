@@ -3,7 +3,8 @@
 <p align="center">
 <a href="https://ineverael.github.io/zmora/"><b>Zobacz program</b></a> &nbsp;•&nbsp;
 <a href="https://ineverael.github.io/zmora/instrukcja.html"><b>Instrukcja</b></a> &nbsp;•&nbsp;
-<a href="#uruchom-u-siebie"><b>Pobierz</b></a> &nbsp;•&nbsp;
+<a href="#uruchom-u-siebie"><b>Pobierz na Maca</b></a> &nbsp;•&nbsp;
+<a href="iPhone/README.md"><b>Wersja na iPhone'a</b></a> &nbsp;•&nbsp;
 <a href="README-en.md"><b>English</b></a>
 </p>
 
@@ -46,6 +47,14 @@ Jedno kliknięcie zmienia nastrój, a siłę ustawiasz pokrętłem. Gdy chcesz w
 | **Dźwięk** | Cięcia do uderzeń muzyki, ściszanie pod mową, usuwanie wiatru |
 | **Formaty** | Poziomo, na telefon, 4:5 i kwadrat w jednym projekcie |
 | **Eksport** | Instagram, 1080p, 4K, HDR, równa głośność i kontrola błędów |
+
+<br>
+
+## Jest też na iPhone'a
+
+<a href="iPhone/README.md"><img src="iPhone/Obrazy/baner.jpg" alt="Zmora na iPhone'a: narzędzia ujęcia i lista stylów przy brzegu ekranu"></a>
+
+Ten sam silnik montażu w osobnej aplikacji, z narzędziami pod kciukiem. Na razie tylko przez TestFlight, link pojawi się, gdy testy ruszą. **[Zobacz wersję na iPhone'a](iPhone/README.md)**
 
 <br>
 
