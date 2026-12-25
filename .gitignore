@@ -1,5 +1,9 @@
 .DS_Store
 Wydania/
+Windows/ffmpeg/
+Windows/modele/
+Windows/**/bin/
+Windows/**/obj/
 xcuserdata/
 *.xcuserstate
 DerivedData/

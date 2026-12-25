@@ -1,0 +1,23 @@
+using Zmora.Testy;
+
+Console.OutputEncoding = System.Text.Encoding.UTF8;
+if (Environment.GetEnvironmentVariable("ZMORA_UDAWANY") != null) { AsystentTest.Pretend(args); return; }
+// A name of a part runs only that part.
+if (args is ["obraz"]) { ObrazTest.Rules(); ObrazTest.Drawn(); return; }
+if (args is ["asystent"]) { AsystentTest.Run(); return; }
+if (args is ["rytm"]) { RytmTest.Run(); return; }
+if (args is ["sledzenie"]) { SledzenieTest.Run(); return; }
+if (args is ["osoba"]) { OsobaTest.Run(); return; }
+if (args is ["stabilizacja"]) { StabilizacjaTest.Run(); return; }
+if (args is ["zyroskop"]) { ZyroskopTest.Run(); return; }
+KolorTest.Run();
+ProjektTest.Cutting();
+ObrazTest.Rules();
+ObrazTest.Drawn();
+ZyroskopTest.Run();
+StabilizacjaTest.Run();
+OsobaTest.Run();
+SledzenieTest.Run();
+RytmTest.Run();
+FilmTest.Run();
+AsystentTest.Run();

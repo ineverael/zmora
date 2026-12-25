@@ -1,10 +1,11 @@
-<a href="https://ineverael.github.io/zmora/"><img src="Opis/obrazy/g-razem.jpg" alt="Zmora: edytor wideo na Maca i iPhone'a, wkrótce na Windows"></a>
+<a href="https://ineverael.github.io/zmora/"><img src="Opis/obrazy/g-razem.jpg" alt="Zmora: edytor wideo na Maca, iPhone'a i Windows"></a>
 
 <p align="center">
 <a href="https://ineverael.github.io/zmora/"><b>Zobacz program</b></a> &nbsp;•&nbsp;
 <a href="https://ineverael.github.io/zmora/instrukcja.html"><b>Instrukcja</b></a> &nbsp;•&nbsp;
-<a href="#uruchom-u-siebie"><b>Pobierz na Maca</b></a> &nbsp;•&nbsp;
+<a href="#uruchom-u-siebie"><b>Pobierz</b></a> &nbsp;•&nbsp;
 <a href="iPhone/README.md"><b>Wersja na iPhone'a</b></a> &nbsp;•&nbsp;
+<a href="Windows/README.md"><b>Wersja na Windows</b></a> &nbsp;•&nbsp;
 <a href="README-en.md"><b>English</b></a>
 </p>
 
@@ -60,6 +61,14 @@ Na razie tylko przez TestFlight. Link pojawi się, gdy testy ruszą. **[Zobacz, 
 
 <br>
 
+## Jest już na Windows
+
+<a href="Windows/README.md"><img src="Windows/Opis/w-okno.jpg" alt="Okno Zmory na Windows: biblioteka, podgląd, narzędzia i oś czasu"></a>
+
+Ten sam układ okna i te same projekty co na Macu. To pierwsza wersja, więc nie ma jeszcze wszystkich funkcji. **[Zobacz, co działa, a czego brakuje](Windows/README.md)**
+
+<br>
+
 ## Sprawdzone na prawdziwych filmach
 
 - **iPhone:** pełne pliki 4K w 60 kl./s
@@ -72,6 +81,8 @@ Na razie tylko przez TestFlight. Link pojawi się, gdy testy ruszą. **[Zobacz, 
 <br>
 
 ## Uruchom u siebie
+
+### Mac
 
 **[Pobierz Zmorę](https://github.com/ineverael/zmora/releases/latest)** na macOS 13 lub nowszy, z procesorem Intel albo Apple Silicon.
 
@@ -89,6 +100,15 @@ bash ./Zbuduj.command
 ```
 
 </details>
+
+### Windows
+
+**[Pobierz Zmorę na Windows](https://github.com/ineverael/zmora/releases/tag/windows-1.0)** na Windows 11 albo Windows 10 (wersja 2004 lub nowsza), 64-bitowy.
+
+1. Uruchom pobrany plik `Zmora-instalator.exe`.
+2. Program nie ma płatnego podpisu, więc gdy Windows pokaże ostrzeżenie, kliknij „Więcej informacji”, a potem „Uruchom mimo to”.
+
+To pierwsza wersja i nie ma jeszcze wszystkich funkcji z Maca. [Co działa, a czego brakuje](Windows/README.md#czego-jeszcze-brakuje).
 
 <br>
 

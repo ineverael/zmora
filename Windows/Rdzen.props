@@ -1,0 +1,17 @@
+<!-- What the program and its tests share: the libraries under the core, and FFmpeg next to the .exe. -->
+<Project>
+  <ItemGroup>
+    <PackageReference Include="FFmpeg.AutoGen" Version="9.0.1.1" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
+    <PackageReference Include="Vortice.D3DCompiler" Version="3.8.3" />
+    <PackageReference Include="Vortice.Direct2D1" Version="3.8.3" />
+    <!-- The same one that comes with the Windows App SDK. It runs the models. -->
+    <PackageReference Include="Microsoft.Windows.AI.MachineLearning" Version="2.5.103" />
+    <None Include="$(MSBuildThisFileDirectory)modele\*" Link="modele\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(MSBuildThisFileDirectory)ffmpeg\*" Link="ffmpeg\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="WymagajFFmpeg" BeforeTargets="Build" Condition="!Exists('$(MSBuildThisFileDirectory)ffmpeg\avcodec-63.dll') Or !Exists('$(MSBuildThisFileDirectory)modele\rvm_mobilenetv3_fp32.onnx')">
+    <Error Text="Brakuje bibliotek FFmpeg albo modelu. Uruchom Windows\Przygotuj.ps1." />
+  </Target>
+</Project>

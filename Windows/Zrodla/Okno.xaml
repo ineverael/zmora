@@ -1,0 +1,330 @@
+<Window x:Class="Zmora.Okno" Title="Zmora"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:z="using:Zmora">
+    <!-- The same places as in the Mac window: library, preview, inspector, and the axis under them. -->
+    <Grid x:Name="Root" Background="{StaticResource Ground}" PreviewKeyDown="KeyPressed" AllowDrop="True" DragOver="FilesOver" Drop="FilesDropped">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*" MinHeight="250"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Grid Padding="14,8" ColumnSpacing="8" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Image x:Name="Icon" Width="28" Height="28"/>
+                <TextBlock Text="ZMORA" FontSize="15" FontWeight="SemiBold" CharacterSpacing="260" VerticalAlignment="Center" Margin="2,0,10,0"/>
+                <Button x:Name="ImportButton" Content="Importuj…" Click="ImportFilms" ToolTipService.ToolTip="Dodaje filmy i muzykę do biblioteki (Ctrl+I)"/>
+                <DropDownButton x:Name="ProjectButton" Content="Projekt">
+                    <DropDownButton.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Text="Nowy montaż…" Click="NewProject" KeyboardAcceleratorTextOverride="Ctrl+N"/>
+                            <MenuFlyoutItem Text="Ustawienia projektu…" Click="ProjectSettings"/>
+                            <MenuFlyoutItem Text="Zmień nazwę…" Click="RenameProject"/>
+                            <MenuFlyoutSeparator/>
+                            <MenuFlyoutItem Text="Otwórz…" Click="OpenProject" KeyboardAcceleratorTextOverride="Ctrl+O"/>
+                            <MenuFlyoutItem Text="Zapisz" Click="SaveProject" KeyboardAcceleratorTextOverride="Ctrl+S"/>
+                            <MenuFlyoutItem Text="Zapisz jako…" Click="SaveProjectAs" KeyboardAcceleratorTextOverride="Ctrl+Shift+S"/>
+                        </MenuFlyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+            </StackPanel>
+            <Border Grid.Column="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="6" Padding="12,4" MinWidth="180" MaxWidth="360" VerticalAlignment="Center"
+                    DoubleTapped="NameTapped" ToolTipService.ToolTip="Nazwa montażu. Dwuklik pozwala ją zmienić.">
+                <Grid>
+                    <TextBlock x:Name="NameText" FontSize="12" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <TextBox x:Name="NameBox" FontSize="12" Visibility="Collapsed" MaxLength="120" MinHeight="0" Height="22" Padding="4,1" KeyDown="NameKey" LostFocus="NameLeft" AutomationProperties.Name="Nazwa montażu"/>
+                </Grid>
+            </Border>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <StackPanel x:Name="Exporting" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                    <TextBlock x:Name="ExportText" FontSize="12" VerticalAlignment="Center"/>
+                    <ProgressBar x:Name="ExportBar" Width="130" Maximum="1" AutomationProperties.Name="Postęp eksportu"/>
+                    <Button Content="Przerwij" Click="StopExport"/>
+                </StackPanel>
+                <Button x:Name="ProposalButton" Style="{StaticResource CopperKey}" Click="ProposalPressed" Visibility="Collapsed"/>
+                <Button x:Name="UndoButton" AutomationProperties.Name="Cofnij" Click="Undo" ToolTipService.ToolTip="Cofnij (Ctrl+Z)"><FontIcon Glyph="&#xE7A7;" FontSize="13"/></Button>
+                <Button x:Name="RedoButton" AutomationProperties.Name="Ponów" Click="Redo" ToolTipService.ToolTip="Ponów (Ctrl+Shift+Z)"><FontIcon Glyph="&#xE7A6;" FontSize="13"/></Button>
+                <Button x:Name="ExportButton" Content="Eksportuj…" Style="{StaticResource CopperKey}" Click="Export" ToolTipService.ToolTip="Ctrl+E"/>
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="2" SizeChanged="MiddleSized">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="LibraryColumn" Width="242"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*" MinWidth="420"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition x:Name="InspectorColumn" Width="306"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Library -->
+            <Grid Padding="12,10,6,10" RowSpacing="8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="175"/>
+                </Grid.RowDefinitions>
+                <Grid>
+                    <TextBlock Text="BIBLIOTEKA" Style="{StaticResource Heading}"/>
+                    <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+                        <TextBlock x:Name="LibraryCount" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                        <Button x:Name="LookButton" Style="{StaticResource Key}" AutomationProperties.Name="Wygląd biblioteki" ToolTipService.ToolTip="Wygląd biblioteki">
+                            <FontIcon Glyph="&#xE8A9;" FontSize="12"/>
+                            <Button.Flyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem Text="Duże miniaturki" Tag="0" Click="LookChosen"/>
+                                    <MenuFlyoutItem Text="Małe miniaturki" Tag="1" Click="LookChosen"/>
+                                    <MenuFlyoutItem Text="Lista" Tag="2" Click="LookChosen"/>
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                        <Button Style="{StaticResource Key}" Content="+" Click="ImportFilms" AutomationProperties.Name="Importuj filmy" ToolTipService.ToolTip="Importuj filmy i muzykę"/>
+                    </StackPanel>
+                </Grid>
+                <ScrollViewer x:Name="LibraryScroll" Grid.Row="1" SizeChanged="LibrarySized">
+                    <StackPanel Spacing="8" Padding="0,0,8,0">
+                        <StackPanel x:Name="Films" Spacing="8"/>
+                        <Grid Margin="0,6,0,0">
+                            <TextBlock Text="MUZYKA" Style="{StaticResource Heading}"/>
+                            <Button Style="{StaticResource Key}" Content="+" Click="ImportMusic" HorizontalAlignment="Right" AutomationProperties.Name="Importuj muzykę" ToolTipService.ToolTip="Importuj muzykę"/>
+                        </Grid>
+                        <StackPanel x:Name="Songs" Spacing="4"/>
+                    </StackPanel>
+                </ScrollViewer>
+                <TextBlock Grid.Row="2" Style="{StaticResource Small}" FontSize="11" TextWrapping="Wrap" Text="Kliknij, aby zatrzymać klatkę. Przeciągnij film na oś."/>
+                <Grid Grid.Row="3" RowSpacing="6" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="UJĘCIA NA OSI" Style="{StaticResource Heading}"/>
+                    <ListView x:Name="Shots" Grid.Row="1" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="ShotClicked" Padding="0" AutomationProperties.Name="Ujęcia na osi"
+                              ToolTipService.ToolTip="Kliknij ujęcie, aby przejść do jego początku.">
+                        <ListView.ItemContainerTransitions><TransitionCollection/></ListView.ItemContainerTransitions>
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                <Setter Property="MinHeight" Value="26"/>
+                                <Setter Property="Padding" Value="8,0,8,0"/>
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                    </ListView>
+                </Grid>
+            </Grid>
+            <z:Kant x:Name="LibraryEdge" Grid.Column="1"/>
+
+            <!-- Preview -->
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Grid x:Name="Stage" Background="Black" SizeChanged="StageChanged">
+                    <SwapChainPanel x:Name="Screen" CompositionScaleChanged="ScaleChanged"/>
+                    <Canvas x:Name="Traced" IsHitTestVisible="False"/>
+                    <Canvas x:Name="Hands" PointerPressed="HandPressed" PointerMoved="HandMoved" PointerReleased="HandReleased" PointerCaptureLost="HandReleased" IsHitTestVisible="False" Background="Transparent"/>
+                    <StackPanel x:Name="Hint" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="360">
+                        <TextBlock x:Name="HintTitle" Text="Twój pierwszy montaż" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="HintText" Style="{StaticResource Small}" TextWrapping="Wrap" TextAlignment="Center" Text="Najedź na film w bibliotece, zaznacz fragment i dodaj go do osi."/>
+                        <Button x:Name="HintButton" Content="Wybierz filmy z dysku…" Style="{StaticResource CopperKey}" Click="ImportFilms" HorizontalAlignment="Center"/>
+                    </StackPanel>
+                    <Border x:Name="Passing" Background="#B0000000" CornerRadius="4" Padding="8,3" Margin="10" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed" IsHitTestVisible="False">
+                        <TextBlock x:Name="PassingText" FontSize="12"/>
+                    </Border>
+                </Grid>
+                <z:Miernik x:Name="Loudness" Grid.Column="1"/>
+                <Grid x:Name="SplitPanel" Grid.ColumnSpan="2" Background="{StaticResource Ground}" Padding="12" RowSpacing="10" Visibility="Collapsed"/>
+
+                <!-- Under the montage -->
+                <Grid x:Name="Transport" Grid.Row="1" Grid.ColumnSpan="2" Padding="12,8" ColumnSpacing="10" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="PlayButton" AutomationProperties.Name="Odtwórz" Click="PlayOrPause" Width="38" ToolTipService.ToolTip="Spacja"><FontIcon x:Name="PlayIcon" Glyph="&#xE768;" FontSize="14"/></Button>
+                    <TextBlock x:Name="Now" Grid.Column="1" Text="00:00.000" Style="{StaticResource Number}" Foreground="{StaticResource Copper}"/>
+                    <Slider x:Name="Place" Grid.Column="2" Maximum="1" StepFrequency="0.001" IsThumbToolTipEnabled="False" VerticalAlignment="Center" Margin="0,-4,0,-4" ValueChanged="PlaceMoved" AutomationProperties.Name="Miejsce w montażu"/>
+                    <TextBlock x:Name="Whole" Grid.Column="3" Text="00:00.000" Style="{StaticResource Number}"/>
+                    <DropDownButton x:Name="FpsButton" Grid.Column="4" Content="30 kl./s">
+                        <DropDownButton.Flyout>
+                            <MenuFlyout>
+                                <MenuFlyoutItem Text="60 kl./s  ruch jest gładszy" Tag="60" Click="FpsChosen"/>
+                                <MenuFlyoutItem Text="30 kl./s  mniejszy plik" Tag="30" Click="FpsChosen"/>
+                            </MenuFlyout>
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
+                    <DropDownButton x:Name="ShapeButton" Grid.Column="5" Content="16:9">
+                        <DropDownButton.Flyout>
+                            <MenuFlyout>
+                                <MenuFlyoutItem Text="16:9" Tag="0" Click="ShapeChosen"/>
+                                <MenuFlyoutItem Text="9:16" Tag="1" Click="ShapeChosen"/>
+                                <MenuFlyoutItem Text="4:5" Tag="2" Click="ShapeChosen"/>
+                                <MenuFlyoutItem Text="1:1" Tag="3" Click="ShapeChosen"/>
+                            </MenuFlyout>
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
+                </Grid>
+
+                <!-- Under a film from the library -->
+                <StackPanel x:Name="Monitor" Grid.Row="1" Grid.ColumnSpan="2" Padding="12,8" Spacing="6" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Visibility="Collapsed">
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="SourceName" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        <ToggleButton x:Name="Pinned" Grid.Column="1" Content="Przypnij" Style="{StaticResource Switch}" ToolTipService.ToolTip="Podgląd zostaje przy tym filmie, gdy najeżdżasz na inne"/>
+                        <Button Grid.Column="2" Content="Montaż" Click="SourceClosed" ToolTipService.ToolTip="Wraca do montażu (Esc)"/>
+                    </Grid>
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="SourcePlay" AutomationProperties.Name="Odtwórz film" Click="PlayOrPause" Width="38"><FontIcon x:Name="SourceIcon" Glyph="&#xE768;" FontSize="14"/></Button>
+                        <TextBlock x:Name="SourceNow" Grid.Column="1" Style="{StaticResource Number}" Foreground="{StaticResource Copper}"/>
+                        <Grid Grid.Column="2" VerticalAlignment="Center">
+                            <Slider x:Name="SourcePlace" Maximum="1" StepFrequency="0.001" IsThumbToolTipEnabled="False" Margin="0,-4,0,-4" ValueChanged="SourceMoved" AutomationProperties.Name="Miejsce w filmie"/>
+                            <Canvas x:Name="PartBar" Height="4" VerticalAlignment="Bottom" IsHitTestVisible="False" SizeChanged="PartSized"><Rectangle x:Name="Part" Height="3" Fill="{StaticResource Copper}" RadiusX="1.5" RadiusY="1.5"/></Canvas>
+                        </Grid>
+                        <TextBlock x:Name="SourceWhole" Grid.Column="3" Style="{StaticResource Number}"/>
+                    </Grid>
+                    <Grid ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="FromButton" Click="MarkFrom" ToolTipService.ToolTip="Początek zaznaczenia w tym miejscu (I)"/>
+                        <Button x:Name="ToButton" Grid.Column="1" Click="MarkTo" ToolTipService.ToolTip="Koniec zaznaczenia w tym miejscu (O)"/>
+                        <Button Grid.Column="2" Content="Całość" Click="MarkAll"/>
+                        <TextBlock x:Name="PartLength" Grid.Column="3" Style="{StaticResource Number}" Foreground="{StaticResource Copper}" Margin="6,0"/>
+                        <Button Grid.Column="4" Content="Odtwórz zaznaczenie" Click="PlayPart"/>
+                        <Button x:Name="AppendButton" Grid.Column="5" Content="E   Dodaj do osi" Style="{StaticResource CopperKey}" Click="AppendPart"/>
+                    </Grid>
+                </StackPanel>
+            </Grid>
+            <z:Kant x:Name="InspectorEdge" Grid.Column="3"/>
+
+            <!-- Inspector -->
+            <Grid Grid.Column="4">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Border x:Name="Tabs" Padding="8,10,12,8"/>
+                <ScrollViewer Grid.Row="1"><StackPanel x:Name="Inspector" Padding="8,2,14,14" Spacing="8"/></ScrollViewer>
+            </Grid>
+        </Grid>
+
+        <z:Kant x:Name="AxisEdge" Grid.Row="3" Upright="False"/>
+
+        <!-- Axis -->
+        <Grid Grid.Row="4" Padding="14,4,14,10" RowSpacing="9">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition x:Name="AxisRow" Height="190"/>
+            </Grid.RowDefinitions>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock Text="OŚ CZASU" Style="{StaticResource Heading}"/>
+                    <DropDownButton x:Name="AddButton" Content="Dodaj">
+                        <DropDownButton.Flyout>
+                            <MenuFlyout Opening="AddOpening">
+                                <MenuFlyoutItem x:Name="AddTitleItem" Text="Napis" Click="AddTitle" KeyboardAcceleratorTextOverride="Ctrl+T"/>
+                                <MenuFlyoutItem x:Name="AddSrtItem" Text="Napisy z pliku SRT…" Click="AddSubtitles"/>
+                                <MenuFlyoutItem x:Name="AddBarsItem" Text="Pasy kinowe" Click="AddBars"/>
+                                <MenuFlyoutSeparator/>
+                                <MenuFlyoutItem Text="Muzyka…" Click="AddMusic"/>
+                                <MenuFlyoutItem x:Name="SplitItem" Text="Podziel ekran…" Click="OpenSplit"/>
+                            </MenuFlyout>
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
+                    <Button x:Name="RhythmButton" Content="Rytm…" Click="OpenRhythm" ToolTipService.ToolTip="Wystukaj rytm albo włącz metronom"/>
+                    <ToggleButton x:Name="BeatsSwitch" Content="Uderzenia" Style="{StaticResource Switch}" Click="BeatsPressed" Visibility="Collapsed" ToolTipService.ToolTip="Zmierz rytm muzyki i pokaż uderzenia. Krawędzie ujęć przyciągają się do kresek."/>
+                    <ProgressRing x:Name="BeatsWork" Width="16" Height="16" IsActive="False" Visibility="Collapsed" AutomationProperties.Name="Mierzę rytm"/>
+                    <ToggleButton x:Name="Skimmer" Content="Podgląd pod kursorem" IsChecked="True" Style="{StaticResource Switch}" ToolTipService.ToolTip="Podgląd pokazuje klatkę pod kursorem. Głowica zostaje na miejscu."/>
+                    <Button Style="{StaticResource Lamp}" Width="20" Height="24" Click="WholeFilm" AutomationProperties.Name="Pokaż cały film na szerokość osi" ToolTipService.ToolTip="Pokaż cały film na szerokość osi"><FontIcon Glyph="&#xE9A6;" FontSize="12" Foreground="{StaticResource Faint}"/></Button>
+                    <Slider x:Name="Zoom" Width="110" Minimum="0" Maximum="1" StepFrequency="0.002" SmallChange="0.02" IsThumbToolTipEnabled="False" VerticalAlignment="Center" Margin="0,-6" ValueChanged="Zoomed" AutomationProperties.Name="Powiększenie osi"/>
+                    <StackPanel x:Name="ToolKeys" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                        <Button Style="{StaticResource Key}" Width="28" Height="24" Padding="0" Click="ToolTaken" AutomationProperties.Name="Zwykłe narzędzie" ToolTipService.ToolTip="Zwykłe narzędzie: przenosi ujęcia, a za brzeg je przycina. Klawisz A."><PathIcon Data="M0,0 L0,13 L3.2,10 L5.4,15 L7.6,14 L5.4,9.2 L9.6,9.2 Z"/></Button>
+                        <Button Style="{StaticResource Key}" Width="28" Height="24" Padding="0" Click="ToolTaken" AutomationProperties.Name="Żyletka" ToolTipService.ToolTip="Żyletka: kliknij ujęcie, przebitkę albo dźwięk tam, gdzie chcesz je przeciąć. Klawisz B."><PathIcon Data="F0 M1.3,0 L7.7,0 L7.7,2.1 L9,3.1 L9,9.9 L7.7,10.9 L7.7,13 L1.3,13 L1.3,10.9 L0,9.9 L0,3.1 L1.3,2.1 Z M3.7,2.6 L5.3,2.6 L5.3,10.4 L3.7,10.4 Z"/></Button>
+                        <Button Style="{StaticResource Key}" Width="28" Height="24" Padding="0" Click="ToolTaken" AutomationProperties.Name="Zawartość" ToolTipService.ToolTip="Zawartość: ujęcie zostaje w miejscu, przesuwa się nagranie w środku. To samo z klawiszem Alt."><PathIcon Data="F0 M0,0 L15,0 L15,12 L0,12 Z M1.2,1.2 L1.2,10.8 L13.8,10.8 L13.8,1.2 Z M2.6,6 L5.8,3 L5.8,5.3 L9.2,5.3 L9.2,3 L12.4,6 L9.2,9 L9.2,6.7 L5.8,6.7 L5.8,9 Z"/></Button>
+                        <Button Style="{StaticResource Key}" Width="28" Height="24" Padding="0" Click="ToolTaken" AutomationProperties.Name="Cięcie" ToolTipService.ToolTip="Cięcie: przeciągnij brzeg między ujęciami. Jedno się wydłuży, drugie skróci. To samo z klawiszem Alt."><PathIcon Data="M7,0 L8.2,0 L8.2,12 L7,12 Z M0,6 L3.4,3 L3.4,5.3 L5.6,5.3 L5.6,6.7 L3.4,6.7 L3.4,9 Z M15.2,6 L11.8,3 L11.8,5.3 L9.6,5.3 L9.6,6.7 L11.8,6.7 L11.8,9 Z"/></Button>
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel x:Name="Tools" Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                    <Button x:Name="MarkButton" Content="M   Znacznik" Click="ToggleMark" ToolTipService.ToolTip="Dodaj lub usuń znacznik pod głowicą"/>
+                    <Button x:Name="CropStart" Content="I   Ustaw początek" Click="CutBefore" ToolTipService.ToolTip="Wyrzuca początek aż do głowicy (I albo Q)"/>
+                    <Button x:Name="SplitButton" Content="Podziel" Click="SplitClip" ToolTipService.ToolTip="Tnie w miejscu głowicy (Ctrl+B)"/>
+                    <Button x:Name="CropEnd" Content="O   Ustaw koniec" Click="CutAfter" ToolTipService.ToolTip="Wyrzuca koniec od głowicy (O albo W)"/>
+                </StackPanel>
+            </Grid>
+            <Border Grid.Row="1" CornerRadius="6" BorderBrush="{StaticResource Line}" BorderThickness="1" Background="{StaticResource Panel}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="52"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Background="{StaticResource Ground}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" CornerRadius="6,0,0,6" SizeChanged="RailSized" x:Name="RailFrame">
+                        <Canvas x:Name="Rail"><Canvas.RenderTransform><TranslateTransform x:Name="RailAt"/></Canvas.RenderTransform></Canvas>
+                    </Border>
+                    <ScrollViewer x:Name="AxisScroll" Grid.Column="1" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" IsTabStop="False"
+                                  SizeChanged="AxisSized" ViewChanged="AxisScrolled">
+                        <z:AxisGrid x:Name="Axis" Background="Transparent" HorizontalAlignment="Left" VerticalAlignment="Top" AutomationProperties.Name="Oś czasu" AllowDrop="True"
+                                    PointerPressed="AxisPressed" PointerMoved="AxisMoved" PointerReleased="AxisReleased" PointerCaptureLost="AxisReleased" PointerExited="AxisLeft"
+                                    RightTapped="AxisMenu" DragOver="AxisDragOver" DragLeave="AxisDragLeft" Drop="AxisDropped">
+                            <Canvas x:Name="Ruler" IsHitTestVisible="False"/>
+                            <Canvas x:Name="Pieces" IsHitTestVisible="False"/>
+                            <Canvas x:Name="Seams" IsHitTestVisible="False"/>
+                            <Canvas x:Name="Plans" IsHitTestVisible="False"/>
+                            <Canvas IsHitTestVisible="False">
+                                <Rectangle x:Name="Drop" Width="5" RadiusX="2.5" RadiusY="2.5" Fill="{StaticResource Copper}" Visibility="Collapsed"/>
+                                <Rectangle x:Name="DropOn" RadiusX="4" RadiusY="4" Fill="#38D98A5C" Stroke="{StaticResource Copper}" StrokeThickness="2" StrokeDashArray="3,2" Visibility="Collapsed"/>
+                                <Rectangle x:Name="Razor" Width="1.5" Fill="White" Visibility="Collapsed"/>
+                                <Rectangle x:Name="Needle" Width="1.5" Fill="{StaticResource Head}" Visibility="Collapsed"/>
+                            </Canvas>
+                        </z:AxisGrid>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Over the preview, so that a message does not move the window. -->
+        <Border Grid.Row="2" Background="#262626" CornerRadius="6" VerticalAlignment="Top" HorizontalAlignment="Center" MaxWidth="760" Margin="20,12"><InfoBar x:Name="Info"/></Border>
+
+        <Grid Grid.Row="5" Padding="14,4" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
+            <TextBlock x:Name="About" Style="{StaticResource Small}" FontSize="11"/>
+            <StackPanel x:Name="Legend" Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center"/>
+            <TextBlock x:Name="Version" Style="{StaticResource Small}" FontSize="11" HorizontalAlignment="Right"/>
+        </Grid>
+    </Grid>
+</Window>
