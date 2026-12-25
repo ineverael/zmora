@@ -2,31 +2,65 @@
 
 <p align="center"><a href="../README-en.md"><b>Zmora for Mac</b></a> &nbsp;•&nbsp; <a href="#build-from-source"><b>Build from source</b></a> &nbsp;•&nbsp; <a href="README.md"><b>Polski</b></a></p>
 
-Zmora for iPhone is a separate app with the same editing engine as on the Mac. The film takes the middle of the screen, and all the tools sit at the edge, under your thumb.
+You have a dozen videos on your phone, and you want one good reel. Pick the best pieces and arrange them with your thumb, or write: *“make a short reel out of this”*. Look at the result before and after, then decide.
 
-**For now only through TestFlight.** The link will appear here when testing opens. The app is not in the App Store yet.
+Editing works without the internet. Your original videos stay untouched.
 
-<img src="Obrazy/ekrany-en.jpg" alt="Four screens: the tool menu, choosing a look, trying an effect and the AI assistant">
+> **For now only through TestFlight.** The link will appear here when testing opens.
 
-## What it does
+<br>
+
+## Everything under your thumb
+
+The film takes the middle of the screen, and the tools sit at its edge. Hold your thumb to see the names, slide to the one you want and let go. You change values on a scale, with one finger. The menu can also move to the left side.
+
+<br>
+
+## Say what to change
+
+The AI assistant lies over your edit, so you always see the film. It shows what it wants to change, and you accept or reject it. One undo brings everything back.
+
+<img src="Obrazy/ai.jpg" alt="The AI assistant over the timeline and its proposal with buttons to reject or apply it">
+
+> “Match the colors of all clips” &nbsp;•&nbsp; “Make a short reel out of this” &nbsp;•&nbsp; “Speed up the beginning”
+
+You need your own Claude or OpenAI API key. The rest of the app works without it.
+
+<br>
+
+## Give the film a mood
+
+You see a look, an effect or a font on the film at once, before you choose it. Type a title right on the picture and move it with a finger.
+
+<img src="Obrazy/klimat.jpg" alt="Choosing a look, trying rain and choosing the font of a title">
+
+<br>
+
+## From clips to a finished film
+
+Pick the best pieces in the library, arrange them to music on the timeline and save the finished film to Photos.
+
+<img src="Obrazy/droga.jpg" alt="The clip library, an edit with music and export in 4K">
 
 | | |
 |---|---|
-| **Editing** | Clip library, cutting, overlays, transitions, split screen with 2 or 3 clips |
-| **Color** | Ready looks, exposure, contrast, color and profiles for LOG footage |
-| **Effects** | Snow, rain, fog, glitch and more. You see them on the film before you add them |
+| **Editing** | Dragging, overlays, split screen, transitions, titles and SRT files |
 | **Motion** | Speed, blur, stabilization, object tracking |
-| **Titles** | Type right on the film and move the title with a finger. SRT files work too |
-| **Sound** | Music from a file or from a video, cuts on the beat |
+| **Color** | Ready looks, exposure, contrast, color and profiles for LOG footage |
+| **Effects** | Snow, rain, fog, lightning, glitch and more |
 | **Cleaning up the frame** | Remove an object you mark |
-| **AI** | Write what to change, then accept the proposal or not. You need your own Claude or OpenAI API key |
-| **Export** | Up to 4K, with a choice of quality, straight to Photos |
+| **Sound** | Music from a file or from a video, cuts on the beat, music that ducks under speech |
+| **Export** | Instagram, 1080p and 4K with a choice of quality, even loudness |
 
-Editing works without the internet, and your original videos stay untouched. The manual is inside the app.
+<br>
 
 ## Tested
 
-Tested on an iPhone 17 Pro Max, everything works. It needs iOS 18 or newer. The app is in Polish.
+- **Phone:** iPhone 17 Pro Max, everything works
+- **System:** iOS 18 or newer
+- **Language:** Polish, with a manual inside the app
+
+<br>
 
 ## Build from source
 

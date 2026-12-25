@@ -2,31 +2,65 @@
 
 <p align="center"><a href="../README.md"><b>Zmora na Maca</b></a> &nbsp;•&nbsp; <a href="#zbuduj-z-kodu"><b>Zbuduj z kodu</b></a> &nbsp;•&nbsp; <a href="README-en.md"><b>English</b></a></p>
 
-Zmora na iPhone'a to osobna aplikacja z tym samym silnikiem montażu co na Macu. Film zajmuje środek ekranu, a wszystkie narzędzia masz przy brzegu, pod kciukiem.
+Masz w telefonie kilkanaście filmów, a chcesz z nich jedną dobrą rolkę. Wybierasz najlepsze kawałki, układasz je kciukiem albo piszesz: *„zrób z tego krótką rolkę”*. Oglądasz wynik przed i po, a potem decydujesz.
 
-**Na razie tylko przez TestFlight.** Link pojawi się tutaj, gdy testy ruszą. Aplikacji nie ma jeszcze w App Store.
+Montaż działa bez internetu. Twoje oryginalne filmy zostają nietknięte.
 
-<img src="Obrazy/ekrany.jpg" alt="Cztery ekrany: menu narzędzi, wybór stylu, efekt na próbę i asystent AI">
+> **Na razie tylko przez TestFlight.** Link pojawi się tutaj, gdy testy ruszą.
 
-## Co potrafi
+<br>
+
+## Wszystko pod kciukiem
+
+Film zajmuje środek ekranu, a narzędzia są przy jego brzegu. Przytrzymaj kciuk, żeby zobaczyć nazwy, zjedź na wybraną i puść. Wartości zmieniasz na podziałce, jednym palcem. Menu przeniesiesz też na lewą stronę.
+
+<br>
+
+## Powiedz, co zmienić
+
+Asystent AI leży nad montażem, więc cały czas widzisz film. Pokazuje, co chce zmienić, a Ty to przyjmujesz albo odrzucasz. Jedno cofnięcie przywraca wszystko.
+
+<img src="Obrazy/ai.jpg" alt="Asystent AI nad osią czasu i jego propozycja z przyciskami Odrzuć i Zastosuj">
+
+> „Wyrównaj kolory wszystkich ujęć” &nbsp;•&nbsp; „Zrób z tego krótką rolkę” &nbsp;•&nbsp; „Przyspiesz początek”
+
+Potrzebny jest własny klucz API Claude albo OpenAI. Reszta aplikacji działa bez niego.
+
+<br>
+
+## Nadaj filmowi klimat
+
+Styl, efekt i czcionkę widać na filmie od razu, zanim je wybierzesz. Napis piszesz prosto na obrazie i przesuwasz palcem.
+
+<img src="Obrazy/klimat.jpg" alt="Wybór stylu, deszcz na próbę i wybór czcionki napisu">
+
+<br>
+
+## Od nagrań do gotowego filmu
+
+W bibliotece wybierasz najlepsze kawałki, na osi układasz je do muzyki, a gotowy film zapisujesz w Zdjęciach.
+
+<img src="Obrazy/droga.jpg" alt="Biblioteka filmów, montaż z muzyką i eksport w 4K">
 
 | | |
 |---|---|
-| **Montaż** | Biblioteka filmów, cięcie, przebitki, przejścia, podział ekranu na 2 albo 3 filmy |
-| **Kolor** | Gotowe style, ekspozycja, kontrast, barwy i profile nagrań LOG |
-| **Efekty** | Śnieg, deszcz, mgła, glitch i inne. Widać je na filmie, zanim je dodasz |
+| **Montaż** | Przeciąganie, przebitki, podział ekranu, przejścia, napisy i pliki SRT |
 | **Ruch** | Prędkość, rozmycie, stabilizacja, śledzenie obiektu |
-| **Napisy** | Piszesz od razu na filmie i przesuwasz palcem. Są też pliki SRT |
-| **Dźwięk** | Muzyka z pliku albo z filmu, cięcia do rytmu |
+| **Kolor** | Gotowe style, ekspozycja, kontrast, barwy i profile nagrań LOG |
+| **Efekty** | Śnieg, deszcz, mgła, błyskawica, glitch i inne |
 | **Porządki w kadrze** | Usuwanie zaznaczonego obiektu |
-| **AI** | Piszesz, co zmienić, a potem przyjmujesz propozycję albo nie. Potrzebny jest własny klucz API Claude lub OpenAI |
-| **Eksport** | Do 4K, z wyborem jakości, prosto do Zdjęć |
+| **Dźwięk** | Muzyka z pliku albo z filmu, cięcia do uderzeń, ściszanie pod mową |
+| **Eksport** | Instagram, 1080p i 4K z wyborem jakości, równa głośność |
 
-Montaż działa bez internetu, a oryginalne filmy zostają nietknięte. Instrukcja jest w aplikacji.
+<br>
 
 ## Sprawdzone
 
-Przetestowana na iPhonie 17 Pro Max, wszystko działa. Wymaga iOS 18 lub nowszego i jest po polsku.
+- **Telefon:** iPhone 17 Pro Max, wszystko działa
+- **System:** iOS 18 lub nowszy
+- **Język:** polski, z instrukcją w aplikacji
+
+<br>
 
 ## Zbuduj z kodu
 
