@@ -18,6 +18,19 @@ func testSlide(_ dir:URL) async throws {
     try p.slide(p.clips[0].id,by:99);check(same(p.clips[0].end,film.end),"koniec nagrania");try p.slide(p.clips[0].id,by:-99);check(same(p.clips[0].start,film.start) && same(p.clips[0].length,2),"początek nagrania")
     let over=try p.addOverlay(film,from:1,to:2,at:0.5);try p.slide(over,by:3);check(same(p.layers.first{$0.id==over}!.clip.start,4) && same(p.origin(p.layers.first{$0.id==over}!),0.5),"zawartość przebitki")
 
+    // The blade cuts the very piece it was put on, a clip that is not chosen and a layer too. The film keeps its length.
+    do {
+        var q=plain;try q.slice(q.clips[1].id,layer:false,2.5);check(q.clips.count==3 && same(q.length,4) && same(q.clips[1].length,0.5) && same(q.clips[2].start,5.5) && q.clips[1].id==plain.clips[1].id,"żyletka na ujęciu")
+        try q.slice(sound,layer:true,0.8);let two=q.layers.filter{$0.kind == .audio};check(two.count==2 && same(two[0].clip.length,0.8) && same(q.origin(two[1]),0.8) && q.clips.count==3,"żyletka na dźwięku")
+        let was=q;check(await fails{var n=was;try n.slice(was.clips[0].id,layer:false,0.02)},"żyletka przy brzegu");check(await fails{var n=was;try n.slice(was.clips[0].id,layer:false,3.5)},"żyletka poza ujęciem")
+    }
+    // The scale of the timeline: a single clip shrinks to a square, the slider goes there and back.
+    for (n,w) in [(1,1300.0),(3,1300),(26,1300),(0,500)] {
+        let z=Zoom.least(n,62,w);check(z<=0.25 && Zoom.at(0,z)==z && same(Zoom.at(1,z),20) && Zoom.at(Zoom.place(1,z),z)==1,"skala osi \(n) \(w)")
+        for k in stride(from:z*1.01,to:20,by:0.37) where abs(Zoom.place(k,z)-Zoom.place(1,z))>0.021 {check(same(Zoom.at(Zoom.place(k,z),z),k,0.001),"suwak osi \(k)")}
+    }
+    check(same(Zoom.least(1,62,1300)*1300,62),"jedno ujęcie jako kwadracik")
+
     // 2. Roll: the film stays as long as it was.
     p=plain;try p.roll(1,by:0.8);check(same(p.clips[0].end,4.8) && same(p.clips[1].start,5.8) && same(p.length,4),"przesunięcie cięcia")
     try p.roll(1,by:-1.2);check(same(p.clips[0].end,3.6) && same(p.clips[1].start,4.6) && same(p.length,4),"w drugą stronę")

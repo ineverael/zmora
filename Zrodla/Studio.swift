@@ -226,6 +226,7 @@ import Metal
     // Smooth slow motion being made in the background.
     @Published var smoothing:(part:Double,left:Int)?
     @Published var smoothProblem:String?
+    let calm=CalmWork()
     var smoothTask:Task<Void,Never>?
     @Published var workStage="Dorabiam klatki"
     // Tapping the rhythm, and which end of a moving frame is edited.
@@ -311,7 +312,8 @@ import Metal
         else if !forward,let previous = undo.popLast(){redo.append(project);rebuild(previous,at:index,seek:position)}
     }
     func rebuild(_ p:Project,at i:Int,seek t:Double,force:Bool=false) {
-        let sameEdit = !force && ready && p.sameCuts(project)
+        // A finished steadied file fits only its own settings.
+        let sameEdit = !force && ready && p.sameCuts(project) && !(movie?.calm.contains{p.calmMark($0.key) != $0.value} ?? false)
         draft=nil;draftFraming=nil;draftPlacing=nil;pointing=false;eraser.aim=nil
         if let c=caption,!p.titles.contains(where:{$0.id==c}),!p.bars.contains(where:{$0.id==c}) {caption=nil}
         if !picked.isEmpty {picked.formIntersection(p.clips.map{$0.id}+p.layers.map{$0.id}+p.titles.map{$0.id}+p.bars.map{$0.id})}
@@ -389,6 +391,13 @@ import Metal
             let i = cut == .split ? index+1 : index
             update(p,at:i,seek:p.offset(i))
         } catch {alert=error.localizedDescription}
+    }
+    // The blade cuts what it was put on. The playhead stays where it was.
+    func slice(_ id:UUID,layer isLayer:Bool,at t:Double) {
+        if project.locked(id) {note=Project.shut;return}
+        var p=project
+        do {try p.slice(id,layer:isLayer,t)} catch {note=error.localizedDescription;return}
+        choose(id,layer:isLayer);commit(p,keeping:id)
     }
     func move(_ step:Int) {
         let j=index+step

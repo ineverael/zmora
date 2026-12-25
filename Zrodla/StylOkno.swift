@@ -60,17 +60,17 @@ extension Studio {
             g.requestedTimeToleranceBefore=time(0.5);g.requestedTimeToleranceAfter=time(0.5)
             guard let i=try? g.copyCGImage(at:time(source),actualTime:nil) else {return}
             for s in [nil]+all.map({Optional($0)}) {
-                guard !Task.isCancelled,let made=StyleShots.draw(i,c.grade,s,t) else {return}
+                guard !Task.isCancelled,let made=StyleShots.draw(i,c.grade,s.map{Worn(style:$0)},t) else {return}
                 await self?.put(s?.id ?? "",made,new)
             }
         }
     }
     private func put(_ id:String,_ i:CGImage,_ k:String) {if k==key {shots[id]=NSImage(cgImage:i,size:NSSize(width:i.width,height:i.height))}}
-    nonisolated private static func draw(_ i:CGImage,_ grade:Grade,_ s:Style?,_ t:Double)->CGImage? {
+    nonisolated static func draw(_ i:CGImage,_ grade:Grade,_ worn:Worn?,_ t:Double)->CGImage? {
         let w=i.width,h=i.height;var p=[UInt8](repeating:0,count:w*h*4)
         guard let ctx=CGContext(data:&p,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue) else {return nil}
         ctx.draw(i,in:CGRect(x:0,y:0,width:w,height:h))
-        let worn=s.map{Worn(style:$0)},g=Grader(grade.plain,dye:worn?.dye)
+        let g=Grader(grade.plain,dye:worn?.dye)
         for k in stride(from:0,to:p.count,by:4) {
             let v=g(SIMD3(Double(p[k]),Double(p[k+1]),Double(p[k+2]))/255)
             p[k]=UInt8(v.x*255);p[k+1]=UInt8(v.y*255);p[k+2]=UInt8(v.z*255);p[k+3]=255
@@ -81,9 +81,27 @@ extension Studio {
             c=worn.effects.draw(c,all,t,white:1)
             let f=Polish(worn.finish(grade));if !f.empty {c=f.draw(c,all,t)}
         }
-        var out=[UInt8](repeating:0,count:w*h*4)
+        return picture(c,all)
+    }
+    nonisolated static func picture(_ c:CIImage,_ all:CGRect)->CGImage? {
+        let w=Int(all.width),h=Int(all.height);var out=[UInt8](repeating:0,count:w*h*4)
         Renderer.gpu.render(c.cropped(to:all),toBitmap:&out,rowBytes:w*4,bounds:all,format:.RGBA8,colorSpace:nil)
         return CGDataProvider(data:Data(out) as CFData).flatMap{CGImage(width:w,height:h,bitsPerComponent:8,bitsPerPixel:32,bytesPerRow:w*4,space:CGColorSpace(name:CGColorSpace.sRGB)!,bitmapInfo:CGBitmapInfo(rawValue:CGImageAlphaInfo.noneSkipLast.rawValue),provider:$0,decode:nil,shouldInterpolate:true,intent:.defaultIntent)}
+    }
+}
+// A small picture with its name below.
+struct ShotTile:View {
+    let image:NSImage?
+    let title:String
+    let on:Bool
+    var body:some View {
+        VStack(spacing:4) {
+            // Laid over, so a wide picture does not widen the tile.
+            Color.black.overlay{if let image {Image(nsImage:image).resizable().scaledToFill()}}
+            .frame(height:52).frame(maxWidth:.infinity).clipShape(RoundedRectangle(cornerRadius:5))
+                .overlay(RoundedRectangle(cornerRadius:5).stroke(on ? Color.copper:Color.white.opacity(0.08),lineWidth:on ? 2:1))
+            Text(verbatim:title).font(.small).lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.85).foregroundColor(on ? .ink:.faint)
+        }.contentShape(Rectangle())
     }
 }
 struct StyleTools:View {
@@ -102,13 +120,7 @@ struct StyleTools:View {
     private func tile(_ style:Style?)->some View {
         let on=worn?.style.id==style?.id,own=style.map{x in s.styles.own.contains{$0.id==x.id}} ?? false
         return Button{s.wearing(style.map{Worn(style:$0,strength:worn?.strength ?? 1)})} label:{
-            VStack(spacing:4) {
-                // Laid over, so a wide picture does not widen the tile.
-                Color.black.overlay{if let i=shots.shots[style?.id ?? ""] {Image(nsImage:i).resizable().scaledToFill()}}
-                .frame(height:52).frame(maxWidth:.infinity).clipShape(RoundedRectangle(cornerRadius:5))
-                    .overlay(RoundedRectangle(cornerRadius:5).stroke(on ? Color.copper:Color.white.opacity(0.08),lineWidth:on ? 2:1))
-                Text(verbatim:style.map{(s.styles.label($0).map{$0.hasPrefix("U") ? $0+"  ":""} ?? "")+trName($0.name)} ?? tr("Bez stylu")).font(.small).lineLimit(1).truncationMode(.tail).foregroundColor(on ? .ink:.faint)
-            }.contentShape(Rectangle())
+            ShotTile(image:shots.shots[style?.id ?? ""],title:style.map{(s.styles.label($0).map{$0.hasPrefix("U") ? $0+"  ":""} ?? "")+trName($0.name)} ?? tr("Bez stylu"),on:on)
         }.buttonStyle(.plain).disabled(!s.ready).accessibilityAddTraits(on ? .isSelected:[])
         .contextMenu {
             if own,let style {

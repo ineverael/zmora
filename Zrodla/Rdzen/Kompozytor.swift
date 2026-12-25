@@ -18,6 +18,7 @@ final class Step:NSObject,AVVideoCompositionInstructionProtocol {
         enum Source {case sdr,hdr,raw}      // raw: numbers of a log recording, untouched by the system
         var source = Source.sdr
         var ghosts:[CMPersistentTrackID] = []   // earlier frames for the echo, the newest first
+        var calm = false                    // steadied already, in a file of its own
         var dense = 1                       // pictures made out of every recorded one
         struct Turn {let kind:Join.Kind;let start:Double;let length:Double}
         var all:[CMPersistentTrackID] {tracks+ghosts+under.flatMap{$0.tracks+$0.ghosts}}
@@ -49,9 +50,11 @@ class Renderer:NSObject,AVVideoCompositing {
     private let lock = NSLock()
     private var generation = 0
     var deep:Bool {false}
+    // Frames come as recorded, and only the ones that are drawn get their colours converted.
+    var native:Bool {Conform.on}
     private var kind:[String:Any] {[kCVPixelBufferPixelFormatTypeKey as String:deep ? kCVPixelFormatType_64RGBAHalf:kCVPixelFormatType_32BGRA,
         kCVPixelBufferMetalCompatibilityKey as String:true]}
-    var sourcePixelBufferAttributes:[String:Any]? {Conform.on ? [kCVPixelBufferPixelFormatTypeKey as String:Conform.formats,kCVPixelBufferMetalCompatibilityKey as String:true]:kind}
+    var sourcePixelBufferAttributes:[String:Any]? {native ? [kCVPixelBufferPixelFormatTypeKey as String:Conform.formats,kCVPixelBufferMetalCompatibilityKey as String:true]:kind}
     var supportsWideColorSourceFrames:Bool {Conform.on}
     var supportsHDRSourceFrames:Bool {Conform.on}
     var canConformColorOfSourceFrames:Bool {Conform.on}
@@ -70,9 +73,9 @@ class Renderer:NSObject,AVVideoCompositing {
                 }
                 let frame = CGRect(origin:.zero,size:request.renderContext.size),now = request.compositionTime.seconds
                 var ready:[CMPersistentTrackID:CVPixelBuffer] = [:]
-                if Conform.on {for id in Set(step.pictures.flatMap{$0.all}) {if let b = request.sourceFrame(byTrackID:id) {ready[id] = self.conform.frame(b,hdr:step.grades.hdr,deep:self.deep)}}}
+                if self.native {for id in Set(step.pictures.flatMap{$0.all}) {if let b = request.sourceFrame(byTrackID:id) {ready[id] = self.conform.frame(b,hdr:step.grades.hdr,deep:self.deep)}}}
                 // The moment is written on the frame that is drawn, so after its colours have been converted.
-                func pick(_ id:CMPersistentTrackID)->CVPixelBuffer? {Reel.mark(Conform.on ? ready[id]:request.sourceFrame(byTrackID:id),step.grades.reel?.source(id,now))}
+                func pick(_ id:CMPersistentTrackID)->CVPixelBuffer? {let b = request.sourceFrame(byTrackID:id);return Reel.mark(self.native ? ready[id]:b,step.grades.reel?.source(id,now,shown:b.flatMap(Reel.shown)))}
                 let image = Renderer.compose(step,frame,at:now,pick)
                 if step.cpu {
                     // The write lock tells a separate graphics card that memory has changed.
@@ -173,7 +176,7 @@ class Renderer:NSObject,AVVideoCompositing {
         // With a gyroscope every frame is put right first, for the moment in which it was recorded. All the rest sees a calm recording.
         func moment(_ b:CVPixelBuffer?,_ g:Glide)->Double {g.shown(b.flatMap(Reel.moment) ?? g.clip.source(at:min(1,max(0,part))*g.clip.length),dense:p.dense)}
         func calm(_ b:CVPixelBuffer)->CIImage {
-            let i = CIImage(cvPixelBuffer:b,options:[.colorSpace:NSNull()]);return glide.map{$0.draw(i,moment(b,$0),cpu:step.cpu)} ?? i
+            let i = CIImage(cvPixelBuffer:b,options:[.colorSpace:NSNull()]);if p.calm {return i};return glide.map{$0.draw(i,moment(b,$0),cpu:step.cpu)} ?? i
         }
         let sources = buffers.now.map(calm)
         guard let source = sources.first else {return clear ? CIImage.empty():black}
@@ -241,6 +244,8 @@ class Renderer:NSObject,AVVideoCompositing {
         return clear ? image.cropped(to:whole.integral.intersection(frame)):image.cropped(to:frame).composited(over:black)
     }
 }
+// For watching live. Turning every frame of a fast 4K recording into red, green and blue takes the system longer than decoding it, and most of them are never shown.
+class LiveRenderer:Renderer {override var native:Bool {true}}
 // The same picture with half floats, so 10-bit films keep their fine steps. Only for export.
 final class DeepRenderer:Renderer {override var deep:Bool {true}}
 struct ScopeData:Equatable {

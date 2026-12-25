@@ -78,12 +78,15 @@ struct Keys:NSViewRepresentable {
         switch e.keyCode {
         case 123:s.step(far ? -10:-1);return true
         case 124:s.step(far ? 10:1);return true
+        case 53 where Tools.shared.tool == .blade:Tools.shared.take(.plain);return true
         default:break
         }
         guard !far else {return false}
         switch (e.charactersIgnoringModifiers ?? "").lowercased() {
         case "j":if !e.isARepeat {s.shuttle(-1)}
         case "k":s.pause()
+        case "b":Tools.shared.take(.blade)
+        case "a":Tools.shared.take(.plain)
         case "l":if !e.isARepeat {s.shuttle(1)}
         case "q":if !e.isARepeat {s.edit(.first)}
         case "w":if !e.isARepeat {s.edit(.last)}

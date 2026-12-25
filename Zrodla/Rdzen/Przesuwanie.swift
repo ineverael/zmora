@@ -41,6 +41,18 @@ extension Project {
         if abs(off)>0.0005 {try trim(i,.start,by:off)}
     }
     // Trims a chosen overlay or sound to the playhead.
+    // The blade: splits this very piece, wherever the playhead is. The left part keeps its identity.
+    mutating func slice(_ id:UUID,layer isLayer:Bool,_ t:Double) throws {
+        let near = Failure.message(tr("Za blisko brzegu. Zostaw po obu stronach cięcia co najmniej 0,05 s."))
+        if isLayer {
+            guard let l = layers.first(where:{$0.id==id}) else {return}
+            let x = t-origin(l);guard x>=0.05,l.clip.length-x>=0.05 else {throw near}
+            try cutLayer(id,t,.split)
+        } else if let i = clips.firstIndex(where:{$0.id==id}) {
+            let x = t-offset(i);guard x>=0.05,clips[i].length-x>=0.05 else {throw near}
+            try cut(i,t,.split)
+        }
+    }
     mutating func cutLayer(_ id:UUID,_ t:Double,_ action:Cut) throws {
         guard let l = layers.first(where:{$0.id==id}) else {return}
         let a = origin(l),x = t-a
@@ -54,5 +66,16 @@ extension Project {
             layers[k].clip = l.clip.part(0,x);layers[k].clip.fadeOut = 0
             layers.insert(b,at:k+1);try validate()
         }
+    }
+}
+// The scale of the timeline: 1 shows the whole film across, less leaves empty space behind it. The slider works in equal ratios.
+enum Zoom {
+    static let most = 20.0
+    static func least(_ clips:Int,_ square:Double,_ width:Double)->Double {min(0.25,max(0.01,Double(max(1,clips))*square/max(1,width)))}
+    static func place(_ z:Double,_ least:Double)->Double {min(1,max(0,log(z/least)/log(most/least)))}
+    static func at(_ place:Double,_ least:Double)->Double {
+        let z = least*pow(most/least,min(1,max(0,place)))
+        // The whole film is easy to hit.
+        return abs(place-self.place(1,least))<0.02 ? 1:z
     }
 }

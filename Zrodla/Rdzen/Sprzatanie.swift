@@ -24,7 +24,7 @@ struct Storage {
         var own:[URL] {(file.map{[$0]} ?? [])+copies}
     }
     struct Piece:Identifiable,Equatable {
-        enum Kind:String,CaseIterable {case project = "Projekty i kopie robocze",film = "Filmy i zdjęcia skopiowane ze Zdjęć",still = "Zdjęcia przygotowane na oś",sound = "Pobrane dźwięki",proxy = "Proxy",smooth = "Dorobione klatki zwolnień",erased = "Filmy bez usuniętych obiektów",prepared = "Stabilizacja, wiatr i mowa",broken = "Niedokończone pliki"}
+        enum Kind:String,CaseIterable {case project = "Projekty i kopie robocze",film = "Filmy i zdjęcia skopiowane ze Zdjęć",still = "Zdjęcia przygotowane na oś",sound = "Pobrane dźwięki",proxy = "Proxy",smooth = "Dorobione klatki zwolnień",calm = "Płynny podgląd stabilizacji",erased = "Filmy bez usuniętych obiektów",prepared = "Stabilizacja, wiatr i mowa",broken = "Niedokończone pliki"}
         let url:URL,kind:Kind,bytes:Int64
         var id:String {url.path}
     }
@@ -131,6 +131,12 @@ struct Storage {
         }
         for u in content(proxies) where Storage.fits(u.lastPathComponent,"plynne-[0-9a-f]{24}-[0-9]+-[0-9]+\\.mov") {
             let o = made[String(u.lastPathComponent.prefix(31))];if o != nil || whole {add(u,.smooth);s.users[Storage.real(u.path)] = o}
+        }
+        // So are steadied clips drawn for the preview.
+        let calm = CalmStore(folder:proxies);var still:[String:Set<String>] = [:]
+        for i in s.items {for p in i.uses {if let k = calm.mark(p) {still[k,default:[]].insert(i.id)}}}
+        for u in content(proxies) where Storage.fits(u.lastPathComponent,CalmStore.pattern) {
+            let o = still[PrepStore.mark(u.lastPathComponent)];if o != nil || whole {add(u,.calm);s.users[Storage.real(u.path)] = o}
         }
         // So is what was measured or cleaned.
         let preps = PrepStore(folder:proxies);var worked:[String:Set<String>] = [:]

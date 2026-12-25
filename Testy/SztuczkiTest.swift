@@ -13,8 +13,33 @@ private func grid(_ m:Movie,_ t:Double,_ w:Int = 64,_ h:Int = 36) throws->[Doubl
     return p.enumerated().filter{$0.offset%4 != 3}.map{Double($0.element)/255}
 }
 private func far(_ a:[Double],_ b:[Double])->Double {zip(a,b).map{abs($0-$1)}.reduce(0,+)/Double(a.count)}
+// The small pictures of effects: each differs from the frame, those that move do move, and nothing leaves the frame's size.
+func testTrickShots() throws {
+    let area = CGRect(x:0,y:0,width:160,height:90)
+    func picture(_ shift:Int)->CIImage {
+        var p = [UInt8](repeating:255,count:160*90*4)
+        for y in 0..<90 {for x in 0..<160 {let k = (y*160+x)*4,on = ((x+shift)/11+y/7)%2==0;p[k] = UInt8(40+x);p[k+1] = on ? 190:60;p[k+2] = UInt8(60+y)}}
+        return CIImage(bitmapData:Data(p),bytesPerRow:640,size:area.size,format:.RGBA8,colorSpace:nil)
+    }
+    let half = CIImage(color:.white).cropped(to:CGRect(x:0,y:0,width:80,height:90)).composited(over:CIImage(color:.black).cropped(to:area))
+    let shot = TrickShot(base:picture(0),old:[picture(5),picture(10),picture(15)],area:area,person:half)
+    func pixels(_ i:CIImage)->[Double] {var out = [UInt8](repeating:0,count:160*90*4);Renderer.gpu.render(i,toBitmap:&out,rowBytes:640,bounds:area,format:.RGBA8,colorSpace:nil);return out.map{Double($0)/255}}
+    let plain = pixels(shot.base)
+    for k in Trick.Kind.allCases {
+        let i = shot.still(k);check(i.extent==area,"miniatura \(k.word): wymiar \(i.extent)")
+        let d = far(pixels(i),plain);check(d>0.008,"miniatura \(k.word) nie różni się od klatki: \(d)")
+        guard TrickShot.moves(k) else {continue}
+        let all = (0..<TrickShot.frames).map{pixels(shot.moving(k,$0))};check(all.dropFirst().contains{far($0,all[0])>0.004},"\(k.word) stoi w miejscu")
+        // Bright flashes in the list stay as rare as in the film.
+        let light = all.map{$0.reduce(0,+)},jumps = zip(light,light.dropFirst()).filter{abs($0-$1)>0.1*light[0]}.count;if k == .strobe {check(jumps<=8,"stroboskop w liście: \(jumps) skoków")}
+    }
+    // At the start of a recording there are no earlier frames.
+    check(TrickShot(base:shot.base,old:[],area:area,person:nil).still(.echo).extent==area,"echo bez wcześniejszych klatek")
+    print("OK • miniatury efektów")
+}
 // Every effect and every moving transition: seen, only when it should be, the same on both renderers.
 func testTricks(_ dir:URL) async throws {
+    try testTrickShots()
     let u = dir.appendingPathComponent("a.mov"),v = dir.appendingPathComponent("b.mov")
     // Lighter to the right, with a bright field near the top, so movement, mirrors and rays can be seen.
     @Sendable func scene(_ blue:Double)->(Int,Int)->RGB {{x,y in y<50 && x>200 ? (0.95,0.95,0.9):((x/20+y/20)%2==0 ? (0.15+0.5*Double(x)/320,0.35,blue):(0.5,0.25+0.4*Double(y)/180,0.2))}}

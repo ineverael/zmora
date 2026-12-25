@@ -12,14 +12,14 @@ extension Studio {
         guard smoothProblem==nil,p.prepares,eraser.part==nil else {
             smoothing=nil
             if !p.prepares {smoothProblem=nil}
-            return
+            makeCalm();return
         }
         smoothTask=Task {
             var made=false
             do {
                 let clean=EraseStore(folder:store.folder),gone=clean.missing(await p.eraseNeeds())
                 var first=store.missing(await p.smoothNeeds(erased:clean));let prep=PrepStore(folder:store.folder),wants=prep.missing(await p.preps())
-                if first.isEmpty,wants.isEmpty,gone.isEmpty {if !Task.isCancelled {smoothing=nil};return}
+                if first.isEmpty,wants.isEmpty,gone.isEmpty {if !Task.isCancelled {smoothing=nil;makeCalm()};return}
                 try await Task.sleep(nanoseconds:900_000_000)
                 for need in wants where prep.find(need)==nil {
                     workStage=need.kind.stage;smoothing=(0,1)
@@ -46,7 +46,7 @@ extension Studio {
                 smoothing=nil
                 // The new picture comes when nothing is played or built.
                 while made,playing || busy {try await Task.sleep(nanoseconds:200_000_000)}
-                if made,ready {prepare(project)}
+                if made,ready {prepare(project)} else {makeCalm()}
             } catch is CancellationError {}
             catch {if !Task.isCancelled {smoothing=nil;smoothProblem=error.localizedDescription}}
         }

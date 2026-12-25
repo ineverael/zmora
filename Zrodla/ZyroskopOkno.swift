@@ -60,6 +60,7 @@ struct GyroPanel:View {
                 .help(tr("Kamera czyta obraz rząd po rzędzie, więc drgania go wyginają. To je prostuje."))
             WorkLine(s:s,stage:Prep.Kind.mend.stage)
             Text(tr("Obraz dalej drży? Zacznij od „Popraw żyroskop” na 100%.")).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)
+            CalmSwitch(s:s,c:s.calm)
             Button(tr("Przywróć ustawienia")){set{$0=Gyro()}}.controlSize(.small).disabled(g==Gyro())
         }.padding(14).frame(width:300).disabled(!s.ready)
     }

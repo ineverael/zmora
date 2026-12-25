@@ -81,6 +81,7 @@ struct Movie {
     let grades:GradeTable
     let format:Format
     let fps:Int
+    var calm:[UUID:String] = [:]        // clips read from finished steadied files, and what those were made for
     var hdr:Bool {grades.hdr}
     static func probe(_ url:URL) async throws -> Clip {
         let m = try await MediaCache.shared.get(url.path)
@@ -158,8 +159,16 @@ struct Movie {
         }
         var main:[Lane] = [],over:[Lane] = [],more:[Lane] = [],sounds:[Lane] = []
         var shaped = false
-        // The last two: frames a second that the picture really has, and what its numbers mean.
+        // A steadied clip already drawn into a file is only read.
+        var calm:[UUID:String] = [:]
         func picture(_ c:Clip) async throws->(AVAssetTrack,CMTimeRange,Media,Double,Step.Picture.Source) {
+            let x = try await source(c)
+            guard preview,let smooth,c.glides,let need = await project.calmNeed(c.id,smooth,media),let u = CalmStore(folder:smooth.folder).find(need),let p = try? await media.get(u.path),let v = p.video else {return x}
+            calm[c.id] = need.mark
+            return (v,CMTimeRange(start:time(max(0,need.from)),end:CMTimeMinimum(time(need.to),p.range.end)),x.2,x.3,p.hdr ? .hdr:(p.tagged ? .sdr:.raw))
+        }
+        // The last two: frames a second that the picture really has, and what its numbers mean.
+        func source(_ c:Clip) async throws->(AVAssetTrack,CMTimeRange,Media,Double,Step.Picture.Source) {
             let m = try await media.get(c.path)
             guard let v = m.video else {throw Failure.message(tr("Brak ścieżki wideo: ")+c.name)}
             guard c.start >= m.range.start.seconds-0.0001, c.end <= m.range.end.seconds+0.0001 else {throw Failure.message(tr("Zmieniła się długość ")+c.name)}
@@ -299,7 +308,7 @@ struct Movie {
             l.end = cursor+lasting+after
             let later = try smear(c,track,range,m,rate,at:cursor,lasting:lasting)
             var now = Step.Picture(track:l.track.trackID,later:later,clip:c.id,size:m.size,transform:m.transform,start:cursor.seconds,length:lasting.seconds)
-            now.source = source;now.ghosts = try ghosts(c,track,range,at:cursor,lasting:lasting);now.dense = m.fps>0 ? max(1,Int((rate/m.fps).rounded())):1
+            now.calm = calm[c.id] != nil;now.source = source;now.ghosts = try ghosts(c,track,range,at:cursor,lasting:lasting);now.dense = m.fps>0 ? max(1,Int((rate/m.fps).rounded())):1
             if let into,let old = previous {
                 let h = time(into.length/2),a = cursor-h,b = cursor+h
                 var x = now;x.turn = Step.Picture.Turn(kind:into.kind,start:a.seconds,length:(b-a).seconds)
@@ -330,7 +339,7 @@ struct Movie {
                 let later = try smear(c,track,range,m,rate,at:start,lasting:lasting)
                 // The strength runs over the whole overlay, also over a part hidden before the start of the film.
                 var top = Step.Picture(track:l.track.trackID,later:later,clip:c.id,size:m.size,transform:m.transform,start:project.origin(layer),length:layer.clip.length,pane:layer.pane)
-                top.source = source;top.ghosts = try ghosts(c,track,range,at:start,lasting:lasting);top.dense = m.fps>0 ? max(1,Int((rate/m.fps).rounded())):1
+                top.calm = calm[c.id] != nil;top.source = source;top.ghosts = try ghosts(c,track,range,at:start,lasting:lasting);top.dense = m.fps>0 ? max(1,Int((rate/m.fps).rounded())):1
                 tops.append((CMTimeRange(start:start,duration:lasting),top,layer))
             }
             try await hear(c,at:start,lasting:lasting,duck:layer.duck)
@@ -357,7 +366,8 @@ struct Movie {
         edges.insert(0)
         let sorted = edges.sorted()
         let video = AVMutableVideoComposition()
-        video.customVideoCompositorClass = Renderer.self
+        let ordinary = (scenes.map{$0.1}+tops.map{$0.1}).allSatisfy{$0.source == .sdr && $0.under.allSatisfy{$0.source == .sdr}}
+        video.customVideoCompositorClass = preview && !hdr && ordinary ? LiveRenderer.self:Renderer.self
         video.renderSize = project.format.size
         video.frameDuration = CMTime(value:1,timescale:CMTimeScale(project.fps))
         // The montage is SDR, only an HDR export is not. Sources are converted, never passed on with wrong tags.
@@ -375,7 +385,7 @@ struct Movie {
         }
         var mix:AVMutableAudioMix?
         if shaped {mix = AVMutableAudioMix();mix?.inputParameters = sounds.compactMap{$0.sound}}
-        return Movie(asset:asset,video:video,mix:mix,grades:grades,format:project.format,fps:project.fps)
+        return Movie(asset:asset,video:video,mix:mix,grades:grades,format:project.format,fps:project.fps,calm:calm)
     }
     func item()->AVPlayerItem {
         let item = AVPlayerItem(asset:asset)

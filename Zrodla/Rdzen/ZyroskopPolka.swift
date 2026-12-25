@@ -66,6 +66,16 @@ struct Reel {
         let m = all[low],long = m.target.duration.seconds;guard long>0 else {return m.source.start.seconds}
         return m.source.start.seconds+min(1,max(0,(t-m.target.start.seconds)/long))*m.source.duration.seconds
     }
+    // When decoding cannot keep up, the system hands over an older frame. It says from when on the timeline each frame is, and a gyroscope must follow the frame, not the clock.
+    func source(_ id:CMPersistentTrackID,_ t:Double,shown:Double?)->Double? {
+        guard let now = source(id,t),let shown,shown<=t+0.001,let real = source(id,shown) else {return source(id,t)}
+        // A frame from before a cut would come from somewhere else in the recording.
+        return real<=now && now-real<3 ? real+0.0004:now
+    }
+    static func shown(_ b:CVPixelBuffer)->Double? {
+        guard let d = CVBufferCopyAttachment(b,kCVBufferMovieTimeKey,nil) as? [String:Any],let v = (d[kCVBufferTimeValueKey as String] as? NSNumber)?.doubleValue,let s = (d[kCVBufferTimeScaleKey as String] as? NSNumber)?.doubleValue,s>0 else {return nil}
+        return v/s
+    }
     // A decoded frame carries its moment with it to the place where it is drawn.
     private static let tag = "ZmoraMoment" as CFString
     static func mark(_ b:CVPixelBuffer?,_ t:Double?)->CVPixelBuffer? {if let b,let t {CVBufferSetAttachment(b,tag,t as CFNumber,.shouldNotPropagate)};return b}

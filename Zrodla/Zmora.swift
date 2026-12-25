@@ -128,6 +128,7 @@ struct Workbench:View {
                 if s.busy {ProgressView().controlSize(.small)}
                 Text(s.note).lineLimit(1);Spacer()
                 if let x=s.smoothing {Text(trName(s.workStage)+" \(Int(x.part*100))%").monospacedDigit().foregroundColor(.copper)}
+                CalmStatus(c:s.calm)
                 ProposalBadge(s:s,a:s.assistant)
                 ProxyStatus(s:s,q:s.proxies)
                 Button("Zmora "+(Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "")){Tour.shared.show()}.buttonStyle(.plain).help(tr("O programie: co potrafi Zmora"))

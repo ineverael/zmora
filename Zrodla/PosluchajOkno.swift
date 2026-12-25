@@ -71,6 +71,41 @@ extension Studio {
         UserDefaults.standard.set(2,forKey:"inspectorTab")
     }
 }
+// Cuts to the rhythm, worked out on this Mac. Nothing changes until the user agrees.
+struct CutTools:View {
+    @ObservedObject var s:Studio
+    @ObservedObject var a:AssistantLink
+    let heard:String?
+    @AppStorage("inspectorTab") private var tab=0
+    @State private var pace:CutPace?
+    @State private var mine:UUID?
+    @State private var problem:String?
+    private func suggest(_ want:CutPace?) {
+        let beats=s.project.pulse(s.beats),w=want ?? s.project.cutPace(beats)
+        problem=nil;pace=w
+        do {let p=try Proposal.rhythm(s.project,beats,w);try a.receive(p);mine=p.id}
+        catch {if let m=mine {a.decide(m,false)};mine=nil;problem=error.localizedDescription}
+    }
+    private var ready:Proposal? {a.proposal.flatMap{$0.id==mine ? $0:nil}}
+    var body:some View {
+        VStack(alignment:.leading,spacing:8) {
+            if !s.project.clips.isEmpty,!s.project.pulse(s.beats).isEmpty {
+                Text(tr("Cięcia do rytmu")).font(.small.weight(.semibold))
+                Segments(Binding(get:{ready==nil ? nil:pace},set:{suggest($0)}),[(CutPace?.some(.ends),tr("Końce")),(.some(.calm),tr("Spokojnie")),(.some(.even),tr("Równo")),(.some(.quick),tr("Szybko"))])
+                    .help(tr("Końce: ujęcia zostają, a ich końce trafiają na uderzenia. Pozostałe skracają też długie ujęcia w środku."))
+                if let p=ready {
+                    Text(tr("Propozycja: ujęć \(p.base.clips.count) → \(p.result.clips.count), film \(clock(p.base.length)) → \(clock(p.result.length)).")).font(.small).foregroundColor(.copper).fixedSize(horizontal:false,vertical:true)
+                    HStack(spacing:6) {
+                        Button(tr("Zastosuj")){a.decide(p.id,true)}.buttonStyle(KeyStyle(tone:.copper)).disabled(s.busy || a.chosen==nil)
+                        Button(tr("Obejrzyj…")){s.showingRhythm=false;if s.assistantOut {s.detachAssistant()} else {tab=2}}
+                        Button(tr("Odrzuć")){a.decide(p.id,false)}
+                    }
+                } else if problem==nil {Text(tr("Wybierz tempo cięć, a Zmora pokaże propozycję. Nic się nie zmieni, dopóki jej nie zastosujesz.")).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)}
+                if let problem {Text(problem).font(.small).foregroundColor(.warn).fixedSize(horizontal:false,vertical:true)}
+            }
+        }.task(id:heard){if heard != nil,!s.project.clips.isEmpty,!s.project.pulse(s.beats).isEmpty {suggest(nil)}}
+    }
+}
 struct ListenTools:View {
     @ObservedObject var s:Studio
     @StateObject private var l=Listening()
@@ -82,7 +117,7 @@ struct ListenTools:View {
                     Button{l.start(s)} label:{Label(tr("Posłuchaj"),systemImage:"mic")}.disabled(s.busy)
                     if l.done != nil,s.ready {Button(tr("Poproś AI o dopasowanie")){s.askForCuts()}}
                 }
-                Text(tr("Ustaw głowicę tam, gdzie ma się zacząć utwór. Kliknij „Posłuchaj”, a potem puść muzykę blisko mikrofonu na 20–30 sekund. Nagranie służy tylko do zmierzenia rytmu i zaraz znika.")).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)
+                Text(tr("Ustaw głowicę tam, gdzie ma się zacząć utwór. Kliknij „Posłuchaj”, a potem puść muzykę blisko mikrofonu na 20–30 sekund. Zmora zaznaczy uderzenia i zaproponuje cięcia. Nagranie zaraz znika.")).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)
             case .asking:Text(tr("Czekam na zgodę na mikrofon…")).font(.small).foregroundColor(.faint)
             case .on:
                 HStack(spacing:8) {
@@ -96,6 +131,7 @@ struct ListenTools:View {
             }
             if let p=l.problem {Text(p).font(.small).foregroundColor(.warn).fixedSize(horizontal:false,vertical:true)}
             if let d=l.done {Text(d).font(.small).foregroundColor(.copper).fixedSize(horizontal:false,vertical:true)}
+            CutTools(s:s,a:s.assistant,heard:l.done)
         }.onDisappear{l.cancel()}
     }
 }

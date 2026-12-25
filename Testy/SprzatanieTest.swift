@@ -39,6 +39,12 @@ import AVFoundation
     for u in [mine,theirs,lone] {_ = put(u)};s = store.read(current:now,found:[fileOne])
     let freed = names(Set(s.items.map{$0.id}),true,true);check(freed.contains(mine.lastPathComponent) && freed.contains(lone.lastPathComponent) && !freed.contains(theirs.lastPathComponent) && !names([],true,true).contains(mine.lastPathComponent),"dorobione klatki \(freed)")
     for u in [mine,theirs,lone] {try files.removeItem(at:u)}
+    // So do steadied clips drawn for the preview.
+    let calmer = CalmStore(folder:proxies),tail = "-"+String(repeating:"c",count:24)+".mov"
+    let drawn = proxies.appendingPathComponent(calmer.mark(a)!+tail),kept = proxies.appendingPathComponent(calmer.mark(here)!+tail),stray = proxies.appendingPathComponent("spokojne-"+String(repeating:"d",count:24)+tail)
+    for u in [drawn,kept,stray] {_ = put(u)};s = store.read(current:now,found:[fileOne])
+    let calm = names(Set(s.items.map{$0.id}),true,true);check(calm.isSuperset(of:[drawn.lastPathComponent,stray.lastPathComponent]) && !calm.contains(kept.lastPathComponent) && !names([],true,true).contains(drawn.lastPathComponent),"wyrenderowane ujęcia \(calm)")
+    for u in [drawn,kept,stray] {try files.removeItem(at:u)}
     // A saved project the app only remembers. Its disk is gone: files stay protected.
     let far = "/Volumes/Nieistniejacy-\(UUID().uuidString)/Daleki.lumora";try store.remember(URL(fileURLWithPath:far),film("Daleki",[nobody]))
     s = store.read(current:now,found:[]);check(s.items.contains{$0.kind == .away && $0.name=="Daleki"} && !names([],true,true).contains("stary-55556666.mov") && s.items.contains{$0.id==idTwo},"odłączony dysk")

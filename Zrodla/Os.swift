@@ -28,7 +28,7 @@ struct Timeline:View {
     // Where a carried piece would land. between: a new row opens there.
     enum Landing:Equatable {case main,row(Int,between:Bool)}
     // draft is shown at once. result waits until the piece is put down, because the piece itself is in the hand.
-    struct Drag {var id:UUID;var layer:Bool;var grab:Grab;var from:Double;var unit:Double;var moved=false;var draft:Project?;var title=false;var bars=false;var other:UUID?;var result:Project?;var land:Landing?;var right=false}
+    struct Drag {var id:UUID;var layer:Bool;var grab:Grab;var from:Double;var unit:Double;var moved=false;var draft:Project?;var title=false;var bars=false;var other:UUID?;var result:Project?;var land:Landing?;var right=false;var slice:Double?}
     // Heights of the rows, from which the place under the mouse follows.
     struct Floor {
         var over=0,under=0,mainY=0.0,tall=62.0,step=33.0
@@ -42,14 +42,17 @@ struct Timeline:View {
             return .row(min(rows,Int(u)),between:false)
         }
     }
-    enum Tool:CaseIterable {case plain,slip,roll}
+    typealias Tool=Tools.Tool
     @ObservedObject var v:SourceViewer
     @ObservedObject var s:Studio
     @ObservedObject var a:AssistantLink
     var height=190.0
     @State private var zoom=1.0
     @State private var drag:Drag?
-    @State private var tool=Tool.plain
+    // How wide the tracks are now. The smallest zoom follows from it.
+    @State private var room=1200.0
+    @ObservedObject private var tools=Tools.shared
+    private var tool:Tool {tools.tool}
     // Where the tracks begin in the window, and how far they are scrolled.
     @State private var origin=CGPoint.zero
     @State private var port=CGPoint.zero
@@ -72,7 +75,7 @@ struct Timeline:View {
                 let length=max(p.clips.isEmpty ? p.layers.map{$0.at+$0.clip.length}.max() ?? 0:p.length,0.001)
                 let tail=p.layers.contains{rest($0,p)>0.05} ? 90.0:0
                 let plans=planned,now=max(s.project.clips.isEmpty ? length:max(s.project.length,0.001),plans.map{$0.to}.max() ?? 0)
-                let unit=drag?.unit ?? (g.size.width-rail-tail)*zoom/now
+                let unit=drag?.unit ?? (g.size.width-rail-tail)*max(least,zoom)/now
                 let over=lanes(p,.video),under=lanes(p,.audio)
                 let belts=p.bars.compactMap{b in p.veil(b).map{(id:b.id,v:$0)}},top=ruler+(belts.isEmpty ? 0:belt+3)
                 let words=rows(p),head=top+Double(words.count)*(line+3)
@@ -116,6 +119,7 @@ struct Timeline:View {
                         ForEach(plans.filter{$0.row == .clips}){m in ghost(m,unit,tall).offset(x:m.from*unit,y:mainY)}
                         if s.beatsOn {RhythmLines(all:p.rhythm,unit:unit).frame(width:max(1,p.length*unit),height:max(1,mainY+tall-ruler)).offset(y:ruler)}
                         landing(p,unit,floor)
+                        BladeLine(unit:unit,top:ruler)
                         Rectangle().fill(Color.head).frame(width:1.5).shadow(color:.copper,radius:3).offset(x:s.position*unit).allowsHitTesting(false)
                     }
                     .frame(width:max(g.size.width-rail,max(length,now)*unit+tail),height:max(g.size.height,deep+2+Double(tunes.count)*(line+3)),alignment:.topLeading)
@@ -123,9 +127,10 @@ struct Timeline:View {
                     .contentShape(Rectangle()).coordinateSpace(name:"os")
                     .gesture(DragGesture(minimumDistance:0,coordinateSpace:.named("os")).onChanged{d in seek(d.location.x/unit)})
                     .onContinuousHover(coordinateSpace:.named("os")){phase in
+                        if case .active(let q)=phase,tool == .blade,s.ready,drag==nil,!v.inline,q.x/unit<p.length {tools.aim(edge(q.x/unit,unit))} else {tools.leave()}
                         guard skimmer,!v.inline,drag==nil else {return}
                         switch phase {
-                        case .active(let q):s.skim(q.x/unit)
+                        case .active(let q):s.skim(tools.edge.at ?? q.x/unit)
                         case .ended:s.skim(nil)
                         }
                     }
@@ -133,6 +138,7 @@ struct Timeline:View {
                     }
                 }
                 .background(GeometryReader{q in Color.clear.onAppear{port=q.frame(in:.global).origin}.onChange(of:q.frame(in:.global).origin){port=$0}})
+                .onAppear{room=g.size.width-rail}.onChange(of:g.size.width){room=$0-rail}
             }.frame(height:height).clipShape(RoundedRectangle(cornerRadius:6)).overlay(RoundedRectangle(cornerRadius:6).stroke(Color.line,lineWidth:1))
         }.padding(.horizontal,14).padding(.vertical,10)
     }
@@ -155,11 +161,15 @@ struct Timeline:View {
                 if !s.measuring.isEmpty {ProgressView().controlSize(.small)}
             }
             Toggle(tr("Podgląd pod kursorem"),isOn:$skimmer).font(.small)
-            Image(systemName:"minus.magnifyingglass").foregroundColor(.faint)
-            Fader(value:$zoom,range:1...20).frame(width:110).accessibilityLabel(tr("Powiększenie osi"))
+            Button{zoom=1} label:{Image(systemName:"arrow.left.and.right.text.vertical").foregroundColor(.faint).frame(width:20,height:20).contentShape(Rectangle())}.buttonStyle(.plain)
+                .help(tr("Pokaż cały film na szerokość osi")).accessibilityLabel(tr("Pokaż cały film na szerokość osi"))
+            Fader(value:Binding(get:{Zoom.place(zoom,least)},set:{zoom=Zoom.at($0,least)}),range:0...1).frame(width:110).accessibilityLabel(tr("Powiększenie osi"))
             HStack(spacing:2) {
                 ForEach(Tool.allCases,id:\.self){t in
-                    Button{tool=t} label:{Image(systemName:t == .plain ? "cursorarrow":(t == .slip ? "arrow.left.and.right.square":"arrow.left.and.line.vertical.and.arrow.right")).frame(width:14)}
+                    Button{tools.take(t)} label:{
+                        if t == .blade {Blade().fill(style:FillStyle(eoFill:true)).frame(width:9,height:13).frame(width:14)}
+                        else {Image(systemName:t == .plain ? "cursorarrow":(t == .slip ? "arrow.left.and.right.square":"arrow.left.and.line.vertical.and.arrow.right")).frame(width:14)}
+                    }
                         .buttonStyle(KeyStyle(tone:t==tool ? .steel:.plain)).controlSize(.small).accessibilityAddTraits(t==tool ? .isSelected:[])
                         .help(Timeline.about(t)).accessibilityLabel(Timeline.about(t))
                 }
@@ -179,7 +189,8 @@ struct Timeline:View {
     }
     private static func about(_ t:Tool)->String {
         switch t {
-        case .plain:return tr("Zwykłe narzędzie: przenosi ujęcia, a za brzeg je przycina")
+        case .plain:return tr("Zwykłe narzędzie: przenosi ujęcia, a za brzeg je przycina. Klawisz A.")
+        case .blade:return tr("Żyletka: kliknij ujęcie, przebitkę albo dźwięk tam, gdzie chcesz je przeciąć. Klawisz B.")
         case .slip:return tr("Zawartość: ujęcie zostaje w miejscu, przesuwa się nagranie w środku. To samo z klawiszem ⌥.")
         case .roll:return tr("Cięcie: przeciągnij brzeg między ujęciami. Jedno się wydłuży, drugie skróci. To samo z klawiszem ⌥.")
         }
@@ -345,6 +356,7 @@ struct Timeline:View {
             title(String(i+1),c,on,w)
         }.frame(width:w,height:tall).clipShape(RoundedRectangle(cornerRadius:4))
         .overlay(RoundedRectangle(cornerRadius:4).stroke(on ? Color.copper:Color.clear,lineWidth:2))
+        .overlay(alignment:.top){CalmLine(c:s.calm,id:c.id,width:w)}
         .overlay{if drag?.other==c.id {RoundedRectangle(cornerRadius:4).strokeBorder(Color.head,style:StrokeStyle(lineWidth:2,dash:[6,4]))}}
         .overlay(alignment:.topLeading){plan(c.id,shown.offset(i),unit,w,tall)}.help(planText(c.id))
         .overlay(alignment:.leading){handle(shown.main.locked ? 0:w)}.overlay(alignment:.trailing){handle(shown.main.locked ? 0:w)}
@@ -376,6 +388,7 @@ struct Timeline:View {
             title((p.numbers[l.id] ?? "")+(l.pane.map{w>=60 ? "  "+$0.mark:""} ?? ""),c,on,w)
         }.frame(width:w,height:low).clipShape(RoundedRectangle(cornerRadius:4))
         .overlay(RoundedRectangle(cornerRadius:4).stroke(on ? Color.copper:Color.clear,lineWidth:2))
+        .overlay(alignment:.top){CalmLine(c:s.calm,id:l.clip.id,width:w)}
         .overlay(alignment:.topLeading){plan(l.id,start(l,p),unit,w,low)}.help(planText(l.id))
         .overlay(alignment:.leading){handle(l.locked ? 0:w)}.overlay(alignment:.trailing){handle(l.locked ? 0:w)}
         .overlay{if l.locked {shut}}
@@ -406,6 +419,10 @@ struct Timeline:View {
     @ViewBuilder private func handle(_ w:Double)->some View {
         if w>24 {Capsule().fill(Color.white.opacity(0.35)).frame(width:3).padding(.vertical,8).padding(.horizontal,2).allowsHitTesting(false)}
     }
+    // One clip can shrink to about a square.
+    private var least:Double {Zoom.least(shown.clips.count,tall,room)}
+    // Where the blade cuts: on a whole frame, and exactly on the playhead, a marker or a beat when it is near.
+    private func edge(_ t:Double,_ unit:Double)->Double {Timeline.snap(t,s.project,s.position,5/unit,s.beatsOn ? s.project.marks(s.beats):[])}
     // A click on the timeline closes a number being typed, so the keys work on the montage again.
     private func leaveField() {if typing.on {typing.leave.send()}}
     private func seek(_ t:Double) {
@@ -421,17 +438,20 @@ struct Timeline:View {
                 leaveField()
                 if v.inline {v.timeline()}
                 s.pause()
+                // The blade cuts films and sound. A title is only chosen by it.
+                if tool == .blade {drag=Drag(id:id,layer:false,grab:.seek,from:from,unit:unit);s.chooseTitle(id);return}
                 let x=d.startLocation.x-from*unit,edge=min(8,width/4)
                 drag=Drag(id:id,layer:false,grab:x<edge ? .start:(x>width-edge ? .end:.move),from:from,unit:unit,title:!bars,bars:bars)
                 s.chooseTitle(id)
             }
-            guard var g=drag,g.id==id,abs(d.translation.width)>3 || g.moved else {return}
+            guard var g=drag,g.id==id,g.grab != .seek,abs(d.translation.width)>3 || g.moved else {return}
             g.moved=true
             g.draft=Timeline.draft(s.project,g,Double(d.translation.width)/g.unit,pointer:d.location.x/g.unit,head:s.position,near:7/g.unit,beats:s.beatsOn ? s.project.marks(s.beats):[])
             drag=g
         }.onEnded{d in
             guard let g=drag,g.id==id else {return}
             drag=nil
+            if g.grab == .seek {return}
             if let p=g.draft {s.update(p,at:s.index,seek:s.position)}
             else if !g.moved {s.seek(d.location.x/g.unit)}
         }
@@ -445,6 +465,9 @@ struct Timeline:View {
                 if v.inline {v.timeline()}
                 s.pause()
                 let keys=NSEvent.modifierFlags
+                if tool == .blade {
+                    drag=Drag(id:id,layer:isLayer,grab:.seek,from:start,unit:unit,slice:edge(d.startLocation.x/unit,unit));return
+                }
                 if !keys.isDisjoint(with:[.command,.shift]) {
                     s.pickMore(id,layer:isLayer,range:keys.contains(.shift));drag=Drag(id:id,layer:isLayer,grab:.seek,from:start,unit:unit);return
                 }
@@ -465,6 +488,8 @@ struct Timeline:View {
         }.onEnded{d in
             guard let g=drag,g.id==id else {return}
             let pane=hand.over;drag=nil;hand.leave()
+            // Only now: a cut redraws the clips, and a redraw in the middle of a click would swallow its end.
+            if let t=g.slice {s.slice(id,layer:isLayer,at:t);return}
             if g.grab == .seek {return}
             if let pane,g.moved {s.offer(id,to:pane)}
             else if let p=g.result ?? g.draft {s.put(p,id)}

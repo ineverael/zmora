@@ -192,6 +192,34 @@ func testListening(_ dir:URL) async throws {
         let gaps=zip(mine,mine.dropFirst()).map{$1.t-$0.t};check(gaps.allSatisfy{abs($0-60/bpm)<0.05},"równo \(gaps.max()!)")
         check(p.rhythm.count==n,"kreski");let tail=mine.suffix(16).filter{$0.strong}.count;check((3...8).contains(tail),"mocne \(tail)")
     }
+    // Cuts to what was heard: nobody asks an assistant, and every cut falls on a beat.
+    do {
+        let c=try await Movie.probe(dir.appendingPathComponent("film.mov"));var p=Project();p.addSource(c);try p.appendExcerpt(c,from:0,to:40)
+        p.hear(Heard(beats:(0..<40).map{Project.Mark(t:1+Double($0)*0.5,strong:$0%4==0)},step:0.5,bar:4,began:1,sure:1),at:0)
+        let beats=p.pulse();check(p.cutPace(beats) == .even && Project().pulse().isEmpty,"tempo dla jednego ujęcia")
+        func edges(_ q:Project)->[Double] {q.clips.indices.map{q.offset($0+1)}}
+        func onBeat(_ q:Project,_ strong:Bool)->Bool {edges(q).allSatisfy{e in beats.contains{abs($0.t-e)<0.051 && ($0.strong || !strong)}}}
+        var counts:[Int]=[]
+        for pace in [CutPace.calm,.even,.quick] {
+            let r=try Proposal.rhythm(p,beats,pace);try r.result.validate();counts.append(r.result.clips.count)
+            check(onBeat(r.result,pace != .quick),"\(pace) poza uderzeniem: \(edges(r.result))")
+            check(r.base==p && r.result.length>20 && r.result.length<25 && same(r.result.clips[0].start,0) && same(r.result.clips.last!.end,40,0.01),"\(pace) długość \(r.result.length)")
+            check(zip(r.result.clips,r.result.clips.dropFirst()).allSatisfy{$1.start-$0.end>0.25},"za mały przeskok")
+            check(r.result.taps==p.taps,"rytm po cięciach")
+        }
+        check(counts[0]<counts[1] && counts[1]<counts[2],"gęstość \(counts)")
+        // A montage of short clips keeps every clip, and only their ends move.
+        var m=Project();m.addSource(c);for (a,b) in [(0.0,2.3),(5.0,8.1),(10,11.7),(20,24.6),(30,30.3)] {try m.appendExcerpt(c,from:a,to:b)}
+        m.taps=p.taps;let e=try Proposal.rhythm(m,m.pulse(),.ends)
+        check(m.cutPace(m.pulse()) == .ends && e.result.clips.count==5 && zip(e.result.clips,m.clips).allSatisfy{$0.id==$1.id && same($0.start,$1.start) && $0.end<=$1.end+0.001},"montaż \(e.result.clips.map{$0.length})")
+        check(edges(e.result).dropLast().allSatisfy{x in beats.contains{abs($0.t-x)<0.051}},"końce ujęć \(edges(e.result))")
+        check(await fails{_=try Proposal.rhythm(e.result,m.pulse(),.ends)},"drugi raz to samo")
+        // Under an overlay nothing goes.
+        var o=m;try o.addOverlay(c,from:40,to:41.5,at:4);let kept=try Proposal.rhythm(o,o.pulse(),.ends);check(same(kept.result.clips[1].length,3.1),"ujęcie pod przebitką")
+        check(await fails{_=try Proposal.rhythm(m,[],.even)},"brak rytmu przyjęty");check(await fails{_=try Proposal.rhythm(Project(),beats,.even)},"pusta oś przyjęta")
+        var even=m;even.taps=(0..<30).map{Tap(t:Double($0)*0.4)};check(even.pulse().filter{$0.strong}.count==8,"takty bez mocnych uderzeń")
+        print("OK • propozycja cięć do nagranej muzyki: \(counts) ujęć, każde na uderzeniu")
+    }
     var hush=Tune(12);hush.noise(0.0005);try hush.write(u);check(await fails{_=try await Heard.read(u)},"cisza przyjęta")
     var talk=Tune(12);talk.noise(0.2);try talk.write(u);check(await fails{_=try await Heard.read(u)},"szum przyjęty")
     let (t,_)=room(120,0.5,0.5,5);try t.write(u);check(await fails{_=try await Heard.read(u)},"za krótkie przyjęte")

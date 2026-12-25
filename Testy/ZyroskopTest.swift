@@ -133,6 +133,41 @@ private func angle(_ a:simd_quatd,_ b:simd_quatd)->Double {2*acos(min(1,abs(simd
     _ = try await compare(p,"bez karty graficznej",[0.45,2.2],cpu:true)
     print("OK • gotowy obraz zgodny z wyliczonym, różnica \(String(format:"%.3f",a)), po cięciach i zmianach prędkości \(String(format:"%.3f",b))")
 
+    // The live preview converts only the frames it draws. The picture stays the same.
+    func away(_ a:[Double],_ b:[Double])->Double {zip(a,b).reduce(0){$0+abs($1.0-$1.1)}/Double(a.count)}
+    let finished = try await Movie.make(cut,smooth:smooth),live = try await Movie.make(cut,preview:true,smooth:smooth)
+    check(finished.video.customVideoCompositorClass==Renderer.self && live.video.customVideoCompositorClass==LiveRenderer.self,"droga podglądu na żywo")
+    for t in [0.02,0.87,1.4,2.61,3.5] {let d = away(try grey(eye(finished),t),try grey(eye(live),t));check(d<0.002,"podgląd na żywo różni się w \(t): \(d)")}
+    // A late frame moves with its own moment. One from before a cut to another place does not count.
+    let reel = Reel(live.asset),id = live.asset.tracks(withMediaType:.video)[0].trackID
+    func real(_ t:Double,_ shown:Double?)->Double {reel.source(id,t,shown:shown)!}
+    check(same(real(0.5,nil),0.9137) && same(real(0.5,0.3),0.7137,0.001) && same(real(0.5,0.5),0.9137,0.001) && same(real(0.5,0.7),0.9137),"spóźniona klatka")
+    check(same(real(1.0,0.85),reel.source(id,1.0)!) || real(1.0,0.85)<reel.source(id,1.0)!,"klatka sprzed cięcia")
+    do {
+        // The system does write on a frame when it is shown.
+        final class Eye:LiveRenderer {static let lock = NSLock();static var seen:[(Double,Double)] = [];override func startRequest(_ r:AVAsynchronousVideoCompositionRequest) {
+            if let i = r.sourceTrackIDs.first,let b = r.sourceFrame(byTrackID:i.int32Value),let s = Reel.shown(b) {Eye.lock.lock();Eye.seen.append((r.compositionTime.seconds,s));Eye.lock.unlock()};super.startRequest(r)}}
+        let v = live.video.mutableCopy() as! AVMutableVideoComposition;v.customVideoCompositorClass = Eye.self
+        let g = AVAssetImageGenerator(asset:live.asset);g.videoComposition = v;g.requestedTimeToleranceBefore = .zero;g.requestedTimeToleranceAfter = .zero
+        for t in [0.2,0.6,1.5,2.4] {_ = try g.copyCGImage(at:time(t),actualTime:nil)}
+        check(Eye.seen.count>=4 && Eye.seen.allSatisfy{$0.1<=$0.0+0.001 && $0.0-$0.1<0.08},"czas klatki: \(Eye.seen)")
+    }
+    // Steadied clips drawn into files: the same picture, read by the preview only, and only as long as it fits the settings.
+    let calmer = CalmStore(folder:smooth.folder),wanted = await cut.calmNeeds(smooth)
+    check(wanted.count==3 && live.calm.isEmpty && wanted.allSatisfy{calmer.find($0)==nil},"ujęcia do wyrenderowania \(wanted.count)")
+    struct Enough:Error {}
+    check(await fails{try await calmer.make(wanted[0],rest:{throw Enough()})} && calmer.find(wanted[0])==nil,"przerwane renderowanie")
+    check(await fails{try await calmer.make(wanted[0],free:{_ in 1000})},"brak miejsca")
+    for w in wanted {let u = try await calmer.make(w);check(u.lastPathComponent.range(of:"^"+CalmStore.pattern+"$",options:.regularExpression) != nil,"nazwa pliku \(u.lastPathComponent)")}
+    let ready = try await Movie.make(cut,preview:true,smooth:smooth),export = try await Movie.make(cut,smooth:smooth);check(ready.calm.count==3 && export.calm.isEmpty,"gotowe pliki tylko w podglądzie")
+    var worstCalm = 0.0
+    for t in [0.02,0.31,0.87,0.9,1.4,2.61,2.7,3.0,3.5,4.0] {let d = away(try grey(eye(finished),t),try grey(eye(ready),t));worstCalm = max(worstCalm,d);check(d<0.012,"wyrenderowany podgląd różni się w \(t): \(d)")}
+    var firmer = cut;firmer.clips[0].steady = 1;let changed = try await Movie.make(firmer,preview:true,smooth:smooth);check(firmer.calmMark(cut.clips[0].id) != ready.calm[cut.clips[0].id] && changed.calm.count==2,"stary plik po zmianie siły")
+    var tinted = cut;tinted.clips[0].grade.exposure = 1;check(tinted.calmMark(cut.clips[0].id)==ready.calm[cut.clips[0].id],"kolor nie wymaga renderowania")
+    let names = wanted.compactMap{calmer.url($0)?.lastPathComponent};calmer.tidy(u.path,keep:Set(names),spare:0);check(wanted.allSatisfy{calmer.find($0) != nil},"potrzebne pliki zostają")
+    calmer.tidy(u.path,keep:[names[0]],spare:1);check(wanted.filter{calmer.find($0) != nil}.count==2,"sprzątanie starych plików")
+    print("OK • podgląd na żywo i wyrenderowany zgodne z filmem, największa różnica \(String(format:"%.4f",worstCalm))")
+
     // Shaking, edges, and the switches of the window.
     func rough(_ f:(Double)->simd_quatd)->Double {
         let q = m.frames.map(f),s = zip(q,q.dropFirst()).map{a,b in let d = a.inverse*b;return 2*(d.real<0 ? -d.imag:d.imag)};return zip(s,s.dropFirst()).reduce(0){$0+simd_length($1.1-$1.0)}/Double(s.count)

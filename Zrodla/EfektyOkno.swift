@@ -1,4 +1,6 @@
 import SwiftUI
+import AVFoundation
+import CoreImage
 
 extension Studio {
     // Seconds from the start of the chosen clip, or nothing when the playhead is elsewhere.
@@ -32,9 +34,68 @@ extension Studio {
         }
     }
 }
+// The user's frame with every effect. The frame never leaves the program.
+@MainActor final class TrickShots:ObservableObject {
+    @Published private(set) var shots:[Trick.Kind:NSImage]=[:]
+    @Published private(set) var film:(kind:Trick.Kind,all:[NSImage])?
+    private var key="",work:Task<Void,Never>?,playing:Task<Void,Never>?,ready:TrickShot?
+    func show(_ c:Clip,at t:Double) {
+        let source=c.source(at:min(max(0,t),max(0,c.length-0.05)))
+        let new="\(c.path) \((source*2).rounded()) \(c.grade.hashValue) \(c.worn.hashValue)"
+        guard new != key else {return}
+        key=new;ready=nil;film=nil;work?.cancel()
+        work=Task.detached(priority:.utility){[weak self] in
+            try? await Task.sleep(nanoseconds:350_000_000)
+            guard !Task.isCancelled,let m=try? await MediaCache.shared.get(c.path) else {return}
+            let g=AVAssetImageGenerator(asset:m.asset);g.maximumSize=CGSize(width:320,height:320);g.appliesPreferredTrackTransform=true
+            // The echo needs moments that differ, so here they must be exact.
+            g.requestedTimeToleranceBefore=time(0.02);g.requestedTimeToleranceAfter=time(0.02)
+            func frame(_ at:Double)->CIImage? {
+                guard !Task.isCancelled,let i=try? g.copyCGImage(at:time(at),actualTime:nil),let made=StyleShots.draw(i,c.grade,c.worn,t) else {return nil}
+                return CIImage(cgImage:made,options:[.colorSpace:NSNull()])
+            }
+            guard let base=frame(source) else {return}
+            let old=[0.12,0.24,0.36].map{source-$0}.filter{$0>=m.range.start.seconds}.compactMap(frame),area=base.extent
+            var shot=TrickShot(base:base,old:old.filter{$0.extent==area},area:area,person:nil)
+            // Looking for a person takes the longest, so those come last.
+            for k in Trick.Kind.allCases.filter({$0.group != .person})+Trick.Kind.allCases.filter({$0.group == .person}) {
+                if k.group == .person,shot.person==nil {shot.person=People.find(base,area,fine:true,cpu:false)}
+                guard !Task.isCancelled,let made=StyleShots.picture(shot.still(k),area) else {return}
+                await self?.put(k,made,new)
+            }
+            await self?.keep(shot,new)
+        }
+    }
+    private func image(_ i:CGImage)->NSImage {NSImage(cgImage:i,size:NSSize(width:i.width,height:i.height))}
+    private func put(_ k:Trick.Kind,_ i:CGImage,_ mine:String) {if mine==key {shots[k]=image(i)}}
+    private func keep(_ s:TrickShot,_ mine:String) {if mine==key {ready=s}}
+    // Under the pointer the effect moves. Its frames are made then, and only for this one.
+    func play(_ k:Trick.Kind?) {
+        playing?.cancel();film=nil
+        guard let k,TrickShot.moves(k),let shot=ready else {return}
+        let mine=key
+        playing=Task.detached(priority:.userInitiated){[weak self] in
+            try? await Task.sleep(nanoseconds:120_000_000)
+            var all:[CGImage]=[]
+            for n in 0..<TrickShot.frames {guard !Task.isCancelled,let i=StyleShots.picture(shot.moving(k,n),shot.area) else {return};all.append(i)}
+            await self?.put(k,all,mine)
+        }
+    }
+    private func put(_ k:Trick.Kind,_ all:[CGImage],_ mine:String) {if mine==key,!(playing?.isCancelled ?? true) {film=(k,all.map(image))}}
+}
 struct TrickPanel:View {
     @ObservedObject var s:Studio
     let clip:Clip
+    @StateObject private var shots=TrickShots()
+    private func tile(_ k:Trick.Kind)->some View {
+        let on=clip.trick(k) != nil,off = !s.ready || (!on && clip.tricks.count>=Trick.most)
+        return Button{if on {s.untrick(k)} else {s.trick(Trick(k))}} label:{
+            if let f=shots.film,f.kind==k {
+                TimelineView(.periodic(from:.now,by:TrickShot.pace)){x in ShotTile(image:f.all[Int(x.date.timeIntervalSinceReferenceDate/TrickShot.pace)%f.all.count],title:k.title,on:on)}
+            } else {ShotTile(image:shots.shots[k],title:k.title,on:on)}
+        }.buttonStyle(.plain).opacity(off ? 0.45:1).disabled(off).onHover{shots.play($0 ? k:nil)}
+            .help(k.title).accessibilityLabel(k.title).accessibilityAddTraits(on ? .isSelected:[])
+    }
     var body:some View {
         Sections {
             Block(line:false) {
@@ -54,18 +115,14 @@ struct TrickPanel:View {
             ForEach(Trick.Group.allCases,id:\.self){g in
                 Block {
                     Heading(g.title)
-                    LazyVGrid(columns:[GridItem(.adaptive(minimum:112),spacing:4)],spacing:4) {
-                        ForEach(Trick.Kind.allCases.filter{$0.group==g},id:\.self){k in
-                            let on=clip.trick(k) != nil
-                            Button{if on {s.untrick(k)} else {s.trick(Trick(k))}} label:{Text(k.title).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth:.infinity)}
-                                .buttonStyle(KeyStyle(tone:on ? .copper:.plain)).controlSize(.small).disabled(!s.ready || (!on && clip.tricks.count>=Trick.most)).accessibilityAddTraits(on ? .isSelected:[])
-                        }
+                    LazyVGrid(columns:[GridItem(.adaptive(minimum:78),spacing:6)],spacing:8) {
+                        ForEach(Trick.Kind.allCases.filter{$0.group==g},id:\.self){tile($0)}
                     }
                     if g == .person {Text(tr("Działa, gdy w kadrze widać człowieka. Znajduje go Twój Mac, bez internetu.")).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)}
                 }
             }
             if clip.tricks.count>=Trick.most {Text(tr("Jedno ujęcie ma najwyżej \(Trick.most) efektów.")).font(.small).foregroundColor(.warn)}
-        }
+        }.task(id:"\(clip.id) \((s.position*2).rounded()) \(clip.grade.hashValue) \(clip.worn.hashValue)"){if !s.playing {shots.show(clip,at:s.part(of:clip)*clip.length)}}
     }
 }
 private struct TrickCard:View {
