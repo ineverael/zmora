@@ -1,4 +1,4 @@
-<a href="https://ineverael.github.io/zmora/index-en.html"><img src="Opis/obrazy/g-baner-en.jpg" alt="Zmora: the Mac video editor you can simply tell what to do"></a>
+<a href="https://ineverael.github.io/zmora/index-en.html"><img src="Opis/obrazy/g-razem-en.jpg" alt="Zmora: a video editor for Mac and iPhone, coming soon to Windows"></a>
 
 <p align="center">
 <a href="https://ineverael.github.io/zmora/index-en.html"><b>See the program</b></a> &nbsp;•&nbsp;
@@ -52,9 +52,11 @@ One click changes the mood, and a dial sets how strongly. When you want more, th
 
 ## Also for iPhone
 
-<a href="iPhone/README-en.md"><img src="iPhone/Obrazy/baner-en.jpg" alt="Zmora for iPhone: clip tools and a list of looks at the edge of the screen"></a>
+<a href="iPhone/README-en.md"><img src="iPhone/Obrazy/baner-en.jpg" alt="Zmora for iPhone: the tool menu at the edge of the screen, under your thumb"></a>
 
-The same editing engine in a separate app, with the tools under your thumb. For now only through TestFlight, the link will appear when testing opens. **[See the iPhone version](iPhone/README-en.md)**
+You film with your phone, so edit right there. Pick the best pieces, add a look, a title and music, and the finished reel lands in Photos. The film always keeps the middle of the screen, because the tools wait at its edge, under your thumb.
+
+For now only through TestFlight. The link will appear when testing opens. **[See what the iPhone version can do](iPhone/README-en.md)**
 
 <br>
 

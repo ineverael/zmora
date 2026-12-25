@@ -1,4 +1,4 @@
-<a href="https://ineverael.github.io/zmora/"><img src="Opis/obrazy/g-baner.jpg" alt="Zmora: edytor wideo na Maca, któremu możesz powiedzieć, co ma zrobić"></a>
+<a href="https://ineverael.github.io/zmora/"><img src="Opis/obrazy/g-razem.jpg" alt="Zmora: edytor wideo na Maca i iPhone'a, wkrótce na Windows"></a>
 
 <p align="center">
 <a href="https://ineverael.github.io/zmora/"><b>Zobacz program</b></a> &nbsp;•&nbsp;
@@ -52,9 +52,11 @@ Jedno kliknięcie zmienia nastrój, a siłę ustawiasz pokrętłem. Gdy chcesz w
 
 ## Jest też na iPhone'a
 
-<a href="iPhone/README.md"><img src="iPhone/Obrazy/baner.jpg" alt="Zmora na iPhone'a: narzędzia ujęcia i lista stylów przy brzegu ekranu"></a>
+<a href="iPhone/README.md"><img src="iPhone/Obrazy/baner.jpg" alt="Zmora na iPhone'a: menu narzędzi przy brzegu ekranu, pod kciukiem"></a>
 
-Ten sam silnik montażu w osobnej aplikacji, z narzędziami pod kciukiem. Na razie tylko przez TestFlight, link pojawi się, gdy testy ruszą. **[Zobacz wersję na iPhone'a](iPhone/README.md)**
+Kręcisz telefonem, więc zmontuj od razu na telefonie. Wybierasz najlepsze kawałki, dodajesz styl, napis i muzykę, a gotowa rolka trafia do Zdjęć. Film cały czas zajmuje środek ekranu, bo narzędzia czekają przy jego brzegu, pod kciukiem.
+
+Na razie tylko przez TestFlight. Link pojawi się, gdy testy ruszą. **[Zobacz, co potrafi wersja na iPhone'a](iPhone/README.md)**
 
 <br>
 

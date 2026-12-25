@@ -1,8 +1,10 @@
-<img src="Obrazy/baner-en.jpg" alt="Zmora for iPhone: clip tools and a list of looks at the edge of the screen">
+<img src="Obrazy/baner-en.jpg" alt="Zmora for iPhone: the tool menu at the edge of the screen, under your thumb">
 
 <p align="center"><a href="../README-en.md"><b>Zmora for Mac</b></a> &nbsp;•&nbsp; <a href="#build-from-source"><b>Build from source</b></a> &nbsp;•&nbsp; <a href="README.md"><b>Polski</b></a></p>
 
-You have a dozen videos on your phone, and you want one good reel. Pick the best pieces and arrange them with your thumb, or write: *“make a short reel out of this”*. Look at the result before and after, then decide.
+**Film it, edit it and share it, without sitting down at a computer.** Pick the best pieces, arrange them to music, add a look and a title, and the finished reel lands in Photos. You do it all with one thumb, with the film in the middle of the screen.
+
+No time for cutting? Write: *“make a short reel out of this”*. The AI assistant prepares a proposal, you look at it before and after, and then you decide.
 
 Editing works without the internet. Your original videos stay untouched.
 
@@ -32,7 +34,7 @@ You need your own Claude or OpenAI API key. The rest of the app works without it
 
 You see a look, an effect or a font on the film at once, before you choose it. Type a title right on the picture and move it with a finger.
 
-<img src="Obrazy/klimat.jpg" alt="Choosing a look, trying rain and choosing the font of a title">
+<img src="Obrazy/klimat.jpg" alt="Choosing a look, trying snow and choosing the font of a title">
 
 <br>
 

@@ -1,8 +1,10 @@
-<img src="Obrazy/baner.jpg" alt="Zmora na iPhone'a: narzędzia ujęcia i lista stylów przy brzegu ekranu">
+<img src="Obrazy/baner.jpg" alt="Zmora na iPhone'a: menu narzędzi przy brzegu ekranu, pod kciukiem">
 
 <p align="center"><a href="../README.md"><b>Zmora na Maca</b></a> &nbsp;•&nbsp; <a href="#zbuduj-z-kodu"><b>Zbuduj z kodu</b></a> &nbsp;•&nbsp; <a href="README-en.md"><b>English</b></a></p>
 
-Masz w telefonie kilkanaście filmów, a chcesz z nich jedną dobrą rolkę. Wybierasz najlepsze kawałki, układasz je kciukiem albo piszesz: *„zrób z tego krótką rolkę”*. Oglądasz wynik przed i po, a potem decydujesz.
+**Nakręć, zmontuj i wrzuć, bez siadania do komputera.** Wybierasz najlepsze kawałki, układasz je do muzyki, dodajesz styl i napis, a gotowa rolka trafia do Zdjęć. Wszystko robisz jednym kciukiem, z filmem na środku ekranu.
+
+Nie masz czasu na cięcie? Napisz: *„zrób z tego krótką rolkę”*. Asystent AI przygotuje propozycję, Ty obejrzysz ją przed i po, a potem zdecydujesz.
 
 Montaż działa bez internetu. Twoje oryginalne filmy zostają nietknięte.
 
@@ -32,7 +34,7 @@ Potrzebny jest własny klucz API Claude albo OpenAI. Reszta aplikacji działa be
 
 Styl, efekt i czcionkę widać na filmie od razu, zanim je wybierzesz. Napis piszesz prosto na obrazie i przesuwasz palcem.
 
-<img src="Obrazy/klimat.jpg" alt="Wybór stylu, deszcz na próbę i wybór czcionki napisu">
+<img src="Obrazy/klimat.jpg" alt="Wybór stylu, śnieg na próbę i wybór czcionki napisu">
 
 <br>
 
