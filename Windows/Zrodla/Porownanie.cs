@@ -27,8 +27,8 @@ sealed partial class CompareView : UserControl, IDisposable
     {
         this.later = later;
         play = new Button { Content = icon, IsEnabled = false };
-        AutomationProperties.SetName(play, "Odtwórz");
-        AutomationProperties.SetName(place, "Miejsce w filmie");
+        AutomationProperties.SetName(play, Tr("Odtwórz"));
+        AutomationProperties.SetName(place, Tr("Miejsce w filmie"));
         play.Click += (_, _) => { if (player!.Playing) player.Pause(); else { if (player.Position >= Film.Length - 0.1) player.Seek(0); player.Play(); } };
         place.IsEnabled = false;
         place.ValueChanged += (_, e) => { if (!filling && player != null) { player.Pause(); player.Seek(e.NewValue * Film.Length); } };
@@ -65,7 +65,7 @@ sealed partial class CompareView : UserControl, IDisposable
         }
         catch (Exception e)
         {
-            var text = Look.Small(e is Failure ? e.Message : "Nie można pokazać porównania.");
+            var text = Look.Small(e is Failure ? e.Message : Tr("Nie można pokazać porównania."));
             (text.HorizontalAlignment, text.VerticalAlignment, text.Margin) = (HorizontalAlignment.Center, VerticalAlignment.Center, new(20));
             stage.Children.Add(text);
         }
@@ -74,7 +74,7 @@ sealed partial class CompareView : UserControl, IDisposable
     void Sides(bool both)
     {
         sides.IsHitTestVisible = both;
-        sides.Content = new Segments(["Przed", later], after ? 1 : 0, k => { after = k == 1; Show(player!.Position); }, enabled: [both || !after, both || after]);
+        sides.Content = new Segments([Tr("Przed"), later], after ? 1 : 0, k => { after = k == 1; Show(player!.Position); }, enabled: [both || !after, both || after]);
     }
     void Show(double t)
     {
@@ -99,7 +99,7 @@ sealed partial class CompareView : UserControl, IDisposable
         filling = true;
         place.Value = Film.Length > 0 ? player.Position / Film.Length : 0;
         filling = false;
-        Okno.Sign(icon, play, player.Playing, "Odtwórz");
+        Okno.Sign(icon, play, player.Playing, Tr("Odtwórz"));
     }
     public void Dispose()
     {

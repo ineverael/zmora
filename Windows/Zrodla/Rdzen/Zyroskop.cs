@@ -107,7 +107,7 @@ public sealed class Motion
 sealed class Boxes(string path) : IDisposable
 {
     public sealed record Track(long[] Offsets, int[] Sizes, double[] Times);
-    public static Failure Broken => new("Dane z żyroskopu w tym pliku są uszkodzone.");
+    public static Failure Broken => new(Tr("Dane z żyroskopu w tym pliku są uszkodzone."));
     readonly FileStream file = File.OpenRead(path);
 
     public ReadOnlyMemory<byte> Bytes(long at, long n)
@@ -284,7 +284,7 @@ static class Dji
             if (turns.Count == 0) { bad++; continue; }
             packets.Add((track.Times[i], stamp / 1e6, imu.Float(4) ?? 0, turns));
         }
-        if (seen == 0) throw new Failure("W tym fragmencie nie ma danych z żyroskopu.");
+        if (seen == 0) throw new Failure(Tr("W tym fragmencie nie ma danych z żyroskopu."));
         if (packets.Count == 0) return null;
         if (packets.Count < 2 || bad * 4 >= seen) throw Boxes.Broken;
         // A slow motion recording plays longer than it took.

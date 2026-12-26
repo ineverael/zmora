@@ -84,7 +84,22 @@ static class OsobaTest
                 return Apart(a, was).On;
             }
             Check.That(Letters(true) < Letters(false) * 0.35, $"napis za osobą: {Letters(true):0.000}, przed {Letters(false):0.000}");
-            Console.WriteLine("OK • osoba w kadrze: rozmyte tło, kolorowa osoba, śnieg, mgła i napis za osobą");
+            // The figure walks from 230 to 350, so in the middle of its way it is at 290.
+            var (px, py) = Tracker.Middle(clip) ?? throw new Exception("nie widać osoby");
+            var tall = new Framing { Fit = Fit.Fill }.Centred(px, py, W, H, 1080, 1920);
+            Check.That(Math.Abs(px * W - 290) < 25 && Math.Abs(tall.Place(W, H, 1080, 1920) is var r ? r.X + px * r.Width - 540 : 99) < 1, $"kadr na osobę {px * W:0} {tall}");
+            // Before the user has fetched the model, the export says what to do.
+            var model = Osoby.Model;
+            try
+            {
+                Osoby.Model = path + ".nie-ma";
+                var soft = new Montage([clip with { Tricks = [new(Trik.Soft, 1)] }]);
+                var told = "";
+                try { Eksport.Run(soft, path + ".film.mp4", new(false, false)); } catch (Failure e) { told = e.Message; }
+                Check.That(told.Contains("Śledź osobę") && !File.Exists(path + ".film.mp4"), "eksport bez modelu: " + told);
+            }
+            finally { Osoby.Model = model; }
+            Console.WriteLine("OK • osoba w kadrze: kadr na osobę, rozmyte tło, kolorowa osoba, śnieg, mgła i napis za osobą");
         }
         finally { File.Delete(path); }
     }

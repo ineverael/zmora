@@ -26,9 +26,11 @@ static class AsystentTest
         public IReadOnlyList<LutShelf.Item> Luts => [];
         public StyleShelf Styles { get; } = new(Path.Combine(dir, "style"));
         public Habits Habits { get; } = new(Path.Combine(dir, "zasady.json"));
+        public SoundShelf Sounds { get; set; } = new(Path.Combine(dir, "Dzwieki"));
+        public void Found(IReadOnlyList<SoundShelf.Found> list, string words) { }
     }
 
-    static string Make(string name, string args)
+    internal static string Make(string name, string args)
     {
         var path = Path.Combine(dir, name);
         using var p = Process.Start(new ProcessStartInfo("ffmpeg", $"-hide_banner -v error -y {args} \"{path}\"") { UseShellExecute = false })!;
@@ -70,7 +72,7 @@ static class AsystentTest
         }
 
         // Every tool has a schema that is complete, and none is left without code.
-        Check.That(Assistant.Tools.Count == 14 && Assistant.Tools.All(t => t!["inputSchema"]!["type"] != null), "lista narzędzi");
+        Check.That(Assistant.Tools.Count == 16 && Assistant.Tools.All(t => t!["inputSchema"]!["type"] != null), "lista narzędzi");
         var read = await Ok("odczytaj_montaz");
         var v = (string)read["wersja"]!;
         var labels = read["elementy"]!.AsArray().Select(e => (string)e!["element"]!).ToList();
@@ -140,7 +142,7 @@ static class AsystentTest
             "{'typ':'format','format':'9:16'}", "{'typ':'klatki_filmu','kl_na_s':60}", "{'typ':'dodaj','film':'F2','od':1,'do':3}", "{'typ':'dodaj_muzyke','utwor':'M1','od':2,'do':8,'start_na_osi':1,'zastap':'D1'}", "{'typ':'rozmycie','element':'2','smuga':0.5}",
             "{'typ':'podzial','element':'1','uklad':'2_rzedy','linia':4,'kolor_linii':'bialy','pola':[{'film':'F1','od':0},{'film':'F2','od':0,'kadr':{'powiekszenie':1.5}}]}", "{'typ':'napis','element':'1','tekst':'Dzień dobry','od':1,'do':3,'miejsce':'gora','kolor_napisu':'zloty'}",
             "{'typ':'przejscie','element':'2','rodzaj':'przenikanie','dlugosc':0.4}", "{'typ':'znacznik','element':'1','od':2,'nazwa':'tu'}", "{'typ':'styl','caly_film':true,'styl':'" + Style.Built.First().Id + "','sila':0.7}", "{'typ':'zapisz_wersje','element':'1','nazwa':'przed'}",
-            "{'typ':'tylko_do_montazu','element':'D1'}", "{'typ':'zamien','element':'1','z':'2'}", "{'typ':'metronom','tempo_bpm':100,'pierwszy_s':0.5,'takt':3}", "{'typ':'podmien','element':'1','film':'F2','od':0}", "{'typ':'pasy','element':'1','od':1,'do':4,'wysokosc':'kinowe'}", "{'typ':'transformacja','element':'P1','rog':'prawy_dolny','skala':0.35}",
+            "{'typ':'plynnie','element':'1'}", "{'typ':'wiatr','element':'1','sila':0.5}", "{'typ':'fragment_eksportu','od':1,'do':3}", "{'typ':'sciszanie','element':'D1','sila':0.7}", "{'typ':'tylko_do_montazu','element':'D1'}", "{'typ':'zamien','element':'1','z':'2'}", "{'typ':'metronom','tempo_bpm':100,'pierwszy_s':0.5,'takt':3}", "{'typ':'podmien','element':'1','film':'F2','od':0}", "{'typ':'pasy','element':'1','od':1,'do':4,'wysokosc':'kinowe'}", "{'typ':'transformacja','element':'P1','rog':'prawy_dolny','skala':0.35}",
             "{'typ':'sciezka','element':'P1','na_sciezke':2}", "{'typ':'wlacz_sciezke','element':'P1','wlacz':false}", "{'typ':'zablokuj_sciezke','element':'P1'}", "{'typ':'krzywa','element':'1','krzywa':'bohater'}", "{'typ':'przesun_zawartosc','element':'P1','o_s':1}",
             "{'typ':'efekt','elementy':['1','2'],'nazwa_efektu':'snieg','sila':0.5,'strona':-0.5,'za_osoba':true}"
         ];
@@ -150,6 +152,12 @@ static class AsystentTest
             var done = await Ok("zaproponuj_zmiany", Plan(g.Replace('\'', '"')));
             var p = h.Last ?? throw new Exception("brak propozycji: " + g);
             Check.That(p.Result != h.Montage && p.Lines.Count > 0 && h.Montage == before && (string)done["propozycja"]! == p.Id.ToString(), "propozycja: " + g);
+            Slowa.Speak(true);
+            var foreign = p.Lines.Select(Line).Where(l => l.Split('“', '”').Where((_, k) => k % 2 == 0).Any(x => x.Any("ąćęłńóśźżŁŚŻ„".Contains))).ToList();
+            Slowa.Speak(false);
+            Check.That(foreign.Count == 0, "wiersze po angielsku: " + string.Join(" | ", foreign));
+            // The user sees whole lines, not cut ones.
+            Check.That(!p.Shown.Any(s => p.Lines.Any(l => l.Length > s.Length && l.StartsWith(s))), "ucięte wiersze: " + string.Join(" | ", p.Shown));
             // Whatever is proposed can be shown on the axis, kept in the history and written to a file.
             var marks = Planned.Between(p.Base, p.Result);
             Check.That(marks.All(x => x.From >= 0 && x.To >= x.From && x.Text != ""), "różnice: " + g);
@@ -162,7 +170,7 @@ static class AsystentTest
                  {
                      ("{'typ':'wybuch'}", "Dozwolone typy"), ("{'typ':'usun_dzwiek','element':'D1'}", "otoczenia"), ("{'typ':'kolor','element':'9','korekcja':{'ekspozycja':1}}", "9"), ("{'typ':'kolor','element':'1','korekcja':{'ekspozycja':99}}", "ekspozycja"), ("{'typ':'usun_fragment','element':'1','od':5,'do':50}", ""),
                      ("{'typ':'dodaj','film':'F7','od':0,'do':1}", "F7"), ("{'typ':'efekt','element':'1','nazwa_efektu':'blysk','chwile_s':[1,1.1]}", "0,34"), ("{'typ':'efekt','element':'1','nazwa_efektu':'blysk','za_osoba':true}", "za_osoba"), ("{'typ':'napis','element':'1','od':1,'do':3}", "tekst"), ("{'typ':'dzwiek','element':'1','glosnosc':0.5,'plik':'x'}", "ma pola"),
-                     ("{'typ':'metronom','tempo_bpm':5}", "tempo_bpm"), ("{'typ':'dopasuj_muzyke','element':'1'}", "nie muzyka"), ("{'typ':'dopasuj_muzyke','element':'D9'}", "D9"),
+                     ("{'typ':'metronom','tempo_bpm':5}", "tempo_bpm"), ("{'typ':'dopasuj_muzyke','element':'1'}", "nie muzyka"), ("{'typ':'sciszanie','element':'1','sila':0.5}", "nie muzyka"), ("{'typ':'wiatr','element':'1','sila':-1}", "sila"), ("{'typ':'fragment_eksportu','od':3,'do':3}", "0,1 s"), ("{'typ':'dopasuj_muzyke','element':'D9'}", "D9"),
                      ("{'typ':'kolor','element':'1','korekcja_koniec':{'lut':'L1'}}", "LUT")
                  }) await No("zaproponuj_zmiany", Plan(bad.Replace('\'', '"')), word);
         // A song cut to the length of the film.

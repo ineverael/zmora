@@ -63,9 +63,9 @@ For now only through TestFlight. The link will appear when testing opens. **[See
 
 ## Now on Windows
 
-<a href="Windows/README-en.md"><img src="Windows/Opis/w-okno.jpg" alt="The Zmora window on Windows: library, preview, tools and timeline"></a>
+<a href="Windows/README-en.md"><img src="Windows/Opis/w-okno-en.jpg" alt="The Zmora window on Windows: library, preview, tools and timeline"></a>
 
-The same window layout and the same projects as on the Mac. This is the first version: it is in Polish only and does not have every feature yet. **[See what works and what is missing](Windows/README-en.md)**
+The same window layout and the same projects as on the Mac. Version 2.0 speaks English and Polish and has almost every feature of the Mac. **[See what works and what is missing](Windows/README-en.md)**
 
 <br>
 
@@ -105,12 +105,12 @@ bash ./Zbuduj.command
 
 ### Windows
 
-**[Download Zmora for Windows](https://github.com/ineverael/zmora/releases/tag/windows-1.0)** for 64-bit Windows 11 or Windows 10 (version 2004 or newer).
+**[Download Zmora for Windows](https://github.com/ineverael/zmora/releases/tag/windows-2.0)** for 64-bit Windows 11 or Windows 10 (version 2004 or newer).
 
 1. Run the downloaded `Zmora-instalator.exe`.
 2. The program is not signed, so if Windows shows a warning, click “More info”, then “Run anyway”.
 
-This is the first version. It is in Polish only and does not have every Mac feature yet. [What works and what is missing](Windows/README-en.md#what-is-still-missing).
+It speaks English and Polish and has almost every Mac feature. [What works and what is missing](Windows/README-en.md#what-is-still-missing).
 
 <br>
 

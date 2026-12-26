@@ -35,11 +35,11 @@ public sealed class Habits
 
     public Asked Suggest(string raw, string why)
     {
-        if (raw.Length > Length || Clean(raw) is not { } t) throw new Failure($"Zasada to jedno krótkie zdanie, od 3 do {Length} znaków.");
-        if (Offer != null) throw new Failure("Poprzednia zasada czeka jeszcze na decyzję użytkownika.");
-        if (all.Any(h => Same(h.Text, t))) throw new Failure("Ta zasada jest już na liście użytkownika.");
-        if (refused.Contains(t)) throw new Failure("Użytkownik nie chce zapamiętać tej zasady. Nie proponuj jej ponownie.");
-        if (all.Count >= Most) throw new Failure("Lista zasad jest pełna. Użytkownik musi najpierw coś usunąć.");
+        if (raw.Length > Length || Clean(raw) is not { } t) throw new Failure(Tr($"Zasada to jedno krótkie zdanie, od 3 do {Length} znaków."));
+        if (Offer != null) throw new Failure(Tr("Poprzednia zasada czeka jeszcze na decyzję użytkownika."));
+        if (all.Any(h => Same(h.Text, t))) throw new Failure(Tr("Ta zasada jest już na liście użytkownika."));
+        if (refused.Contains(t)) throw new Failure(Tr("Użytkownik nie chce zapamiętać tej zasady. Nie proponuj jej ponownie."));
+        if (all.Count >= Most) throw new Failure(Tr("Lista zasad jest pełna. Użytkownik musi najpierw coś usunąć."));
         Offer = new(t, Mowa.Clean(why, 200));
         Changed?.Invoke();
         return Offer;

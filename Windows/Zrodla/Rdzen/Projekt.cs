@@ -24,11 +24,11 @@ public static class Projekt
         try
         {
             var doc = JsonNode.Parse(File.ReadAllText(file)) as JsonObject ?? throw new JsonException();
-            if (Number(doc["version"]) is not (>= 1 and <= Newest)) throw new Failure("Ten projekt zapisała nowsza wersja Zmory. Tu nie da się go otworzyć.");
+            if (Number(doc["version"]) is not (>= 1 and <= Newest)) throw new Failure(Tr("Ten projekt zapisała nowsza wersja Zmory. Tu nie da się go otworzyć."));
             _ = Films(doc);
             return doc;
         }
-        catch (Exception e) when (Broken(e)) { throw new Failure("To nie jest prawidłowy projekt Zmory."); }
+        catch (Exception e) when (Broken(e)) { throw new Failure(Tr("To nie jest prawidłowy projekt Zmory.")); }
     }
 
     internal static bool Broken(Exception e) => e is JsonException or InvalidOperationException or FormatException or ArgumentException or NullReferenceException or InvalidCastException;
@@ -37,19 +37,19 @@ public static class Projekt
     public static List<string> Films(JsonObject doc) => [.. Items(doc, "clips").Concat(Items(doc, "layers").Select(l => (JsonObject)l["clip"]!)).Select(c => Text(c["path"])!).Distinct()];
     static bool IsSound(JsonObject layer) => Text(layer["kind"]) switch { "audio" => true, "video" => false, _ => throw new FormatException() };
 
-    /// Where a file named in the project lies on this computer: at its place, or next to the project.
+    /// Where a file named in the project lies on this computer: at its place, next to the project, or where packing puts it.
     public static string? Locate(string stored, string project)
     {
         if (FromStored(stored) is { } here && File.Exists(here)) return here;
         // A name written on a Mac may use other signs for the same letters.
         var name = stored[(stored.LastIndexOf('/') + 1)..].Normalize();
         var folder = Path.GetDirectoryName(Path.GetFullPath(project))!;
-        return Directory.Exists(folder) ? Directory.EnumerateFiles(folder).FirstOrDefault(f => Path.GetFileName(f).Normalize().Equals(name, StringComparison.OrdinalIgnoreCase)) : null;
+        return new[] { folder, Path.Combine(folder, Packed) }.Where(Directory.Exists).SelectMany(Directory.EnumerateFiles).FirstOrDefault(f => Path.GetFileName(f).Normalize().Equals(name, StringComparison.OrdinalIgnoreCase));
     }
 
     // The Mac refuses paths that do not begin with a slash, so C:\a.mp4 is written as /C:/a.mp4. There it only asks for the film.
     internal static string Stored(string path) => "/" + path.Replace('\\', '/');
-    static string? FromStored(string s) => Regex.IsMatch(s, "^/([A-Za-z]:/|//)") ? s[1..].Replace('/', '\\') : null;
+    internal static string? FromStored(string s) => Regex.IsMatch(s, "^/([A-Za-z]:/|//)") ? s[1..].Replace('/', '\\') : null;
 
     /// Points every use of a film at its new place.
     public static void Relink(JsonObject doc, string old, string path) => Rename(doc, old, Stored(path));
@@ -57,7 +57,7 @@ public static class Projekt
     static void Rename(JsonObject doc, string old, string now)
     {
         if (old == now) return;
-        if (Items(doc, "sources").Concat(Items(doc, "music")).Any(c => Text(c["path"]) == now)) throw new Failure($"Film {now[(now.LastIndexOf('/') + 1)..]} jest już w tym projekcie jako inny film.");
+        if (Items(doc, "sources").Concat(Items(doc, "music")).Any(c => Text(c["path"]) == now)) throw new Failure(Tr($"Film {now[(now.LastIndexOf('/') + 1)..]} jest już w tym projekcie jako inny film."));
         void Walk(JsonNode? n)
         {
             if (n is JsonArray a) foreach (var i in a) Walk(i);
@@ -75,7 +75,7 @@ public static class Projekt
         {
             SortedSet<string> unseen = [];
             Dictionary<string, Media> films = [];
-            foreach (var stored in Films(doc)) films[stored] = Nagranie.Probe(Locate(stored, file) ?? throw new Failure("Brakuje pliku " + stored));
+            foreach (var stored in Films(doc)) films[stored] = Nagranie.Probe(Locate(stored, file) ?? throw new Failure(Tr("Brakuje pliku ") + stored));
             // The rest of the library may be missing.
             Media Known(JsonObject c)
             {
@@ -90,8 +90,8 @@ public static class Projekt
                 var media = Known(c);
                 double start = Number(c["start"])!.Value, end = Number(c["end"])!.Value, volume = Number(c["volume"]) ?? 1, up = Number(c["fadeIn"]) ?? 0, down = Number(c["fadeOut"]) ?? 0;
                 if (!(start >= 0) || !(end - start >= 0.001) || volume is not (>= 0 and <= 2) || !(up >= 0) || !(down >= 0)) throw new FormatException();
-                if (main && !media.HasPicture) throw new Failure($"{media.Name} nie ma obrazu. To inny film.");
-                if (end > media.Duration + 0.05) throw new Failure($"{media.Name} jest krótszy niż użyte fragmenty. To inny plik.");
+                if (main && !media.HasPicture) throw new Failure(Tr($"{media.Name} nie ma obrazu. To inny film."));
+                if (end > media.Duration + 0.05) throw new Failure(Tr($"{media.Name} jest krótszy niż użyte fragmenty. To inny plik."));
                 Join? join = c["join"] is JsonObject j ? new((Pass)Array.IndexOf(Passes, Text(j["kind"])), Number(j["length"])!.Value) : null;
                 double speed = Number(c["speed"]) ?? 1, last = Number(c["speedEnd"]) ?? 1, steady = Number(c["steady"]) ?? 0;
                 ImmutableArray<Knot> knots = [.. Items(c, "knots").Select(k => new Knot(Number(k["at"])!.Value, Number(k["speed"])!.Value))];
@@ -104,22 +104,20 @@ public static class Projekt
                 var worn = Dressed(c["worn"]);
                 Many<SavedLook> looks = [.. Items(c, "looks").Select(l => new SavedLook(Text(l["name"])!, ReadGrade(l["from"] as JsonObject, file, []), l["to"] is JsonObject t ? ReadGrade(t, file, []) : null, Dressed(l["worn"])))];
                 Many<Trick> tricks = [.. Items(c, "tricks").Select(t => new Trick((Trik)Array.IndexOf(Trick.Keys, Text(t["kind"])), Number(t["power"])!.Value) { Side = Number(t["side"]) ?? 0, Behind = Yes(t["behind"]), Hits = [.. ((t["hits"] as JsonArray) ?? []).Select(h => Number(h)!.Value)] })];
+                Many<Erase> erased = [.. Items(c, "erased").Select(ReadErase)];
+                if (erased.Count > Erase.Most || erased.Select(x => x.Id).Distinct().Count() != erased.Count) throw new FormatException();
                 if (last2 is { Valid: false } || last2?.Matches(grade) == false || worn is { Valid: false } || looks.Any(l => !l.Valid) || tricks.Any(t => t.Kind < 0)) throw new FormatException();
                 var made = new Clip(media, grade)
                 {
                     GradeEnd = last2, Worn = worn, Tricks = tricks, Looks = looks,
                     Id = Guid.Parse(Text(c["id"])!), Start = start, End = end, Volume = volume, Muted = Yes(c["muted"]), FadeIn = up, FadeOut = down, Rest = c,
-                    Speed = speed, SpeedEnd = last, Knots = knots, Join = join, Frames = Each(c["frames"], ReadFraming), Ends = Each(c["ends"], ReadFraming), Spots = Each(c["spots"], ReadPlacing), Steady = steady, Blend = Part("blend"), Rush = Part("rush"), RushEnd = Part("rushEnd"), RushX = Part("rushX", 0.5), RushY = Part("rushY", 0.5), Gyro = ReadGyro(c["gyro"]),
-                    Trail = ReadTrail(c["trail"]), FrameFollows = Yes(c["frameFollows"]), SpotFollows = Yes(c["spotFollows"])
+                    Speed = speed, SpeedEnd = last, Knots = knots, Join = join, Frames = Each(c["frames"], ReadFraming), Ends = Each(c["ends"], ReadFraming), Spots = Each(c["spots"], ReadPlacing), Smooth = Yes(c["smooth"]), Steady = steady, Blend = Part("blend"), Rush = Part("rush"), RushEnd = Part("rushEnd"), RushX = Part("rushX", 0.5), RushY = Part("rushY", 0.5), Gyro = ReadGyro(c["gyro"]), Wind = Part("wind"),
+                    Trail = ReadTrail(c["trail"]), FrameFollows = Yes(c["frameFollows"]), SpotFollows = Yes(c["spotFollows"]), Erased = erased
                 };
                 return Sound(made, made.TricksValid);
             }
             List<Clip> clips = [];
-            foreach (var c in Items(doc, "clips"))
-            {
-                clips.Add(ReadClip(c, true));
-                Hidden(c, unseen);
-            }
+            foreach (var c in Items(doc, "clips")) clips.Add(ReadClip(c, true));
             var ids = clips.Select(c => c.Id).ToHashSet();
             if (ids.Count != clips.Count) throw new FormatException();
             List<Layer> layers = [];
@@ -134,10 +132,9 @@ public static class Projekt
                 layers.Add(new(IsSound(l), ReadClip(c, !IsSound(l)))
                 {
                     Pane = pane,
-                    Id = Guid.Parse(Text(l["id"])!), Anchor = anchor, At = at, Limit = Number(l["limit"]) ?? 0, Row = (int?)Number(l["row"]), Locked = Yes(l["locked"]), Off = Yes(l["off"]), Guide = Yes(l["guide"]), Rest = l
+                    Id = Guid.Parse(Text(l["id"])!), Anchor = anchor, At = at, Limit = Number(l["limit"]) ?? 0, Row = (int?)Number(l["row"]), Locked = Yes(l["locked"]), Off = Yes(l["off"]), Guide = Yes(l["guide"]), Duck = Number(l["duck"]) ?? 0, Rest = l
                 });
-                Hidden(c, unseen);
-                if (Used(l["duck"])) unseen.Add("ściszanie muzyki pod mową");
+                if (layers[^1].Duck is not (>= 0 and <= 1)) throw new FormatException();
             }
             if (layers.Select(l => l.Id).Distinct().Count() != layers.Count) throw new FormatException();
             Pin ReadPin(JsonNode? p) => new(Guid.Parse(Text(p!["clip"])!), Number(p["src"])!.Value);
@@ -165,7 +162,8 @@ public static class Projekt
             var shape = Array.IndexOf(Shapes, Text(doc["format"]) ?? Shapes[0]);
             var fps = (int)(Number(doc["fps"]) ?? 30);
             if (shape < 0 || fps is not (30 or 60)) throw new FormatException();
-            if (Used(doc["chosen"])) unseen.Add("fragment wybrany do eksportu");
+            var piece = doc["chosen"] is JsonObject x ? new Fragment(Number(x["from"])!.Value, Number(x["to"])!.Value) : null;
+            if (piece?.Valid == false) throw new FormatException();
             // Files older than version 2 have no list of films, only the axis.
             var library = doc["sources"] is JsonArray ? Items(doc, "sources").Select(Known).ToList() : [];
             foreach (var c in clips) if (library.All(m => m.Path != c.Media.Path)) library.Add(c.Media);
@@ -176,18 +174,10 @@ public static class Projekt
             {
                 Taps = taps, Metro = metro,
                 Library = library, Music = songs, Layers = layers, Titles = titles, Marks = marks, Bars = bars, Name = Text(doc["name"]), Shape = (Shape)shape, Fps = fps,
-                Past = past, Four = Yes(doc["four"]), Suit = Yes(doc["suit"]), Locked = Yes(main?["locked"]), Hidden = Yes(main?["hidden"]), Silent = Yes(main?["silent"]), Rest = doc
+                Past = past, Chosen = piece, Four = Yes(doc["four"]), Suit = Yes(doc["suit"]), Locked = Yes(main?["locked"]), Hidden = Yes(main?["hidden"]), Silent = Yes(main?["silent"]), Rest = doc
             }, [.. unseen]);
         }
-        catch (Exception e) when (Broken(e)) { throw new Failure("To nie jest prawidłowy projekt Zmory."); }
-    }
-
-    static void Hidden(JsonObject c, SortedSet<string> unseen)
-    {
-        void Look(string what, params string[] keys) { if (keys.Any(k => Used(c[k]))) unseen.Add(what); }
-        Look("tłumienie wiatru", "wind");
-        if (Used(c["smooth"])) unseen.Add("płynne zwolnienie");
-        Look("usuwanie obiektów", "erased");
+        catch (Exception e) when (Broken(e)) { throw new Failure(Tr("To nie jest prawidłowy projekt Zmory.")); }
     }
 
     static ImmutableDictionary<string, T> Each<T>(JsonNode? n, Func<JsonObject, T> read) =>
@@ -220,6 +210,26 @@ public static class Projekt
         Put(o, "lost", t.Lost);
         return o;
     }
+    static readonly string[] Fillings = ["patch", "past", "drawn"];
+    static Erase ReadErase(JsonObject o)
+    {
+        var e = new Erase(Number(o["x"])!.Value, Number(o["y"])!.Value, Number(o["width"])!.Value, Number(o["height"])!.Value)
+        {
+            Id = Guid.Parse(Text(o["id"])!), Trail = ReadTrail(o["trail"]), Round = Yes(o["round"]), Angle = Number(o["angle"])!.Value, Soft = Number(o["soft"])!.Value, Grow = Number(o["grow"])!.Value,
+            Way = (Filling)Array.IndexOf(Fillings, Text(o["way"])), FromX = Number(o["fromX"])!.Value, FromY = Number(o["fromY"])!.Value
+        };
+        return Sound(e, e.Valid);
+    }
+    internal static JsonObject Write(Erase e)
+    {
+        var o = new JsonObject
+        {
+            ["id"] = Id(e.Id), ["x"] = e.X, ["y"] = e.Y, ["width"] = e.Width, ["height"] = e.Height, ["round"] = e.Round, ["angle"] = e.Angle, ["soft"] = e.Soft, ["grow"] = e.Grow,
+            ["way"] = Fillings[(int)e.Way], ["fromX"] = e.FromX, ["fromY"] = e.FromY
+        };
+        Put(o, "trail", e.Trail is { } t ? Write(t) : null);
+        return o;
+    }
     static Gyro? ReadGyro(JsonNode? n)
     {
         if (n is not JsonObject o) return null;
@@ -240,7 +250,7 @@ public static class Projekt
             Lut? lut = null;
             try { if (Locate(path, file) is { } there) lut = Lut.Load(there); }
             catch (Exception e) when (e is Failure or IOException or UnauthorizedAccessException) { }
-            if (lut == null) unseen.Add($"LUT {path[(path.LastIndexOf('/') + 1)..]} (brak pliku)");
+            if (lut == null) unseen.Add(Tr($"LUT {path[(path.LastIndexOf('/') + 1)..]} (brak pliku)"));
             return lut;
         }
         Wheel Turn(string k) => g[k] is JsonObject w ? new(Number(w["x"]) ?? 0, Number(w["y"]) ?? 0, Number(w["level"]) ?? 0) : default;
@@ -272,13 +282,86 @@ public static class Projekt
         ["id"] = s.Id, ["name"] = s.Name, ["grade"] = WriteGrade(s.Grade), ["grey"] = s.Grey, ["effects"] = new JsonObject(Effects.All.Select(x => KeyValuePair.Create(x.Key, (JsonNode?)x.Get(s.Effects))))
     };
 
+    // MARK: packing
+
+    const string Packed = "Media";
+    static readonly string[] Files = ["path", "lut", "inputLut"];
+    static void Walk(JsonNode? n, Action<JsonObject, string, string> met)
+    {
+        if (n is JsonArray a) foreach (var i in a) Walk(i, met);
+        if (n is not JsonObject o) return;
+        foreach (var k in Files) if (o[k] is JsonValue v && v.TryGetValue<string>(out var s)) met(o, k, s);
+        foreach (var (_, v) in o) Walk(v, met);
+    }
+    /// Every file named anywhere in a project.
+    internal static HashSet<string> Named(JsonObject doc)
+    {
+        HashSet<string> all = [];
+        Walk(doc, (_, _, s) => all.Add(s));
+        return all;
+    }
+    /// What the montage needs as it is now, without what only its older states used.
+    static List<(string Name, string? File)> Needed(JsonObject doc, string file)
+    {
+        var now = Copy(doc);
+        now.Remove("past");
+        return [.. Named(now).Order(StringComparer.Ordinal).Select(s => (s, Locate(s, file)))];
+    }
+    public static long PackSize(Montage m, string? home)
+    {
+        var file = home ?? Path.GetFullPath("x.lumora");
+        return Needed(Write(m, file), file).Select(x => x.File).OfType<string>().Distinct().Sum(f => new FileInfo(f).Length);
+    }
+
+    /// A folder with the project and copies of everything it needs, for another computer. As in Sprzatanie.swift.
+    public static void Pack(Montage m, string? home, string target, Action<int, int>? progress = null)
+    {
+        target = Path.GetFullPath(target);
+        if (Directory.Exists(target) || File.Exists(target)) throw new Failure(Tr("Folder o tej nazwie już istnieje. Wybierz inną nazwę."));
+        string name = Path.GetFileName(target), parent = Path.GetDirectoryName(target)!, file = Path.Combine(target, name + ".lumora");
+        var doc = Write(m, home ?? file);
+        var all = Needed(doc, home ?? file);
+        if (all.Find(x => x.File == null).Name is { } lost) throw new Failure(Tr($"Brakuje pliku {lost[(lost.LastIndexOf('/') + 1)..]}. Najpierw go wskaż."));
+        var files = all.Select(x => x.File!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var bytes = files.Sum(f => new FileInfo(f).Length) + 1_000_000_000;
+        if (Podklad.Free(parent) < bytes) throw new Failure(Tr($"Za mało miejsca. Potrzeba około {bytes / 1e9:0.0} GB."));
+        var work = Path.Combine(parent, "niepelne-" + Guid.NewGuid());
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(work, Packed));
+            Dictionary<string, string> names = new(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> taken = new(StringComparer.OrdinalIgnoreCase);
+            foreach (var f in files)
+            {
+                progress?.Invoke(names.Count + 1, files.Count);
+                var n = Path.GetFileName(f);
+                for (var k = 2; !taken.Add(n); k++) n = $"{Path.GetFileNameWithoutExtension(f)}-{k}{Path.GetExtension(f)}";
+                File.Copy(f, Path.Combine(work, Packed, n));
+                names[f] = Stored(Path.Combine(target, Packed, n));
+            }
+            var now = all.ToDictionary(x => x.Name, x => names[x.File!]);
+            Walk(doc, (o, k, s) => { if (now.TryGetValue(s, out var there)) o[k] = there; });
+            (doc["name"], doc["home"]) = (name.Length > 120 ? name[..120] : name, Stored(file));
+            Put(doc, Path.Combine(work, name + ".lumora"));
+            // A virus scanner may still be reading what has just been written.
+            for (var k = 0; ; k++)
+                try { Directory.Move(work, target); break; }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException && k < 10 && !Directory.Exists(target)) { Thread.Sleep(300); }
+        }
+        finally { if (Directory.Exists(work)) try { Directory.Delete(work, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
+    }
+
     // MARK: saving
 
     public static void Save(Montage m, string file)
     {
         file = Path.GetFullPath(file);
-        if (Path.GetExtension(file).ToLowerInvariant() != ".lumora") throw new Failure("Projekt musi mieć końcówkę .lumora.");
-        var doc = Write(m, file);
+        if (Path.GetExtension(file).ToLowerInvariant() != ".lumora") throw new Failure(Tr("Projekt musi mieć końcówkę .lumora."));
+        Put(Write(m, file), file);
+    }
+
+    static void Put(JsonObject doc, string file)
+    {
         var work = file + $".{Guid.NewGuid():N}.tmp";
         try
         {
@@ -286,6 +369,31 @@ public static class Projekt
             File.Move(work, file, true);
         }
         finally { File.Delete(work); }
+    }
+
+    /// The montage as a working copy: with its own name, and the project file it belongs to, if any.
+    internal static JsonObject Draft(Montage m, string? home, string file)
+    {
+        var doc = Write(m, home ?? file);
+        Put(doc, "name", m.Name);
+        if (home == null) doc.Remove("home");
+        return doc;
+    }
+    public static void SaveDraft(Montage m, string? home, string file) => Put(Draft(m, home, file), file);
+    /// The project file a working copy belongs to.
+    public static string? Home(JsonObject doc) => Text(doc["home"]) is { } h ? FromStored(h) : null;
+
+    /// The same montage. A film of the library gets a new number with every saving, and that says nothing.
+    public static bool Alike(JsonObject a, JsonObject b)
+    {
+        static JsonObject Bare(JsonObject doc)
+        {
+            doc = JsonNode.Parse(doc.ToJsonString())!.AsObject();
+            foreach (var k in new[] { "home", "version" }) doc.Remove(k);
+            foreach (var i in Items(doc, "sources").Concat(Items(doc, "music"))) i.Remove("id");
+            return doc;
+        }
+        return JsonNode.DeepEquals(Bare(a), Bare(b));
     }
 
     internal static JsonObject Write(Montage m, string file)
@@ -326,6 +434,7 @@ public static class Projekt
             o["locked"] = l.Locked;
             o["off"] = l.Off;
             o["guide"] = l.Guide;
+            o["duck"] = l.Duck;
             return o;
         })]);
         JsonObject WritePin(Pin p) => new() { ["clip"] = Id(p.Clip), ["src"] = p.Source };
@@ -342,6 +451,7 @@ public static class Projekt
             (o["id"], o["name"], o["pin"]) = (Id(k.Id), k.Name, WritePin(k.Pin));
             return o;
         })]);
+        Put(doc, "chosen", m.Chosen is { } part ? new JsonObject { ["from"] = part.From, ["to"] = part.To } : null);
         doc["bars"] = new JsonArray([.. m.Bars.Select(b =>
         {
             var o = Copy(b.Rest);
@@ -372,12 +482,13 @@ public static class Projekt
         if (all.Any(c => c.Blend > 0 || c.Rush > 0 || c.RushEnd > 0)) version = 7;
         if (all.Any(c => c.Grade is not { Vignette: 0, Grain: 0, Sharp: 0 } || c.GradeEnd != null)) version = 8;
         if (m.Titles.Count > 0 || m.Marks.Count > 0 || m.Music.Count > 0 || m.Clips.Any(c => c.Join != null) || m.Layers.Any(l => l.Pane != null)) version = 9;
-        if (m.Fps != 30 || all.Any(c => c.Grade.Log || c.Trail != null)) version = 10;
-        if (m.Four || m.Suit || m.Past.Count > 0 || m.Taps.Count > 0 || m.Metro != null || m.Layers.Any(l => l.Guide) || all.Any(c => !c.Ends.IsEmpty || c.Steady > 0)) version = 11;
+        if (m.Fps != 30 || all.Any(c => c.Grade.Log || c.Trail != null || c.Smooth)) version = 10;
+        if (m.Four || m.Suit || m.Past.Count > 0 || m.Taps.Count > 0 || m.Metro != null || m.Layers.Any(l => l.Guide || l.Duck > 0) || all.Any(c => !c.Ends.IsEmpty || c.Steady > 0 || c.Wind > 0)) version = 11;
         if (all.Any(c => c.Worn != null)) version = 12;
         if (all.Any(c => c.Grade.Profile == Profile.DLog || c.Grade.InputLutPath != null)) version = 13;
         if (m.Bars.Count > 0) version = 14;
-        if (m.Locked || m.Hidden || m.Silent || m.Layers.Any(l => l.Row != null || l.Locked || l.Off) || all.Any(c => !c.Knots.IsEmpty || !c.Spots.IsEmpty || c.Grade.Sharp > 0)) version = 16;
+        if (all.Any(c => c.Erased.Count > 0)) version = 15;
+        if (m.Locked || m.Hidden || m.Silent || m.Chosen != null || m.Layers.Any(l => l.Row != null || l.Locked || l.Off) || all.Any(c => !c.Knots.IsEmpty || !c.Spots.IsEmpty || c.Grade.Sharp > 0)) version = 16;
         if (m.Titles.Any(t => t.Behind) || m.Clips.Any(c => c.Join?.Kind >= Pass.Whip) || all.Any(c => c.Tricks.Count > 0)) version = 17;
         if (all.Any(c => c.Gyro != null)) version = 18;
         doc["version"] = Math.Max(version, (int)(Number(m.Rest?["version"]) ?? 1));
@@ -399,8 +510,9 @@ public static class Projekt
         o["start"] = c.Start;
         o["end"] = c.End;
         (o["volume"], o["muted"], o["fadeIn"], o["fadeOut"]) = (c.Volume, c.Muted, Math.Min(c.FadeIn, c.Length), Math.Min(c.FadeOut, c.Length));
-        (o["speed"], o["speedEnd"], o["steady"]) = (c.Speed, c.SpeedEnd, c.Steady);
+        (o["speed"], o["speedEnd"], o["steady"], o["wind"]) = (c.Speed, c.SpeedEnd, c.Steady, c.Wind);
         (o["blend"], o["rush"], o["rushEnd"], o["rushX"], o["rushY"]) = (c.Blend, c.Rush, c.RushEnd, c.RushX, c.RushY);
+        o["smooth"] = c.Smooth;
         o["knots"] = new JsonArray([.. c.Knots.Select(k => new JsonObject { ["at"] = k.At, ["speed"] = k.Speed })]);
         Put(o, "join", c.Join is { } j ? new JsonObject { ["kind"] = Passes[(int)j.Kind], ["length"] = j.Length } : null);
         o["frames"] = new JsonObject(c.Frames.Select(f => KeyValuePair.Create(f.Key, (JsonNode?)Write(f.Value))));
@@ -409,6 +521,7 @@ public static class Projekt
         Put(o, "gyro", c.Gyro is { } g ? Write(g) : null);
         Put(o, "trail", c.Trail is { } t ? Write(t) : null);
         (o["frameFollows"], o["spotFollows"]) = (c.FrameFollows, c.SpotFollows);
+        o["erased"] = new JsonArray([.. c.Erased.Select(Write)]);
         o["grade"] = WriteGrade(c.Grade);
         // The Mac takes either a profile or the maker's table, and both ends of a changing colour built alike.
         Put(o, "gradeEnd", c.GradeEnd is { } end ? WriteGrade(end) : null);

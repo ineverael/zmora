@@ -23,10 +23,10 @@ static class Look
     public static TextBlock Heading(string text) => new() { Text = text.ToUpper(System.Globalization.CultureInfo.GetCultureInfo("pl")), Style = Style("Heading") };
     public static TextBlock Small(string text) => new() { Text = text, Style = Style("Small"), TextWrapping = TextWrapping.Wrap };
     public static Border Rule() => new() { Height = 1, Background = Brush("Line"), Margin = new(0, 2, 0, 2) };
-    public static StackPanel Row(params UIElement[] parts)
+    public static StackPanel Row(params UIElement?[] parts)
     {
         var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        foreach (var x in parts) p.Children.Add(x);
+        foreach (var x in parts) if (x != null) p.Children.Add(x);
         return p;
     }
     public static Button Key(string text, Action act, string? hint = null, bool enabled = true)
@@ -88,7 +88,7 @@ sealed partial class Segments : Grid
             var on = i == chosen;
             if (on) (all[i].Background, all[i].Foreground) = (Look.Brush(small ? "SteelFace" : "CopperFace"), Look.Brush("Dark"));
             else { all[i].ClearValue(Control.BackgroundProperty); all[i].ClearValue(Control.ForegroundProperty); }
-            AutomationProperties.SetItemStatus(all[i], on ? "wybrane" : "");
+            AutomationProperties.SetItemStatus(all[i], on ? Tr("wybrane") : "");
         }
     }
 }
@@ -146,8 +146,8 @@ sealed partial class Dial : UserControl
         Canvas.SetTop(body, 8);
         face.Children.Add(body);
         face.Children.Add(new Line { X1 = 24, Y1 = 18, X2 = 24, Y2 = 10, Stroke = Look.Grey(0.93), StrokeThickness = 2.5, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, RenderTransform = turn });
-        ToolTipService.SetToolTip(face, "Przeciągnij w górę lub w dół. Shift spowalnia. Dwuklik przywraca ustawienie domyślne. Zatrzymaj kursor na pokrętle, aby kręcić kółkiem myszy.");
-        ToolTipService.SetToolTip(place, "Kliknij, aby wpisać wartość");
+        ToolTipService.SetToolTip(face, Tr("Przeciągnij w górę lub w dół. Shift spowalnia. Dwuklik przywraca ustawienie domyślne. Zatrzymaj kursor na pokrętle, aby kręcić kółkiem myszy."));
+        ToolTipService.SetToolTip(place, Tr("Kliknij, aby wpisać wartość"));
         var name = new TextBlock { Text = Title, FontSize = 11.5, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         place.Child = number;
         Content = new StackPanel { Spacing = 1, HorizontalAlignment = HorizontalAlignment.Stretch, Children = { face, name, place } };
@@ -305,7 +305,7 @@ public sealed partial class Kant : Grid
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         Children.Add(line);
         Upright = true;
-        ToolTipService.SetToolTip(this, "Przeciągnij, aby zmienić rozmiar. Dwuklik przywraca domyślny.");
+        ToolTipService.SetToolTip(this, Tr("Przeciągnij, aby zmienić rozmiar. Dwuklik przywraca domyślny."));
         // Measured against the window, because the border itself moves.
         PointerPressed += (_, e) => { if (CapturePointer(e.Pointer)) from = e.GetCurrentPoint(null).Position; };
         PointerMoved += (_, e) =>
@@ -348,8 +348,8 @@ public sealed partial class Miernik : Grid
         lamp.Fill = Look.Grey(0.2);
         lamp.Tapped += (_, _) => lamp.Fill = Look.Grey(0.2);
         bars.SizeChanged += (_, _) => Lay();
-        AutomationProperties.SetName(this, "Miernik głośności");
-        ToolTipService.SetToolTip(this, "Szczyt głośności lewego i prawego kanału podczas odtwarzania. Czerwona lampka: przesterowanie.");
+        AutomationProperties.SetName(this, Tr("Miernik głośności"));
+        ToolTipService.SetToolTip(this, Tr("Szczyt głośności lewego i prawego kanału podczas odtwarzania. Czerwona lampka: przesterowanie."));
     }
 
     double Y(double db) => bars.ActualHeight * (1 - Math.Clamp((db - Bottom) / (Top - Bottom), 0, 1));

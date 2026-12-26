@@ -114,6 +114,13 @@ static class FilmTest
             var seen = Number(First(karta, At("kroki.mp4"), n / 30.0 + 0.001, new()));
             Check.That(Math.Abs(seen - n) < 0.4, $"przewinięcie do klatki {n}, widać {seen:0.0}");
         }
+        // Close to every key frame, which is decoded before it is seen.
+        Make("gesto.mp4", $"{Steps} -c:v libx264 -crf 1 -g 15 -bf 6 -b_strategy 0 -sc_threshold 0 -colorspace bt709");
+        for (var n = 0; n < 60; n++)
+        {
+            var seen = Number(First(karta, At("gesto.mp4"), n / 30.0 + 0.001, new()));
+            Check.That(Math.Abs(seen - n) < 0.4, $"klatka {n} przy kluczowej, widać {seen:0.0}");
+        }
         Check.That(Math.Abs(Number(First(karta, At("kroki.mp4"), 2, new())) - 59) < 0.4, "koniec filmu");
         Console.WriteLine("OK • przewijanie co do klatki");
     }
@@ -125,12 +132,13 @@ static class FilmTest
         Make("cisza.mp4", $"{Steps} -c:v libx264 -crf 1 -colorspace bt709");
         Clip a = new(Nagranie.Probe(At("a.mp4")), new()), b = new(Nagranie.Probe(At("cisza.mp4")), new() { Saturation = -1 });
         var m = new Montage([b, a, b]);
-        foreach (var (d, processor) in new[] { (new Delivery(false, false), false), (new(true, true), false), (new(false, false), true), (new(false, true), true) })
+        foreach (var (d, way) in new[] { (new Delivery(false, false), 0), (new(true, true), 0), (new(false, false), 1), (new(false, true), 1), (new(false, false), 2), (new(false, true), 2) })
         {
-            Eksport.ProcessorOnly = processor;
+            (Koder.WindowsOnly, Koder.ProcessorOnly) = (way == 1, way == 2);
             var path = At($"gotowy-{d.Hevc}.mp4");
             var name = Eksport.Run(m, path, d);
             var back = Nagranie.Probe(path);
+            if (way == 2) Check.That(name == (d.Hevc ? "libkvazaar" : "h264_mf"), "koder na procesor: " + name);
             Check.That(back.HasAudio && Math.Abs(back.Duration - 6) < 0.05 && back.Fps is > 29.9 and < 30.1, $"plik {back}");
             foreach (var n in new[] { 0, 45, 60, 75, 119, 121, 179 })
             {
@@ -142,9 +150,9 @@ static class FilmTest
             using (var s = new Sciezka(back, 0)) s.Read(pcm);
             int first = Array.FindIndex(pcm, v => Math.Abs(v) > 0.03) / 2, last = Array.FindLastIndex(pcm, v => Math.Abs(v) > 0.03) / 2;
             Check.That(Math.Abs(first / 48000.0 - 3) < 0.02 && Math.Abs(last / 48000.0 - 4) < 0.03, $"{name}: dźwięk od {first / 48000.0:0.000} do {last / 48000.0:0.000} s");
-            Console.WriteLine($"OK • eksport {name}: {back.Width} × {back.Height}, klatki i dźwięk na swoich miejscach");
+            Console.WriteLine($"OK • eksport {name}{(way == 2 ? " (procesor)" : "")}: {back.Width} × {back.Height}, klatki i dźwięk na swoich miejscach");
         }
-        Eksport.ProcessorOnly = false;
+        Koder.ProcessorOnly = false;
         var refused = false;
         try { Eksport.Run(m, At("a.mp4"), new(false, false)); } catch (Failure) { refused = true; }
         Check.That(refused, "eksport na oryginał");
@@ -249,7 +257,7 @@ static class FilmTest
         var told = false;
         try { Loud(lost, 1.5, true); } catch (Failure) { told = true; }
         Check.That(told, "eksport bez utworu nic nie powiedział");
-        Eksport.Run(fades, At("muzyka.mp4"), new(false, false));
+        Eksport.Run(fades, At("muzyka.mp4"), new(false, false) { Even = false });
         var pcm = new float[4 * Sciezka.Rate * 2];
         using (var s = new Sciezka(Nagranie.Probe(At("muzyka.mp4")), 0)) s.Read(pcm);
         double Top(double t) => pcm.AsSpan((int)(t * Sciezka.Rate) * 2, 1920).ToArray().Max(v => Math.Abs(v));
@@ -326,8 +334,8 @@ static class FilmTest
     {
         Clip a = new(Nagranie.Probe(At("a.mp4")), new()), lost = a with { Media = a.Media with { Path = At("nie-ma.mp4") } };
         using var player = new Odtwarzacz();
-        // Every clip of a montage has its own number.
-        static Montage Of(params Clip[] all) => new([.. all.Select(c => c with { Id = Guid.NewGuid() })]);
+        // Every clip of a montage has its own number. Without sound: nobody wants to hear the test tone.
+        static Montage Of(params Clip[] all) => new([.. all.Select(c => c with { Id = Guid.NewGuid(), Volume = 0 })]);
         var told = "";
         player.Problem += t => told = t;
         void Wait(Func<bool> ready, double seconds, string what)

@@ -54,15 +54,15 @@ public sealed class Vault : IKeyBox
             Marshal.Copy(b, 0, blob, b.Length);
             // A generic key that stays on this computer.
             var c = new Credential { Type = 1, TargetName = Target(name), BlobSize = (uint)b.Length, Blob = blob, Persist = 2, UserName = name };
-            if (!CredWriteW(ref c, 0)) throw new Failure("Windows nie przyjął klucza. Spróbuj ponownie.");
+            if (!CredWriteW(ref c, 0)) throw new Failure(Tr("Windows nie przyjął klucza. Spróbuj ponownie."));
         }
         finally { Marshal.FreeHGlobal(blob); }
     }
     public static string Clean(string raw, bool anthropic)
     {
         var k = raw.Trim();
-        if (k.Length is < 20 or > 400 || k.Any(c => c is <= ' ' or >= '\x7F')) throw new Failure("To nie wygląda na klucz API.");
-        if (!k.StartsWith("sk-") || k.StartsWith("sk-ant-") != anthropic) throw new Failure($"To nie jest klucz {(anthropic ? "Anthropic" : "OpenAI")}.");
+        if (k.Length is < 20 or > 400 || k.Any(c => c is <= ' ' or >= '\x7F')) throw new Failure(Tr("To nie wygląda na klucz API."));
+        if (!k.StartsWith("sk-") || k.StartsWith("sk-ant-") != anthropic) throw new Failure(Tr($"To nie jest klucz {(anthropic ? "Anthropic" : "OpenAI")}."));
         return k;
     }
 }

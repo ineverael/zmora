@@ -37,10 +37,12 @@ sealed class Osoby(Karta karta, bool final, Action? ready) : IDisposable
     // The network works best on pictures 400 to 500 points wide, and sharpens the edges on the larger one.
     static float Ratio((int W, int H) size) => Math.Max(size.W, size.H) > 640 ? 0.5f : 0.6f;
 
+    /// The user fetches it, so it may not be there yet.
+    public static string Model { get; set; } = Path.Combine(AppContext.BaseDirectory, "modele", "rvm_mobilenetv3_fp32.onnx");
+
     static InferenceSession Open((int W, int H) size)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "modele", "rvm_mobilenetv3_fp32.onnx");
-        if (!File.Exists(path)) throw new Failure("Brakuje pliku modele\\rvm_mobilenetv3_fp32.onnx obok programu, a bez niego nie da się znaleźć osoby.");
+        var path = Model;
         using var o = new SessionOptions { LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR };
         if (onCard)
             try
@@ -92,6 +94,7 @@ sealed class Osoby(Karta karta, bool final, Action? ready) : IDisposable
     public ID3D11ShaderResourceView? Mask(ID3D11ShaderResourceView picture, int width, int height, Box seen, object who, double t, object stamp)
     {
         if (seen.Width <= 8 || seen.Height <= 8) return null;
+        if (!File.Exists(Model)) return final ? throw new Failure(Tr("Do znajdowania osób potrzebny jest model AI. Pobierz go raz: wybierz ujęcie i kliknij „Śledź osobę”.")) : null;
         // The nearest of a few shapes. Being a little stretched does the network no harm.
         var shape = shapes.MinBy(x => Math.Abs(Math.Log(x * seen.Height / seen.Width)));
         int side = final ? 1024 : 640, w = shape >= 1 ? side : (int)(side * shape), h = shape >= 1 ? (int)(side / shape) : side;
@@ -150,6 +153,7 @@ sealed class Osoby(Karta karta, bool final, Action? ready) : IDisposable
     }
 
     (byte[] P, int W, int H) found;     // the newest mask
+    int looks;
 
     /// The largest person in one picture, in parts of it. A speck is nobody.
     public Box? Largest(Karta karta, Action<ID3D11RenderTargetView> draw, int w, int h)
@@ -158,7 +162,8 @@ sealed class Osoby(Karta karta, bool final, Action? ready) : IDisposable
         using var target = karta.Device.CreateRenderTargetView(texture);
         using var view = karta.Device.CreateShaderResourceView(texture);
         draw(target);
-        Mask(view, w, h, new(0, 0, w, h), "one", 0, 0);
+        // Every picture stands alone, so nothing is remembered from the one before.
+        Mask(view, w, h, new(0, 0, w, h), "one", looks++, 0);
         var (p, a, b) = found;
         var left = p.Select(v => v >= 128).ToArray();
         (int Count, int X0, int Y0, int X1, int Y1) best = default;

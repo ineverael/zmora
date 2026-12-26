@@ -38,10 +38,10 @@ public sealed unsafe class Nagranie : IDisposable
             if (picture >= 0) return Describe(f, path, picture);
             // Music. A cover inside the file is not a film.
             var n = ffmpeg.av_find_best_stream(f, AVMediaType.AVMEDIA_TYPE_AUDIO, -1, -1, null, 0);
-            if (n < 0) throw new Failure("Ten plik nie ma obrazu ani dźwięku.");
+            if (n < 0) throw new Failure(Tr("Ten plik nie ma obrazu ani dźwięku."));
             var s = f->streams[n];
             var duration = s->duration > 0 ? s->duration * ffmpeg.av_q2d(s->time_base) : f->duration / (double)ffmpeg.AV_TIME_BASE;
-            if (!(duration > 0)) throw new Failure("Plik nie podaje swojej długości.");
+            if (!(duration > 0)) throw new Failure(Tr("Plik nie podaje swojej długości."));
             var start = s->start_time == ffmpeg.AV_NOPTS_VALUE ? 0 : s->start_time * ffmpeg.av_q2d(s->time_base);
             return new(path, 0, 0, duration, 0, 0, Transfer.Sdr, true, ffmpeg.avcodec_get_name(s->codecpar->codec_id), start);
         }
@@ -51,9 +51,9 @@ public sealed unsafe class Nagranie : IDisposable
     internal static AVFormatContext* Open(string path)
     {
         AVFormatContext* f = null;
-        Av.Check(ffmpeg.avformat_open_input(&f, path, null, null), $"Nie można otworzyć pliku {Path.GetFileName(path)}.");
+        Av.Check(ffmpeg.avformat_open_input(&f, path, null, null), Tr($"Nie można otworzyć pliku {Path.GetFileName(path)}."));
         var code = ffmpeg.avformat_find_stream_info(f, null);
-        if (code < 0) { ffmpeg.avformat_close_input(&f); Av.Check(code, $"Nie można odczytać pliku {Path.GetFileName(path)}."); }
+        if (code < 0) { ffmpeg.avformat_close_input(&f); Av.Check(code, Tr($"Nie można odczytać pliku {Path.GetFileName(path)}.")); }
         return f;
     }
 
@@ -63,7 +63,7 @@ public sealed unsafe class Nagranie : IDisposable
         return s >= 0 && (f->streams[s]->disposition & ffmpeg.AV_DISPOSITION_ATTACHED_PIC) != 0 ? -1 : s;
     }
 
-    static int Best(AVFormatContext* f) => Picture(f) is >= 0 and var s ? s : throw new Failure("Ten plik nie ma obrazu.");
+    static int Best(AVFormatContext* f) => Picture(f) is >= 0 and var s ? s : throw new Failure(Tr("Ten plik nie ma obrazu."));
 
     static Media Describe(AVFormatContext* f, string path, int stream)
     {
@@ -77,12 +77,12 @@ public sealed unsafe class Nagranie : IDisposable
             if (double.IsFinite(angle)) turn = ((int)Math.Round(-angle / 90) * 90 % 360 + 360) % 360;
         }
         double width = p->width, height = p->height;
-        if (width < 2 || height < 2) throw new Failure("Ten plik nie ma obrazu.");
+        if (width < 2 || height < 2) throw new Failure(Tr("Ten plik nie ma obrazu."));
         if (s->sample_aspect_ratio is { num: > 0, den: > 0 } a) width *= (double)a.num / a.den;
         if (turn is 90 or 270) (width, height) = (height, width);
         var fps = s->avg_frame_rate.num > 0 ? ffmpeg.av_q2d(s->avg_frame_rate) : 30;
         var duration = s->duration > 0 ? s->duration * ffmpeg.av_q2d(s->time_base) : f->duration / (double)ffmpeg.AV_TIME_BASE;
-        if (!(duration > 0)) throw new Failure("Plik nie podaje długości filmu.");
+        if (!(duration > 0)) throw new Failure(Tr("Plik nie podaje długości filmu."));
         var transfer = p->color_trc switch
         {
             AVColorTransferCharacteristic.AVCOL_TRC_ARIB_STD_B67 => Transfer.Hlg,
@@ -98,21 +98,24 @@ public sealed unsafe class Nagranie : IDisposable
         };
     }
 
-    public Nagranie(Karta karta, string path)
+    public Nagranie(Karta karta, string path) : this(karta, path, null) { }
+    /// A file made from a recording keeps the times of the recording, and does not begin at its beginning.
+    internal Nagranie(Karta karta, Media known) : this(karta, known.Path, Podklad.Made(known.Path) ? known : null) { }
+    Nagranie(Karta karta, string path, Media? known)
     {
         this.karta = karta;
         try
         {
             file = Open(path);
             stream = Best(file);
-            Media = Describe(file, path, stream);
+            Media = known ?? Describe(file, path, stream);
             var s = file->streams[stream];
             unit = s->time_base;
             for (var i = 0; i < file->nb_streams; i++) if (i != stream) file->streams[i]->discard = AVDiscard.AVDISCARD_ALL;
             var decoder = ffmpeg.avcodec_find_decoder(s->codecpar->codec_id);
-            if (decoder == null) throw new Failure($"Zmora nie zna kodeka {Media.Codec}.");
+            if (decoder == null) throw new Failure(Tr($"Zmora nie zna kodeka {Media.Codec}."));
             codec = ffmpeg.avcodec_alloc_context3(decoder);
-            Av.Check(ffmpeg.avcodec_parameters_to_context(codec, s->codecpar), "Nie można przygotować dekodera.");
+            Av.Check(ffmpeg.avcodec_parameters_to_context(codec, s->codecpar), Tr("Nie można przygotować dekodera."));
             codec->pkt_timebase = unit;
             // FFmpeg takes the graphics card when it knows the format, and the processor for the rest, such as ProRes.
             codec->hw_device_ctx = ffmpeg.av_buffer_ref(karta.Hardware);
@@ -126,7 +129,7 @@ public sealed unsafe class Nagranie : IDisposable
                 AVCodecID.AV_CODEC_ID_HEVC or AVCodecID.AV_CODEC_ID_AV1 or AVCodecID.AV_CODEC_ID_VP9 => bits->comp[0].depth <= 10,
                 _ => false
             } ? 1 : 0;
-            Av.Check(ffmpeg.avcodec_open2(codec, decoder, null), $"Nie można otworzyć dekodera {Media.Codec}.");
+            Av.Check(ffmpeg.avcodec_open2(codec, decoder, null), Tr($"Nie można otworzyć dekodera {Media.Codec}."));
         }
         catch { Dispose(); throw; }
     }
@@ -138,8 +141,19 @@ public sealed unsafe class Nagranie : IDisposable
     {
         t = Math.Clamp(t, 0, Media.Duration);
         var at = (long)((t + Media.Start) / ffmpeg.av_q2d(unit));
-        Av.Check(ffmpeg.av_seek_frame(file, stream, at, ffmpeg.AVSEEK_FLAG_BACKWARD), "Nie można przewinąć filmu.");
+        var second = (long)(1 / ffmpeg.av_q2d(unit));
+        ffmpeg.av_packet_unref(packet);
+        for (long from = at, step = second / 2; ; from -= step, step *= 2)
+        {
+            Av.Check(ffmpeg.av_seek_frame(file, stream, from, ffmpeg.AVSEEK_FLAG_BACKWARD), Tr("Nie można przewinąć filmu."));
+            // FFmpeg looks at the times of decoding, so it may stop at a key frame that is seen only after the moment asked for.
+            while (ffmpeg.av_read_frame(file, packet) >= 0 && packet->stream_index != stream) ffmpeg.av_packet_unref(packet);
+            if (packet->data == null || packet->pts == ffmpeg.AV_NOPTS_VALUE || packet->pts <= at || from <= Media.Start / ffmpeg.av_q2d(unit)) break;
+            ffmpeg.av_packet_unref(packet);
+        }
         ffmpeg.avcodec_flush_buffers(codec);
+        if (packet->data != null) ffmpeg.avcodec_send_packet(codec, packet);
+        ffmpeg.av_packet_unref(packet);
         ffmpeg.av_frame_unref(last);
         ending = given = false;
         SkipUntil = t;
@@ -165,7 +179,7 @@ public sealed unsafe class Nagranie : IDisposable
                 given = true;
                 return Copy(last);
             }
-            Av.Check(code, "Uszkodzona klatka filmu.");
+            Av.Check(code, Tr("Uszkodzona klatka filmu."));
             var length = frame->duration > 0 ? frame->duration * ffmpeg.av_q2d(unit) : 1 / Media.Fps;
             if (Time(frame) + length <= SkipUntil + 0.0005)
             {
@@ -240,7 +254,7 @@ public sealed unsafe class Nagranie : IDisposable
         plain->color_range = f->color_range;
         plain->color_primaries = f->color_primaries;
         plain->color_trc = f->color_trc;
-        Av.Check(ffmpeg.sws_scale_frame(sws, plain, f), "Nie można przygotować klatki.");
+        Av.Check(ffmpeg.sws_scale_frame(sws, plain, f), Tr("Nie można przygotować klatki."));
 
         var p = karta.Take(w, h, deep);
         p.Codes = new(default, false, deep);

@@ -58,6 +58,7 @@ public sealed partial class Okno : IAssistantHost
     void StartAssistant()
     {
         Rules.Changed += ShowAssistant;
+        sounds.Allowed = notes["dzwieki"] != null;
         Closed += (_, _) =>
         {
             aiWindow?.Close();
@@ -80,8 +81,8 @@ public sealed partial class Okno : IAssistantHost
     Reach IAssistantHost.Reach()
     {
         var r = new Reach(montage, ScopeRange, Shared);
-        if (montage.Clips.Count == 0 && r.Films.Count + r.Tunes.Count == 0) throw new Failure("Oś montażu jest pusta. Użytkownik musi ułożyć ujęcia albo zaznaczyć filmy w zakładce AI w części „Filmy do przejrzenia” albo „Muzyka do przejrzenia”.");
-        if (grab != null || !ProjectButton.IsEnabled) throw new Failure("Zmora właśnie przygotowuje montaż. Spróbuj za kilka sekund.");
+        if (montage.Clips.Count == 0 && r.Films.Count + r.Tunes.Count == 0) throw new Failure(Tr("Oś montażu jest pusta. Użytkownik musi ułożyć ujęcia albo zaznaczyć filmy w zakładce AI w części „Filmy do przejrzenia” albo „Muzyka do przejrzenia”."));
+        if (grab != null || !ProjectButton.IsEnabled) throw new Failure(Tr("Zmora właśnie przygotowuje montaż. Spróbuj za kilka sekund."));
         return r;
     }
     /// The user's switch. It stays as they left it, also after Zmora is opened again.
@@ -91,9 +92,43 @@ public sealed partial class Okno : IAssistantHost
     IReadOnlyList<LutShelf.Item> IAssistantHost.Luts { get { ReadLuts(); return Luts; } }
     StyleShelf IAssistantHost.Styles => styles;
     Habits IAssistantHost.Habits => Rules;
+    internal readonly SoundShelf sounds = new(System.IO.Path.Combine(Store, "Dzwieki"));
+    SoundShelf IAssistantHost.Sounds => sounds;
+    /// Off until the user allows it.
+    internal bool SoundsAllowed { get => sounds.Allowed; set { sounds.Allowed = value; notes["dzwieki"] = value ? "tak" : null; ShowAssistant(); } }
+    internal (string Words, IReadOnlyList<SoundShelf.Found> List) Answers { get; private set; } = ("", []);
+    void IAssistantHost.Found(IReadOnlyList<SoundShelf.Found> list, string words) { Answers = (words, list); ShowAssistant(); }
+    /// The sound that is coming or playing, and why the last one did not play.
+    internal string? Heeded { get; private set; }
+    internal bool Fetching { get; private set; }
+    internal string Unheard { get; private set; } = "";
+    internal async void Listen(SoundShelf.Found f)
+    {
+        var same = Heeded == f.Label;
+        StopSong();
+        (Heeded, Fetching, Unheard) = (same ? null : f.Label, !same, "");
+        ShowAssistant();
+        if (same) return;
+        try
+        {
+            var m = await sounds.Bring(f.Sound);
+            if (Heeded != f.Label || gone) return;
+            CloseSource();
+            PlaySong(m);
+            Heeded = song == null ? null : f.Label;
+        }
+        catch (Failure e)
+        {
+            if (Heeded != f.Label) return;
+            (Heeded, Unheard) = (null, e.Message == SoundShelf.Refusal ? Tr("Najpierw włącz „Pozwól szukać dźwięków w internecie”.") : e.Message);
+        }
+        Fetching = false;
+        ShowAssistant();
+    }
+
     void IAssistantHost.Receive(Proposal p)
     {
-        if (montage != p.Base) throw new Failure("Montaż się zmienił. Odczytaj go ponownie.");
+        if (montage != p.Base) throw new Failure(Tr("Montaż się zmienił. Odczytaj go ponownie."));
         (Offered, decision) = (p, (p.Id, Proposal.State.Czeka));
         Pick(p.Parts.ToHashSet());
     }
@@ -109,7 +144,7 @@ public sealed partial class Okno : IAssistantHost
     Task<JsonObject> FromOutside(string tool, JsonObject fields)
     {
         var done = new TaskCompletionSource<JsonObject>();
-        if (!DispatcherQueue.TryEnqueue(async () => done.TrySetResult(await Helper.Call(tool, fields)))) done.TrySetResult(Assistant.Failed("Zmora się zamyka."));
+        if (!DispatcherQueue.TryEnqueue(async () => done.TrySetResult(await Helper.Call(tool, fields)))) done.TrySetResult(Assistant.Failed(Tr("Zmora się zamyka.")));
         return done.Task;
     }
     internal void Link(bool want)
@@ -131,7 +166,7 @@ public sealed partial class Okno : IAssistantHost
     }
     void Unserve() { server?.Dispose(); server = null; }
 
-    internal static readonly string[] Clients = ["Konfiguracja JSON dla Claude", "Polecenie dla Claude Code", "Wpis dla Codex"];
+    internal static string[] Clients => [Tr("Konfiguracja JSON dla Claude"), Tr("Polecenie dla Claude Code"), Tr("Wpis dla Codex")];
     internal void CopyLink(int k)
     {
         var me = Environment.ProcessPath!;
@@ -141,7 +176,7 @@ public sealed partial class Okno : IAssistantHost
             1 => $"claude mcp add --scope user lumora -- \"{me}\" --mcp",
             _ => $"[mcp_servers.lumora]\ncommand = '{me}'\nargs = [\"--mcp\"]"
         });
-        Did("Skopiowano: " + Clients[k]);
+        Did(Tr("Skopiowano: ") + Clients[k]);
     }
     internal static void Copy(string text)
     {
@@ -167,7 +202,7 @@ public sealed partial class Okno : IAssistantHost
     {
         if (Offered is not { } p || montage == p.Base) return;
         Settle(p, Proposal.State.Niewazna);
-        Did("Propozycja straciła ważność, bo montaż się zmienił.");
+        Did(Tr("Propozycja straciła ważność, bo montaż się zmienił."));
     }
     void Settle(Proposal p, Proposal.State s)
     {
@@ -180,14 +215,14 @@ public sealed partial class Okno : IAssistantHost
         if (!yes)
         {
             Settle(whole, Proposal.State.Odrzucona);
-            Did("Odrzucono: " + whole.Title);
-            Talk.Mention($"Użytkownik odrzucił propozycję „{whole.Title}”.");
+            Did(Tr("Odrzucono: ") + whole.Title);
+            Talk.Mention(Tr($"Użytkownik odrzucił propozycję „{whole.Title}”."));
             return;
         }
         if (grab != null || montage != whole.Base || Picked is not { } p) return;
         if (p.Result.Breaks(p.Base)) { Tell(Montage.Shut, InfoBarSeverity.Informational); return; }
         skipped = [.. whole.Parts.Where(k => !Wanted.Contains(k))];
-        var left = skipped.Count == 0 ? "" : " Bez: " + string.Join("; ", skipped.Select(k => Change.Title(k).ToLowerInvariant())) + ".";
+        var left = skipped.Count == 0 ? "" : Tr(" Bez: ") + string.Join("; ", skipped.Select(k => Tr(Change.Title(k)).ToLowerInvariant())) + ".";
         Settle(whole, Proposal.State.Przyjeta);
         CloseSource();
         player?.Pause();
@@ -195,22 +230,22 @@ public sealed partial class Okno : IAssistantHost
         foreach (var s in p.Keeps)
             try { styles.Save(s); }
             catch (Exception e) when (e is Failure or IOException or UnauthorizedAccessException) { Tell(e.Message, InfoBarSeverity.Warning); }
-        Did("Zastosowano: " + p.Title + (left == "" ? "" : "." + left));
-        Talk.Mention($"Użytkownik zastosował propozycję „{p.Title}”.{left}");
+        Did(Tr("Zastosowano: ") + p.Title + (left == "" ? "" : "." + left));
+        Talk.Mention(Tr($"Użytkownik zastosował propozycję „{p.Title}”.{left}"));
     }
     internal async Task CompareProposal()
     {
         if (Picked is not { } p) return;
         var words = new StackPanel { Spacing = 6, Children = { Called(p.Title), Look.Small(p.Reason) } };
         foreach (var l in p.Shown) words.Children.Add(new TextBlock { Text = l, FontSize = 12, TextWrapping = TextWrapping.Wrap });
-        var answer = await SideBySide(() => Task.FromResult((p.Base, p.Result)), "Po", words, "Zastosuj", "Odrzuć", "Wróć");
+        var answer = await SideBySide(() => Task.FromResult((p.Base, p.Result)), Tr("Po"), words, Tr("Zastosuj"), Tr("Odrzuć"), Tr("Wróć"));
         if (answer != ContentDialogResult.None) Decide(p.Id, answer == ContentDialogResult.Primary);
     }
 
     internal void KeptHabit(string? text)
     {
-        Did(text == null ? "Zasada nie została zapamiętana." : "Zapamiętano: " + text);
-        Talk.Mention(text == null ? "Użytkownik nie chce zapamiętać tej zasady." : $"Użytkownik zapamiętał zasadę „{text}”.");
+        Did(text == null ? Tr("Zasada nie została zapamiętana.") : Tr("Zapamiętano: ") + text);
+        Talk.Mention(text == null ? Tr("Użytkownik nie chce zapamiętać tej zasady.") : Tr($"Użytkownik zapamiętał zasadę „{text}”."));
     }
 
     // MARK: history
@@ -219,10 +254,10 @@ public sealed partial class Okno : IAssistantHost
     {
         var words = new StackPanel { Spacing = 6, Children = { Called(e.Title) } };
         foreach (var l in e.Lines) words.Children.Add(new TextBlock { Text = l, FontSize = 12, TextWrapping = TextWrapping.Wrap });
-        if (e.Tinted.Count == 0) words.Children.Add(Look.Small("Ta zmiana nie dotyczyła koloru."));
+        if (e.Tinted.Count == 0) words.Children.Add(Look.Small(Tr("Ta zmiana nie dotyczyła koloru.")));
         var now = montage;
         var where = file;
-        var answer = await SideBySide(async () => (await Task.Run(() => Montage.Before(e, where, now)), now), "Teraz", words, e.Tinted.Count == 0 ? "" : "Przywróć kolor sprzed tej zmiany", "", "Zamknij");
+        var answer = await SideBySide(async () => (await Task.Run(() => Montage.Before(e, where, now)), now), Tr("Teraz"), words, e.Tinted.Count == 0 ? "" : Tr("Przywróć kolor sprzed tej zmiany"), "", Tr("Zamknij"));
         if (answer == ContentDialogResult.Primary) await Uncolour(e);
     }
     internal async Task Uncolour(Past e)
@@ -235,7 +270,7 @@ public sealed partial class Okno : IAssistantHost
             if (montage != now) return;
             var next = now.Uncolour(e, was, out var n);
             if (n > 0) Edit(next);
-            Note(n == 0 ? "Kolor tych ujęć jest już taki jak przed zmianą." : $"Przywrócono kolor, ujęć: {n}. Cięcia i reszta zostały.");
+            Note(n == 0 ? Tr("Kolor tych ujęć jest już taki jak przed zmianą.") : Tr($"Przywrócono kolor, ujęć: {n}. Cięcia i reszta zostały."));
         }
         catch (Failure x) { Tell(x.Message, InfoBarSeverity.Warning); }
     }
@@ -264,7 +299,7 @@ public sealed partial class Okno : IAssistantHost
         if (rhythm?.IsOpen == true) FillRhythm();
         var hidden = tab != Tab.Assistant || AiOut;
         ProposalButton.Visibility = hidden && (Offered != null || Rules.Offer != null) ? Visibility.Visible : Visibility.Collapsed;
-        ProposalButton.Content = Offered != null ? "Nowa propozycja asystenta" : "Asystent pyta o zasadę";
+        ProposalButton.Content = Offered != null ? Tr("Nowa propozycja asystenta") : Tr("Asystent pyta o zasadę");
     }
     void ProposalPressed(object sender, RoutedEventArgs e)
     {
@@ -275,7 +310,7 @@ public sealed partial class Okno : IAssistantHost
         if (AiOut)
         {
             Inspector.Children.Clear();
-            Add(Look.Small("Panel AI jest w osobnym oknie."), Look.Row(Look.Key("Pokaż okno", () => aiWindow?.Activate()), Look.Key("Przywróć tutaj", () => aiWindow?.Close())));
+            Add(Look.Small(Tr("Panel AI jest w osobnym oknie.")), Look.Row(Look.Key(Tr("Pokaż okno"), () => aiWindow?.Activate()), Look.Key(Tr("Przywróć tutaj"), () => aiWindow?.Close())));
             return;
         }
         // The same panel stays, or a letter typed while the montage changes would be lost.
@@ -324,7 +359,7 @@ public sealed partial class Okno : IAssistantHost
         {
             Canvas.SetLeft(e, x);
             Canvas.SetTop(e, y);
-            AutomationProperties.SetName(e, "Propozycja: " + p.Text);
+            AutomationProperties.SetName(e, Tr("Propozycja: ") + Line(p.Text));
             Plans.Children.Add(e);
         }
         foreach (var p in plans.Where(p => p.On != null))
@@ -347,15 +382,15 @@ public sealed partial class Okno : IAssistantHost
         {
             var w = Math.Max(4, (p.To - p.From) * unit - 2);
             var g = new Grid { Width = w, Height = h, Children = { new Rectangle { RadiusX = 4, RadiusY = 4, Fill = Tone(p.Kind, 0.16), Stroke = Tone(p.Kind, 1), StrokeThickness = 1.5, StrokeDashArray = [4, 2] } } };
-            if (w >= 70) g.Children.Add(new TextBlock { Text = "+ " + p.Text, FontSize = 11, Foreground = Tone(p.Kind, 1), Margin = new(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+            if (w >= 70) g.Children.Add(new TextBlock { Text = "+ " + Line(p.Text), FontSize = 11, Foreground = Tone(p.Kind, 1), Margin = new(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
             Put(g, p.From * unit, y, p);
         }
         foreach (var p in plans.Where(p => p.On == null && p.Row == Planned.Place.Clips)) Ghost(p, mainY, tall);
         foreach (var (r, k) in Ghosts(Planned.Place.Over).Select((r, k) => (r, k))) foreach (var p in r) Ghost(p, RowY(false, Count(over) + k), Low);
         foreach (var (r, k) in Ghosts(Planned.Place.Sound).Select((r, k) => (r, k))) foreach (var p in r) Ghost(p, RowY(true, Count(under) + k), Low);
-        Legend.Children.Add(Look.Small("Propozycja:"));
-        foreach (var (k, word) in new[] { (Planned.What.Added, "nowe"), (Planned.What.Changed, "zmienione"), (Planned.What.Removed, "do usunięcia") })
+        Legend.Children.Add(Look.Small(Tr("Propozycja:")));
+        foreach (var (k, word) in new[] { (Planned.What.Added, Tr("nowe")), (Planned.What.Changed, Tr("zmienione")), (Planned.What.Removed, Tr("do usunięcia")) })
             if (plans.Any(p => p.Kind == k)) { Legend.Children.Add(new Rectangle { Width = 9, Height = 9, RadiusX = 2, RadiusY = 2, Fill = Tone(k, 1), VerticalAlignment = VerticalAlignment.Center }); Legend.Children.Add(Look.Small(word)); }
-        ToolTipService.SetToolTip(Legend, "Kolory pokazują, co zmieni propozycja AI. Na razie nic nie jest zmienione.");
+        ToolTipService.SetToolTip(Legend, Tr("Kolory pokazują, co zmieni propozycja AI. Na razie nic nie jest zmienione."));
     }
 }

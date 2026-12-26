@@ -281,7 +281,6 @@ public static class Zyroskop
     static volatile Going? now;
 
     /// Where it stays for the next time. Nothing: only in memory.
-    /// shortcut: old ones are never deleted, about 2 MB for a minute. Clean them up when the folder gets large.
     public static string? Folder { get; set; }
 
     /// How much of the recording has been looked through. Nothing when it is not being done.
@@ -292,7 +291,7 @@ public static class Zyroskop
     public static event Action? Ready;
 
     /// A changed recording gets a new place.
-    static string Stamp(string path) => new FileInfo(path) is { Exists: true } f ? $"{path}|{f.Length}|{f.LastWriteTimeUtc.Ticks}" : path;
+    internal static string Stamp(string path) => new FileInfo(path) is { Exists: true } f ? $"{path}|{f.Length}|{f.LastWriteTimeUtc.Ticks}" : path;
 
     /// Whether the camera wrote its movement down. Nothing means that it is just being checked, and Ready will tell.
     public static GyroState? State(Media m)
@@ -338,7 +337,10 @@ public static class Zyroskop
         return m;
     }
 
-    static string? Place(string key, string kind) => Folder == null ? null : Path.Combine(Folder, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..24] + kind + ".json");
+    static string Short(string key) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..24];
+    /// Beginning of names of everything found in a recording.
+    internal static string Mark(string path) => Short(Stamp(path));
+    static string? Place(string key, string kind) => Folder == null ? null : Path.Combine(Folder, Short(key) + kind + ".json");
 
     static T? Kept<T>(Dictionary<string, List<T>> shelf, string kind, string key, Clip c) where T : class, IMeasured
     {
@@ -450,7 +452,7 @@ public static class Zyroskop
         if (c.Steady <= 0 || c.Media.Missing) return null;
         var key = Of(c, beyond);
         lock (glides) if (glides.Find(g => g.Key == key).Glide is { } known) return known;
-        if (wait) return Make(key, c) ?? throw new Failure($"{c.Media.Name} nie ma danych z żyroskopu, których można użyć. Wyłącz w tym ujęciu stabilizację z żyroskopu.");
+        if (wait) return Make(key, c) ?? throw new Failure(Tr($"{c.Media.Name} nie ma danych z żyroskopu, których można użyć. Wyłącz w tym ujęciu stabilizację z żyroskopu."));
         lock (glides)
         {
             lock (states) if (lost.ContainsKey(key) || c.Gyro != null && states.TryGetValue(key.Path, out var s) && s != GyroState.Ready) return null;
@@ -476,7 +478,7 @@ public static class Zyroskop
             try { if (Make(next.Key, next.Clip) == null) lock (glides) lost[next.Key] = null; }
             // Broken off by the user: the clip has another wish by now.
             catch (OperationCanceledException) { }
-            catch (Exception e) when (e is Failure or SharpGen.Runtime.SharpGenException or IOException or UnauthorizedAccessException) { lock (glides) lost[next.Key] = e is Failure ? e.Message : "Nie udało się zmierzyć ruchu w obrazie."; }
+            catch (Exception e) when (e is Failure or SharpGen.Runtime.SharpGenException or IOException or UnauthorizedAccessException) { lock (glides) lost[next.Key] = e is Failure ? e.Message : Tr("Nie udało się zmierzyć ruchu w obrazie."); }
             Ready?.Invoke();
         }
     }

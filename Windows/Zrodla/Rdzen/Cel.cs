@@ -349,7 +349,7 @@ sealed class Target
 static class Fft
 {
     static readonly System.Collections.Concurrent.ConcurrentDictionary<int, (float[] C, float[] S)> turns = new();
-    static void Row(Span<float> v, int n, bool back)
+    internal static void Row(Span<float> v, int n, bool back)
     {
         var (cos, sin) = turns.GetOrAdd(n, k => ([.. Enumerable.Range(0, k).Select(i => (float)Math.Cos(2 * Math.PI * i / k))], [.. Enumerable.Range(0, k).Select(i => (float)Math.Sin(2 * Math.PI * i / k))]));
         for (int i = 1, j = 0; i < n; i++)

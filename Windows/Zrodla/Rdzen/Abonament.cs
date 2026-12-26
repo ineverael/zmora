@@ -114,7 +114,7 @@ public sealed class Errand
         foreach (var a in args) s.ArgumentList.Add(a);
         Plans.Clean(s.Environment);
         try { process = Process.Start(s)!; }
-        catch (Win32Exception e) { throw new Failure($"Nie można uruchomić programu {Path.GetFileName(path)}. {e.Message}"); }
+        catch (Win32Exception e) { throw new Failure(Tr($"Nie można uruchomić programu {Path.GetFileName(path)}. {e.Message}")); }
         lock (all) all.Add(this);
         errors = Task.Run(async () =>
         {
@@ -258,8 +258,8 @@ public static class Voice
         var w = (i["unifiedWindows"] as JsonObject ?? []).Select(p => (p.Key, V: p.Value as JsonObject ?? [])).ToList();
         var one = w.Count == 0 ? i : w.FirstOrDefault(p => p.Key == "five_hour").V ?? w.MaxBy(p => Real(p.V["utilization"]) ?? 0).V;
         if (Real(one["utilization"]) is not { } u || !double.IsFinite(u) || u < 0) return null;
-        var t = $"Limit: {(int)Math.Round(Math.Min(u, 1) * 100)}%";
-        if (Real(one["resetsAt"]) is > 1_000_000_000 and < 100_000_000_000 and var s) t += ", odnowi się o " + TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeSeconds((long)s), zone).ToString("H:mm", CultureInfo.InvariantCulture);
+        var t = Tr($"Limit: {(int)Math.Round(Math.Min(u, 1) * 100)}%");
+        if (Real(one["resetsAt"]) is > 1_000_000_000 and < 100_000_000_000 and var s) t += Tr(", odnowi się o ") + TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeSeconds((long)s), zone).ToString("H:mm", CultureInfo.InvariantCulture);
         return t;
     }
     static List<Event> Codex(JsonObject d)
@@ -284,12 +284,12 @@ public static class Voice
     internal static (Trouble Kind, string Text) Explain(Plan p, string raw, string limit)
     {
         bool Has(params string[] all) => all.Any(a => raw.Contains(a, StringComparison.OrdinalIgnoreCase));
-        if (Has("no conversation found", "no rollout found", "thread not found", "session not found")) return (Trouble.Gone, "Nie udało się zacząć rozmowy. Spróbuj ponownie.");
-        if (Has("not logged in", "please run /login", "oauth token", "invalid authentication", "401 unauthorized", "refresh token", "sign in again")) return (Trouble.Out, $"Logowanie wygasło. Zaloguj się ponownie na konto {p.Account()}.");
-        if (Has("hit your", "limit reached", "usage limit", "rate limit", "out of extra usage")) return (Trouble.Other, $"Limit abonamentu {p.Account()} jest wyczerpany. " + (limit == "" ? Plans.Hide(raw) : limit + "."));
-        if (Has("selected model", "model is not", "model_not_found", "not supported when using codex with a chatgpt")) return (Trouble.Other, "Twój plan nie obejmuje tego modelu. Wybierz w menu " + (p == Plan.Claude ? "Sonnet." : "„Domyślny”."));
-        if (Has("prompt is too long", "context window")) return (Trouble.Other, "Rozmowa jest za długa. Zacznij nową.");
-        return (Trouble.Other, $"Program {p.Account()} przerwał odpowiedź. " + Plans.Hide(raw));
+        if (Has("no conversation found", "no rollout found", "thread not found", "session not found")) return (Trouble.Gone, Tr("Nie udało się zacząć rozmowy. Spróbuj ponownie."));
+        if (Has("not logged in", "please run /login", "oauth token", "invalid authentication", "401 unauthorized", "refresh token", "sign in again")) return (Trouble.Out, Tr($"Logowanie wygasło. Zaloguj się ponownie na konto {p.Account()}."));
+        if (Has("hit your", "limit reached", "usage limit", "rate limit", "out of extra usage")) return (Trouble.Other, Tr($"Limit abonamentu {p.Account()} jest wyczerpany. ") + (limit == "" ? Plans.Hide(raw) : limit + "."));
+        if (Has("selected model", "model is not", "model_not_found", "not supported when using codex with a chatgpt")) return (Trouble.Other, Tr("Twój plan nie obejmuje tego modelu. Wybierz w menu ") + (p == Plan.Claude ? "Sonnet." : Tr("„Domyślny”.")));
+        if (Has("prompt is too long", "context window")) return (Trouble.Other, Tr("Rozmowa jest za długa. Zacznij nową."));
+        return (Trouble.Other, Tr($"Program {p.Account()} przerwał odpowiedź. ") + Plans.Hide(raw));
     }
 
     /// The models this account may use. Nothing when the program does not say.
@@ -307,5 +307,5 @@ public static class Voice
         finally { e.Stop(); }
     });
     internal static List<(string Id, string Title)> Listed(JsonObject d) =>
-        [.. ((d["result"] as JsonObject)?["data"] as JsonArray ?? []).OfType<JsonObject>().Where(x => !Yes(x["hidden"]) && W(x["id"]) != "").Select(x => (W(x["id"]), (W(x["displayName"]) is { Length: > 0 } t ? t : W(x["id"])) + (Yes(x["isDefault"]) ? ", domyślny" : "")))];
+        [.. ((d["result"] as JsonObject)?["data"] as JsonArray ?? []).OfType<JsonObject>().Where(x => !Yes(x["hidden"]) && W(x["id"]) != "").Select(x => (W(x["id"]), (W(x["displayName"]) is { Length: > 0 } t ? t : W(x["id"])) + (Yes(x["isDefault"]) ? Tr(", domyślny") : "")))];
 }

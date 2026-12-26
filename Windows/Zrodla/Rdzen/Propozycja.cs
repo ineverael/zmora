@@ -154,6 +154,9 @@ public sealed record Dressing(Style? Style, string? Label, bool Remove, double? 
 /// Speeds of a separate sound: its own, those of the picture over it, or from one to another.
 public sealed record Tempo(bool Picture, double Start = 1, double End = 1);
 
+/// An ambient sound under a clip. File: the whole recording. From and To are seconds of the clip, Skip of the recording. More: clips after the first one, over which it goes on.
+public sealed record Ambient(string Label, Recording Sound, Media File, double? From, double? To, double Skip, double Volume, double? FadeIn, double? FadeOut, Tempo Tempo, IReadOnlyList<string> More);
+
 public sealed record ShapeChange(Shape Shape) : Change(Part.Frame);
 public sealed record RateChange(int Fps) : Change(Part.Frame);
 public sealed record GradeChange(string Label, Grade From, Grade? To) : OnItem(Label, Part.Colour);
@@ -165,6 +168,7 @@ public sealed record BlurChange(string Label, Blur Blur) : OnItem(Label, Part.Cu
 public sealed record DropChange(string Label) : Change(Part.Cuts);
 public sealed record FrameChange(string Label, Framing? Framing, bool End) : OnItem(Label, Part.Frame);
 public sealed record AddChange(string Film, double From, double To, Framing? Framing) : Change(Part.Shots);
+public sealed record AmbientChange(string Label, Ambient Sound) : OnItem(Label, Part.Sound) { public override IEnumerable<string> About => Sound.More.Prepend(Label); }
 public sealed record SilenceChange(string Label) : Change(Part.Sound);
 public sealed record TempoChange(string Label, Tempo Tempo) : OnItem(Label, Part.Sound);
 public sealed record MusicChange(string Tune, Track Track) : Change(Part.Sound);
@@ -183,10 +187,18 @@ public sealed record WearLookChange(string Label, int Number) : OnItem(Label, Pa
 public sealed record SteadyChange(string Label, double? Strength, bool? Gyro, double? Most, double? Straight, double? Level, bool? Rows, double? Repair) : OnItem(Label, Part.Frame);
 /// No trail: the end of following.
 public sealed record TrackChange(string Label, Trail? Trail, bool? Frame, bool? Spot, bool? Masks) : OnItem(Label, Part.Frame);
+/// A thing taken out after a trial, and one brought back.
+public sealed record EraseChange(string Label, Erase Erase, bool Good) : OnItem(Label, Part.Frame);
+public sealed record UneraseChange(string Label, int Number) : OnItem(Label, Part.Frame);
+public sealed record WindChange(string Label, double Power) : OnItem(Label, Part.Sound);
+public sealed record SmoothChange(string Label, bool On) : OnItem(Label, Part.Cuts);
+public sealed record DuckChange(string Label, double Power) : OnItem(Label, Part.Sound);
 public sealed record GuideChange(string Label, bool On) : OnItem(Label, Part.Sound);
 public sealed record MetroChange(Metro? Metro) : Change(Part.Sound);
 /// The song was listened to before, the plan says which pieces of it stay.
 public sealed record FitChange(string Label, Refit.Plan Plan) : OnItem(Label, Part.Sound);
+/// Nothing means the whole film.
+public sealed record FragmentChange(Fragment? Fragment) : Change(Part.Cuts);
 public sealed record SwapChange(string Label, string Other) : OnItem(Label, Part.Shots) { public override IEnumerable<string> About => [Label, Other]; }
 public sealed record ReplaceChange(string Label, string Film, double From) : OnItem(Label, Part.Shots);
 public sealed record BarsChange(string? Label, string? Element, string? Over, double? From, double? To, bool Cinema, double? Height, double? In, double? Out) : Change(Part.Text) { public override IEnumerable<string> About => new[] { Element, Over }.OfType<string>(); }
@@ -222,14 +234,14 @@ public sealed partial record Montage
     /// The start stays in place. The end moves with the speed, but never into the next clip. early: the recording is too short to reach the previous end.
     public Montage Paced(Guid layer, Tempo tempo, out bool early)
     {
-        var l = LayerOf(layer) ?? throw new Failure("Brak dźwięku.");
+        var l = LayerOf(layer) ?? throw new Failure(Tr("Brak dźwięku."));
         var c = l.Clip;
         var host = l.Anchor is { } a && Index(a) is >= 0 and var i ? Clips[i] : null;
         double was = c.Length, spare = Math.Max(c.End, l.Limit) - c.Start, room = host == null ? double.PositiveInfinity : host.Length - l.At, length, used;
-        if (room <= 0.05) throw new Failure("Ten dźwięk zaczyna się poza swoim ujęciem.");
+        if (room <= 0.05) throw new Failure(Tr("Ten dźwięk zaczyna się poza swoim ujęciem."));
         if (tempo.Picture)
         {
-            if (host == null) throw new Failure("Ten dźwięk nie należy do żadnego ujęcia.");
+            if (host == null) throw new Failure(Tr("Ten dźwięk nie należy do żadnego ujęcia."));
             var from = host.Source(l.At);
             double Far(double span) => from + span >= host.End - 0.0001 ? room : host.Moment(from + span) - l.At;
             length = Math.Min(room, Math.Min(Math.Max(was, Far(c.Span)), Far(spare)));
@@ -271,7 +283,7 @@ public sealed class Proposal
     /// The same proposal with only some of its parts. It is worked out from the beginning, so what is left is always a proper montage.
     public Proposal Taking(IReadOnlySet<Part> some)
     {
-        if (some.Count == 0) throw new Failure("Zaznacz co najmniej jedną część.");
+        if (some.Count == 0) throw new Failure(Tr("Zaznacz co najmniej jedną część."));
         return Parts.All(some.Contains) ? this : new(Title, Reason, [.. Changes.Where(c => some.Contains(c.Part))], Reach) { Id = Id };
     }
 
@@ -374,7 +386,7 @@ public sealed class Proposal
         }
         if (n == p && keeps.Count == 0) throw new Failure("Te ustawienia już obowiązują. Nie ma czego zmieniać.");
         if (n.Breaks(p)) throw new Failure("Ta propozycja zmienia coś na zablokowanej ścieżce. Pomiń te elementy albo poproś użytkownika, żeby kliknął kłódkę przy ścieżce.");
-        (Result, Lines, Shown, Keeps, Title, Reason) = (n, lines, shown, keeps, Mowa.Clean(title, 80), Mowa.Clean(reason, 600));
+        (Result, Lines, Shown, Keeps, Title, Reason) = (n, lines, shown.ConvertAll(Slowa.Line), keeps, Mowa.Clean(title, 80), Mowa.Clean(reason, 600));
         if (Title == "") throw new Failure("Podaj krótki tytuł propozycji.");
     }
 
@@ -466,6 +478,57 @@ public sealed class Proposal
                 Say($"{i.Name} • {string.Join(", ", d)}");
                 break;
             }
+            case AmbientChange { Sound: var s } c:
+            {
+                var all = c.About.Select(r.Take).ToList();
+                var (i, last) = (all[0], all[^1]);
+                if (all.Any(x => x.Kind != Sort.Ujecie)) throw new Failure("Dźwięk otoczenia można dodać tylko do ujęcia z głównej ścieżki.");
+                if (all.Zip(all.Skip(1)).Any(x => p.Index(x.Second.Id) != p.Index(x.First.Id) + 1)) throw new Failure("Pole elementy: podaj ujęcia, które leżą na osi jedno po drugim.");
+                if (all.Find(x => Timed(x.Label)) is { } cut) throw new Failure($"Ujęcie {cut.Label} ma w tej propozycji także cięcie lub zmianę prędkości, więc czasy dźwięku byłyby niejednoznaczne. Najpierw zaproponuj cięcie lub prędkość, a dźwięk po zastosowaniu.");
+                if (all.Skip(1).Any(x => x.From >= 0.0005) || all.SkipLast(1).Any(x => x.To <= x.Clip.Length - 0.0005)) throw new Failure("Te ujęcia wystają poza wybrany zakres.");
+                double a = s.From ?? i.From, b = s.To ?? last.To;
+                static Failure Outside(Reach.Item x) => new(Mowa.Text($"Dźwięk w ujęciu {x.Label} musi leżeć między {x.From:0.000} a {x.To:0.000} s i trwać co najmniej 0,2 s."));
+                if (a < i.From - 0.0005 || a >= i.To) throw Outside(i);
+                if (b > last.To + 0.0005 || b <= last.From) throw Outside(last);
+                // One layer for each clip. The recording goes on from one to the next.
+                var parts = all.Select((x, k) =>
+                {
+                    double from = k == 0 ? Math.Max(a, x.From) : 0, to = k == all.Count - 1 ? Math.Min(b, x.To) : x.Clip.Length;
+                    return (Item: x, At: from, Long: to - from, Speed: s.Tempo.Picture ? x.Clip.Rate(from) : 1, End: s.Tempo.Picture ? x.Clip.Rate(to) : 1);
+                }).ToList();
+                var whole = parts.Sum(x => x.Long);
+                if (whole < 0.2 || parts.Any(x => x.Long <= 0.001)) throw Outside(i);
+                var own = s.Tempo == new Tempo(false);
+                if (!s.Tempo.Picture)
+                {
+                    var done = 0.0;
+                    double Speed() => s.Tempo.Start + (s.Tempo.End - s.Tempo.Start) * done / whole;
+                    for (var k = 0; k < parts.Count; k++)
+                    {
+                        var from = Speed();
+                        done += parts[k].Long;
+                        parts[k] = parts[k] with { Speed = from, End = Speed() };
+                    }
+                }
+                var need = parts.Sum(x => x.Long * (x.Speed + x.End) / 2);
+                if (s.File.Duration - s.Skip < need - 0.0005) throw new Failure(Mowa.Text($"Nagranie {s.Label} ma {s.File.Duration:0.0} s, a potrzeba {need:0.0} s") + (s.Skip > 0 ? Mowa.Text($" od {s.Skip:0.0} s nagrania") : "") + (own ? "" : " przy tej prędkości") + ". Wybierz dłuższe nagranie albo krótszy odcinek od–do.");
+                double head = parts[0].Long, tail = parts[^1].Long;
+                if (s.Volume is < 0 or > 2 || (s.FadeIn ?? 0) > head || (s.FadeOut ?? 0) > tail) throw new Failure(all.Count == 1 ? "Głośność od 0 do 2, narastanie i zanikanie od 0 do długości dźwięku." : "Głośność od 0 do 2. Narastanie musi się zmieścić w pierwszym ujęciu, a zanikanie w ostatnim.");
+                double Soft(double edge, double other) => Math.Min(Math.Min(1, whole / 3), Math.Min(edge, Math.Max(0, whole - other)));
+                var rise = s.FadeIn ?? Soft(head, s.FadeOut ?? 0);
+                var fall = s.FadeOut ?? Soft(tail, rise);
+                var at = s.Skip;
+                foreach (var (x, k) in parts.Select((x, k) => (x, k)))
+                {
+                    var stop = Math.Min(s.File.Duration, at + x.Long * (x.Speed + x.End) / 2);
+                    var clip = new Clip(s.File, new()) { Start = at, End = stop, Volume = s.Volume, Speed = x.Speed, SpeedEnd = x.End, FadeIn = k == 0 ? rise : 0, FadeOut = k == parts.Count - 1 ? fall : 0 };
+                    n = n with { Layers = [.. n.Layers, new Layer(true, clip) { Anchor = x.Item.Id, At = x.At }] };
+                    at = stop;
+                }
+                var tempo = own ? "" : ", prędkość " + (all.Count > 1 && s.Tempo.Picture ? "jak obraz" : Mowa.Pace(parts[0].Speed, parts[^1].End) + (s.Tempo.Picture ? " jak obraz" : ""));
+                Say($"{(all.Count == 1 ? i.Name : $"Ujęcia {i.Label}–{last.Label}")} • dźwięk „{s.Sound.Title}” ({s.Sound.Author}, CC0), {Mowa.Short(parts[0].At)}–{Mowa.Short(parts[^1].At + tail)}{(s.Skip > 0 ? $", od {Mowa.Short(s.Skip)} nagrania" : "")}, {Mowa.Percent(s.Volume)}{tempo}");
+                break;
+            }
             case SilenceChange c:
             {
                 var i = Whole(c.Label, false);
@@ -497,6 +560,33 @@ public sealed class Proposal
                 n = n with { Metro = c.Metro };
                 Say(c.Metro is { } tick ? $"Metronom {Mowa.Comma(tick.Bpm, "0.#")} uderzeń na minutę, słychać go tylko w podglądzie" : "Bez metronomu");
                 break;
+            case SmoothChange c:
+            {
+                var i = Whole(c.Label, false);
+                if (i.Kind == Sort.Dzwiek) throw new Failure($"Element {i.Label} to dźwięk, nie ma klatek.");
+                Once("smooth", i.Label, $"Dwa ustawienia płynnego zwolnienia dla elementu {i.Label}.");
+                if (i.Clip.Smooth == c.On) break;
+                n = n.Change(i.Id, x => x with { Smooth = c.On });
+                Say(i.Name + (c.On ? " • płynne zwolnienie, Zmora dorobi brakujące klatki" : " • bez płynnego zwolnienia"));
+                break;
+            }
+            case WindChange c:
+            {
+                var i = Whole(c.Label, false);
+                if (Now(i).Wind == c.Power) break;
+                if (i.Clip.Muted && c.Power > 0) throw new Failure($"Element {i.Label} jest wyciszony.");
+                Edit(i, x => x with { Wind = c.Power });
+                Say(i.Name + (c.Power == 0 ? " • bez usuwania wiatru" : " • usuwanie szumu wiatru " + Mowa.Percent(c.Power)));
+                break;
+            }
+            case DuckChange c:
+            {
+                var (i, l) = Song(c.Label);
+                if (l.Duck == c.Power) break;
+                n = n.Change(l.Id, x => x with { Duck = c.Power });
+                Say(i.Name + (c.Power == 0 ? " • muzyka nie cichnie pod mową" : " • muzyka cichnie pod mową o " + Mowa.Percent(c.Power)));
+                break;
+            }
             case GuideChange c:
             {
                 var (i, l) = Song(c.Label);
@@ -566,6 +656,22 @@ public sealed class Proposal
                 Say($"{i.Name} • śledzenie obiektu, idzie za nim: {goes}" + (t.LostIn(old) is { } gone ? ". Obiekt ginie w " + Mowa.Short(gone) : ""));
                 break;
             }
+            case EraseChange c:
+            {
+                var i = Whole(c.Label);
+                if (Now(i).Erased.Count >= Erase.Most || Now(i).Erased.Any(e => e.Id == c.Erase.Id)) throw new Failure("Tego obiektu nie można dodać jeszcze raz.");
+                Edit(i, x => x with { Erased = x.Erased.Add(c.Erase) });
+                Say($"{i.Name} • usunięcie obiektu, {Erase.Titles[(int)c.Erase.Way].ToLowerInvariant().Replace("ai", "AI")}" + (c.Erase.Way == Filling.Drawn ? ". To tło wymyśli AI" : "") + (c.Good ? ". Efekt po przeliczeniu" : ". Uwaga, próba wyszła słabo"));
+                break;
+            }
+            case UneraseChange c:
+            {
+                var i = Whole(c.Label);
+                if (c.Number > i.Clip.Erased.Count || i.Clip.Erased[c.Number - 1] is not { } old || Now(i).Erased.All(e => e.Id != old.Id)) throw new Failure($"Element {i.Label} nie ma usuniętego obiektu numer {c.Number}.");
+                Edit(i, x => x with { Erased = [.. x.Erased.Where(e => e.Id != old.Id)] });
+                Say($"{i.Name} • przywrócenie obiektu {c.Number}");
+                break;
+            }
             case SteadyChange c:
             {
                 var i = Whole(c.Label);
@@ -633,6 +739,7 @@ public sealed class Proposal
             {
                 var i = Whole(c.Label);
                 Free(i);
+                if (i.Clip.Media.Still) throw new Failure($"Element {i.Label} to zdjęcie, nie ma prędkości.");
                 if (r.LayerOf(i)?.Pane != null) throw new Failure("Krzywa działa na ujęcia i przebitki, nie na pola podziału ani dźwięk.");
                 var x = Now(i);
                 if (new Pace(x).Points.SequenceEqual(c.Pace.Points)) break;
@@ -727,7 +834,7 @@ public sealed class Proposal
         t = t with { Place = c.Place ?? t.Place, Look = c.Look ?? t.Look, Size = c.Size ?? t.Size, Gold = c.Gold ?? t.Gold, Behind = c.Behind ?? t.Behind };
         if (!t.Valid) throw new Failure($"Pole tekst: od 1 do {Rdzen.Title.Most} znaków.");
         if (n.Titles.FirstOrDefault(x => x.Id == t.Id) is { } old) { if (old == t) return; n = n.Change(t); }
-        else if (n.Titles.Count >= 2000) throw new Failure("Ten montaż ma już 2000 napisów."); else n = n with { Titles = [.. n.Titles, t] };
+        else if (n.Titles.Count >= 2000) throw new Failure(Tr("Ten montaż ma już 2000 napisów.")); else n = n with { Titles = [.. n.Titles, t] };
         Say(who + (t.Behind ? ", za osobą" : ""));
     }
 
@@ -902,7 +1009,7 @@ public sealed class Proposal
             if (Holds(o.Item, o.From, o.To, x)) Say($"{o.Item.Name} • {time}: {blur}");
             else Say($"{o.Item.Name} • prędkość {time}: {Mowa.Pace(x.Start, x.End)}{(blur == "" ? "" : ", " + blur)}");
             var slow = Math.Min(x.Start, x.End);
-            rough |= slow < 1 && slow * o.Item.Clip.Media.Fps < 23.9;
+            rough |= slow < 1 && !o.Item.Clip.Media.Still && !(o.Item.Clip.Smooth || Changes.OfType<SmoothChange>().Any(c => c.On && r.Take(c.Label).Id == o.Item.Id)) && slow * o.Item.Clip.Media.Fps < 23.9;
             faint |= x.Blur.Blend > 0 && Math.Max(x.Start, x.End) * o.Item.Clip.Media.Fps / p.Fps * x.Blur.Blend < 1.5;
         }
         if (rough) Say("Zwolnienie może nie być płynne");
@@ -955,6 +1062,12 @@ public sealed class Proposal
                 Say($"Ujęcia {x.Label} i {y.Label} • zamiana miejscami");
                 break;
             }
+            case FragmentChange c:
+                Once("fragment", "", "Podaj jeden fragment do eksportu.");
+                if (n.Chosen == c.Fragment) break;
+                n = n with { Chosen = c.Fragment };
+                Say(c.Fragment is { } f0 ? $"Eksport tylko fragmentu {Mowa.Clock(f0.From)}–{Mowa.Clock(f0.To)}" : "Eksport całego filmu");
+                break;
             case ReplaceChange c:
             {
                 var i = Main(c.Label);

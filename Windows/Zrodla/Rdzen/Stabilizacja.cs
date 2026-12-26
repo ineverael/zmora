@@ -148,7 +148,7 @@ public sealed class Shake : IMeasured
 
     public static Shake Measure(Media m, double from, double to, Action<double>? progress = null, CancellationToken stop = default)
     {
-        if (!m.HasPicture) throw new Failure("Brak obrazu.");
+        if (!m.HasPicture) throw new Failure(Tr("Brak obrazu."));
         // As it was recorded, not as it is shown: a phone held upright records lying pictures.
         var raw = m.Turn is 90 or 270 ? m with { Turn = 0, Width = m.Height, Height = m.Width } : m with { Turn = 0 };
         var k = Math.Min(1, 640.0 / Math.Max(raw.Width, raw.Height));
@@ -184,7 +184,7 @@ public sealed class Shake : IMeasured
         // A frame that cannot be compared, as at a cut, moves nothing.
         foreach (var p in pairs) way.Add(sum += p.Result ?? default);
         var made = new Shake { From = from, To = to, Tall = (double)raw.Height / raw.Width, Times = [.. times], Way = [.. way.Select(d => new[] { d.X, d.Y, d.Turn, d.Size })] };
-        return made.Valid ? made : throw new Failure("Za mało klatek, żeby zmierzyć drgania.");
+        return made.Valid ? made : throw new Failure(Tr("Za mało klatek, żeby zmierzyć drgania."));
     }
 }
 

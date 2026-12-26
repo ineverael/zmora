@@ -58,6 +58,9 @@ public enum Profile { None, AppleLog, AppleLog2, DLog }
 /// What the numbers in the file mean when no log profile is chosen.
 public enum Transfer { Sdr, Hlg, Pq }
 
+/// What a picture is in an HDR film: an HDR recording, an ordinary one, or a log one already turned into HLG. Plain: an ordinary film.
+public enum Route { Plain, Hlg, White, Scene }
+
 /// Three columns, as in the Swift version.
 public readonly record struct Matrix3(Rgb X, Rgb Y, Rgb Z)
 {
@@ -84,7 +87,7 @@ public static class Light
     }
     static readonly Matrix3 Wide = Primaries((0.708, 0.292), (0.170, 0.797), (0.131, 0.046));   // Rec.2020
     static readonly Matrix3 Narrow = Primaries((0.64, 0.33), (0.30, 0.60), (0.15, 0.06));       // Rec.709
-    static readonly Matrix3 ToNarrow = Narrow.Inverse() * Wide;
+    static readonly Matrix3 ToNarrow = Narrow.Inverse() * Wide, ToWide = Wide.Inverse() * Narrow;
     static readonly Matrix3 Wide2 = Wide.Inverse() * Primaries((0.725, 0.301), (0.221, 0.814), (0.068, -0.076));
     static readonly Matrix3 Gamut = Wide.Inverse() * Primaries((0.71, 0.31), (0.21, 0.88), (0.09, -0.08));
 
@@ -98,7 +101,7 @@ public static class Light
         var x = Math.Max(0, h);
         return x <= 0.5 ? x * x / 3 : (Math.Exp((x - 0.55991073) / 0.17883277) + 0.28466892) / 12;
     }
-    // shortcut: PQ is taken as a 1000-nit HLG picture, channel by channel. Replace it when HDR films are exported.
+    // shortcut: PQ is taken as a 1000-nit HLG picture, channel by channel. Replace it when somebody compares it with the original.
     static double FromPq(double v)
     {
         var p = Math.Pow(Math.Clamp(v, 0, 1), 1 / 78.84375);
@@ -130,11 +133,40 @@ public static class Light
         var x = Math.Pow(Math.Max(0, r), 0.8);
         return Math.Min(1, 1.0523 * x / (x + 0.3818));
     }
+    static Rgb Lit(Rgb c, Profile p, Rgb gains) => ToNarrow * (p switch { Profile.AppleLog2 => Wide2, Profile.DLog => Gamut, _ => Matrix3.Identity } * c.Each(v => Decode(v, p))) * gains;
     /// Exposure and white balance of a log recording work on its light, so highlights come back.
-    public static Rgb Develop(Rgb c, Profile p, Rgb gains)
+    public static Rgb Develop(Rgb c, Profile p, Rgb gains) => Lit(c, p, gains).Each(Screen);
+
+    // MARK: an HDR film. Its numbers are HLG in Rec.2020. The formulas are those of Profile.swift.
+
+    /// White of an ordinary film lies at 75% of HLG, so highlights have room above it.
+    public const double White = 0.75;
+    static readonly double Paper = FromHlg(White);
+    static double Scene(double s) => Math.Clamp(s, 0, 0.9999) is var x ? Math.Pow(0.3818 * x / (1.0523 - x), 1.25) : 0;
+    // The same light in HLG. Up to white exactly, above it the brightest places bend gently.
+    const double Bend = 0.615;
+    static readonly double Far = Math.Log(12);
+    internal static double Glow(double r) => r <= 1 ? Hlg(r * Paper) : White + 0.25 * (1 - Math.Exp(-Bend * Math.Min(Far, Math.Log(r)))) / (1 - Math.Exp(-Bend * Far));
+    static double Unglow(double h) => h <= White ? FromHlg(h) / Paper : Math.Exp(-Math.Log(1 - Math.Min(1, (h - White) / 0.25) * (1 - Math.Exp(-Bend * Far))) / Bend);
+    static Rgb Bright(Rgb c) => c.Each(v => Math.Max(0, v));
+
+    public static Rgb ToHdr(Rgb c) => (ToWide * c.Each(v => v * v * Paper)).Each(Hlg);
+    public static Rgb PqToHdr(Rgb c) => c.Each(v => Hlg(FromPq(v)));
+    public static Rgb DevelopHdr(Rgb c, Profile p, Rgb gains) => Bright(ToWide * Lit(c, p, gains)).Each(Glow);
+
+    /// An HDR film is corrected through the picture seen in the preview. What has no place in that picture is kept beside it.
+    public static Rgb Through(Rgb h, Route route, Func<Rgb, Rgb> grade)
     {
-        var toWide = p switch { Profile.AppleLog2 => Wide2, Profile.DLog => Gamut, _ => Matrix3.Identity };
-        return (ToNarrow * (toWide * c.Each(v => Decode(v, p))) * gains).Each(Screen);
+        double View(double e) => route switch { Route.Hlg => Shown(Hlg(e)), Route.White => Math.Sqrt(e / Paper), _ => Screen(Unglow(Hlg(e))) };
+        double Back(double s) => route switch { Route.Hlg => FromHlg(Unshown(s)), Route.White => s * s * Paper, _ => FromHlg(Glow(Scene(s))) };
+        Rgb e = h.Each(FromHlg), n = Bright(ToNarrow * e), rest = e + ToWide * n * -1, now = grade(n.Each(View)).Each(Back);
+        var k = Math.Min(4, (now.R + now.G + now.B) / Math.Max(1e-6, n.R + n.G + n.B));
+        return (ToWide * now + rest * k).Each(Hlg).Clamped();
+    }
+    static double Unshown(double s)
+    {
+        var i = Array.FindIndex(Steps, 1, x => x >= s);
+        return i < 0 ? 1 : (i - 1 + Math.Max(0, s - Steps[i - 1]) / (Steps[i] - Steps[i - 1])) / 9;
     }
 }
 
@@ -170,10 +202,10 @@ public sealed class Lut
             var line = raw.Trim();
             if (line.Length == 0 || line[0] == '#' || line.StartsWith("TITLE")) continue;
             var w = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-            if (w[0] == "LUT_1D_SIZE") throw new Failure("To jest LUT 1D. Zmora obsługuje pliki .cube 3D.");
+            if (w[0] == "LUT_1D_SIZE") throw new Failure(Tr("To jest LUT 1D. Zmora obsługuje pliki .cube 3D."));
             if (w[0] == "LUT_3D_SIZE" && w.Length == 2)
             {
-                if (!int.TryParse(w[1], out size) || size is < 2 or > 129) throw new Failure("Nieobsługiwany rozmiar LUT.");
+                if (!int.TryParse(w[1], out size) || size is < 2 or > 129) throw new Failure(Tr("Nieobsługiwany rozmiar LUT."));
                 continue;
             }
             var n = new double[3];
@@ -183,9 +215,9 @@ public sealed class Lut
             if (numbers && w[0] == "DOMAIN_MIN") low = new(n[0], n[1], n[2]);
             else if (numbers && w[0] == "DOMAIN_MAX") high = new(n[0], n[1], n[2]);
             else if (numbers && w.Length == 3) all.Add(new((float)n[0], (float)n[1], (float)n[2]));
-            else if (!char.IsLetter(w[0][0])) throw new Failure("Uszkodzony plik LUT.");
+            else if (!char.IsLetter(w[0][0])) throw new Failure(Tr("Uszkodzony plik LUT."));
         }
-        if (size < 2 || all.Count != size * size * size || high.R <= low.R || high.G <= low.G || high.B <= low.B) throw new Failure("Plik LUT jest niepełny.");
+        if (size < 2 || all.Count != size * size * size || high.R <= low.R || high.G <= low.G || high.B <= low.B) throw new Failure(Tr("Plik LUT jest niepełny."));
         values = [.. all];
     }
 
@@ -208,14 +240,18 @@ public sealed class Grader
     public const int Size = 64;
     readonly Grade g;
     readonly Transfer transfer;
+    readonly Route route;
+    readonly bool worked, bare;
     readonly Rgb light, gains, lift, power, top;
     readonly Curve master, red, green, blue;
     readonly Dye? dye;
     readonly Grader? after;     // a style, made of another correction of the same kind
 
-    public Grader(Grade grade, Transfer transfer = Transfer.Sdr, Dye? dye = null)
+    /// worked: the numbers are already those of the HDR film.
+    public Grader(Grade grade, Transfer transfer = Transfer.Sdr, Dye? dye = null, Route route = Route.Plain, bool worked = false)
     {
         g = grade;
+        (this.route, this.worked, bare) = (route, worked, dye == null && g.Closing.Plain == new Grade());
         this.dye = dye;
         if (dye != null) after = new(dye.Grade);
         this.transfer = transfer;
@@ -229,13 +265,32 @@ public sealed class Grader
     }
 
     /// Nothing to do, so the picture may skip the cube.
-    public bool Empty => new Paint(g, transfer, dye).Empty;
+    public bool Empty => new Paint(g, transfer, dye, route, worked).Empty;
 
     public Rgb Apply(Rgb c)
     {
+        if (route != Route.Plain) return Hdr(c);
         if (g.InputLutPath != null || g.InputLut != null) c = g.InputLut?.Apply(c.Clamped()).Clamped() ?? c;
         else if (g.Profile != Profile.None) c = Light.Develop(c, g.Profile, light);
         else if (transfer != Transfer.Sdr) c = Light.ToSdr(c, transfer);
+        return Correct(c);
+    }
+
+    Rgb Hdr(Rgb c)
+    {
+        if (!worked)
+        {
+            // A table gives an ordinary picture, so its white is ordinary white.
+            if (g.InputLutPath != null || g.InputLut != null) return Light.ToHdr(Correct(g.InputLut?.Apply(c.Clamped()).Clamped() ?? c));
+            if (g.Profile != Profile.None) c = Light.DevelopHdr(c, g.Profile, light);
+            else if (transfer == Transfer.Sdr) return Light.ToHdr(Correct(c));
+            else if (transfer == Transfer.Pq) c = Light.PqToHdr(c);
+        }
+        return bare ? c : Light.Through(c, route, Correct);
+    }
+
+    Rgb Correct(Rgb c)
+    {
         c = Develop(c);
         var plain = c.Clamped();
         if (dye == null) return plain;

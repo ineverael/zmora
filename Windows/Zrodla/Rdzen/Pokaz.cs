@@ -27,21 +27,11 @@ public sealed partial class Pokaz(Karta karta, bool final = false, Action? ready
 
     // MARK: spare pictures of the size of the frame
 
-    sealed class Sheet(ID3D11Texture2D texture, ID3D11RenderTargetView target, ID3D11ShaderResourceView view) : IDisposable
-    {
-        public readonly ID3D11RenderTargetView Target = target;
-        public readonly ID3D11ShaderResourceView View = view;
-        public void Dispose() { View.Dispose(); Target.Dispose(); texture.Dispose(); }
-    }
     readonly Stack<Sheet> sheets = [];
 
     Sheet Borrow(bool black = false)
     {
-        if (!sheets.TryPop(out var s))
-        {
-            var t = karta.Device.CreateTexture2D(new Texture2DDescription(Format.R16G16B16A16_Float, (uint)width, (uint)height, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource));
-            s = new(t, karta.Device.CreateRenderTargetView(t), karta.Device.CreateShaderResourceView(t));
-        }
+        if (!sheets.TryPop(out var s)) s = new(karta, width, height);
         karta.Context.ClearRenderTargetView(s.Target, new Color4(0, 0, 0, black ? 1 : 0));
         return s;
     }
@@ -170,7 +160,7 @@ public sealed partial class Pokaz(Karta karta, bool final = false, Action? ready
         var place = c.Aimed(c.Frame(slot.Key, part), way, when, box.Width, box.Height).Place(c.Media.Width, c.Media.Height, box.Width, box.Height);
         var spot = c.Spots.GetValueOrDefault(slot.Key);
         var rush = c.Rush + (c.RushEnd - c.Rush) * part;
-        var look = compare == Compare.Before ? Look.Bare(c) : Look.Of(c, part);
+        var look = compare == Compare.Before ? Look.Bare(c) : Look.Of(c, part, karta.Hdr);
         var tricks = compare == Compare.After ? c.TricksNow(t - start) : [];
         var echo = tricks.Find(x => x.Kind == Trik.Echo).Power;
         tricks.RemoveAll(x => x.Kind == Trik.Echo);
@@ -178,7 +168,7 @@ public sealed partial class Pokaz(Karta karta, bool final = false, Action? ready
         ID3D11ShaderResourceView? now = colours.Take(look.Whole, c.Id, 2), next = look.Part > 0 ? colours.Take(look.WholeNext, c.Id, 3) : null;
         void Lay(Picture p, bool clear, Placing? at, bool coloured, ID3D11RenderTargetView to)
         {
-            using var net = calm == null ? null : karta.Net(calm.Net(p.Source), Glide.Columns, Glide.Lines);
+            using var net = calm == null || p.Piece?.Calm == true ? null : karta.Net(calm.Net(p.Source), Glide.Columns, Glide.Lines);
             karta.Draw(p, c.Media, coloured ? now : null, coloured ? next : null, coloured ? look.Part : 0, net, place, at, clear, box, to, width, height);
         }
         var echoed = echo > 0 && shots.Ghosts.Count > 0;
@@ -359,8 +349,8 @@ public sealed partial class Pokaz(Karta karta, bool final = false, Action? ready
             float2 far = (p.uv - float2(a.z > 0 ? x : 1 - x, 0.3)) * b.xy;
             float u = saturate(1 - length(far) / (max(b.x, b.y) * (0.35 + 0.75 * a.y)));
             float3 light = float3(1, 0.62, 0.22) * a.y * u * u * (3 - 2 * u);
-            c = c + light * (1 - c);
-            return float4(lerp(c, float3(1, 0.93, 0.8), pow(a.y, 6) * 0.92), 1);
+            c = c + light * max(0, level.x - c);
+            return float4(lerp(c, float3(1, 0.93, 0.8) * level.x, pow(a.y, 6) * 0.92), 1);
         }
 
         // MARK: finishing. b: the visible picture in pixels.

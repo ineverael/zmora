@@ -71,7 +71,7 @@ public sealed class Odtwarzacz : IDisposable
     void Guard(Action work)
     {
         try { work(); }
-        catch (Exception e) { Problem?.Invoke(e is Failure ? e.Message : "Podgląd się zatrzymał. " + e.Message); }
+        catch (Exception e) { Problem?.Invoke(e is Failure ? e.Message : Tr("Podgląd się zatrzymał. ") + e.Message); }
     }
 
     /// Pixels of the preview, and how many of them lie in one unit of the window.
@@ -199,7 +199,7 @@ public sealed class Odtwarzacz : IDisposable
                 }
                 if (fresh != null)
                 {
-                    var pieces = Piece.Tracks(cut);
+                    var pieces = Piece.Tracks(cut, true);
                     List<Tor> next = [.. fresh.Take(pieces.Count)];
                     while (next.Count < pieces.Count) next.Add(new(Karta, cut.Fps));
                     for (var i = 0; i < next.Count; i++)

@@ -13,15 +13,15 @@ public static class Talkers
     public static string Id(this Talker t) => ids[(int)t];
     internal static Talker? Find(string? id) => Array.IndexOf(ids, id) is >= 0 and var i ? (Talker)i : null;
     public static Plan? Plan(this Talker t) => t switch { Talker.ClaudePlan => Rdzen.Plan.Claude, Talker.CodexPlan => Rdzen.Plan.Codex, _ => null };
-    public static string Title(this Talker t) => t switch { Talker.ClaudePlan => "Claude • abonament", Talker.CodexPlan => "ChatGPT • abonament (Codex)", Talker.Claude => "Claude", _ => "OpenAI" };
+    public static string Title(this Talker t) => t switch { Talker.ClaudePlan => Tr("Claude • abonament"), Talker.CodexPlan => Tr("ChatGPT • abonament (Codex)"), Talker.Claude => "Claude", _ => "OpenAI" };
     public static string Maker(this Talker t) => t is Talker.Claude or Talker.ClaudePlan ? "Anthropic" : "OpenAI";
     public static (string Id, string Title)[] Models(this Talker t) => t switch
     {
         // Short names always point at the current model.
-        Talker.ClaudePlan => [("sonnet", "Sonnet, szybki, oszczędza limit"), ("opus", "Opus, do trudnych zadań, szybciej zużywa limit"), ("haiku", "Haiku, najszybszy, do prostych pytań")],
-        Talker.CodexPlan => [("", "Domyślny")],
-        Talker.Claude => [("claude-opus-5-6", "Opus 5.6, najlepszy"), ("claude-sonnet-5-6", "Sonnet 5.6, tańszy"), ("claude-haiku-5-5", "Haiku 5.5, najtańszy")],
-        _ => [("gpt-6.3-astra", "GPT-6.3 Astra, najlepszy"), ("gpt-6.2-sol", "GPT-6.2 Sol, tańszy"), ("gpt-6-luna", "GPT-6 Luna, najtańszy")]
+        Talker.ClaudePlan => [("sonnet", Tr("Sonnet, szybki, oszczędza limit")), ("opus", Tr("Opus, do trudnych zadań, szybciej zużywa limit")), ("haiku", Tr("Haiku, najszybszy, do prostych pytań"))],
+        Talker.CodexPlan => [("", Tr("Domyślny"))],
+        Talker.Claude => [("claude-opus-5-6", Tr("Opus 5.6, najlepszy")), ("claude-sonnet-5-6", Tr("Sonnet 5.6, tańszy")), ("claude-haiku-5-5", Tr("Haiku 5.5, najtańszy"))],
+        _ => [("gpt-6.3-astra", Tr("GPT-6.3 Astra, najlepszy")), ("gpt-6.2-sol", Tr("GPT-6.2 Sol, tańszy")), ("gpt-6-luna", Tr("GPT-6 Luna, najtańszy"))]
     };
     /// Where the user makes a key.
     public static Uri Console(this Talker t) => new(t == Talker.Claude ? "https://platform.claude.com/settings/keys" : "https://platform.openai.com/api-keys");
@@ -94,17 +94,17 @@ public sealed class Wires(HttpMessageHandler? handler = null)
     }
     static string Trouble(int code, Talker t, string said)
     {
-        var more = said == "" ? "" : " Odpowiedź serwera: " + Mowa.Clean(said, 240);
+        var more = said == "" ? "" : Tr(" Odpowiedź serwera: ") + Mowa.Clean(said, 240);
         return code switch
         {
-            401 => $"{t.Maker()} nie przyjmuje tego klucza. Sprawdź go albo wklej nowy.",
-            402 => $"Na koncie {t.Maker()} brakuje środków." + more,
-            403 => "Ten klucz nie ma dostępu do modelu." + more,
-            404 => "Ten model nie jest dostępny dla Twojego konta. Wybierz inny.",
-            413 => "Rozmowa jest za długa. Zacznij nową.",
-            429 => $"{t.Maker()} odmawia: za dużo pytań albo wyczerpany limit konta." + more,
-            >= 500 => $"Serwer {t.Maker()} ma teraz kłopot. Spróbuj za chwilę.",
-            _ => $"{t.Maker()} odrzuca pytanie ({code})." + more
+            401 => Tr($"{t.Maker()} nie przyjmuje tego klucza. Sprawdź go albo wklej nowy."),
+            402 => Tr($"Na koncie {t.Maker()} brakuje środków.") + more,
+            403 => Tr("Ten klucz nie ma dostępu do modelu.") + more,
+            404 => Tr("Ten model nie jest dostępny dla Twojego konta. Wybierz inny."),
+            413 => Tr("Rozmowa jest za długa. Zacznij nową."),
+            429 => Tr($"{t.Maker()} odmawia: za dużo pytań albo wyczerpany limit konta.") + more,
+            >= 500 => Tr($"Serwer {t.Maker()} ma teraz kłopot. Spróbuj za chwilę."),
+            _ => Tr($"{t.Maker()} odrzuca pytanie ({code}).") + more
         };
     }
     public async Task<Reply> Ask(Talker t, string model, string key, IReadOnlyList<JsonObject> history, string rules, Action<string> text, CancellationToken stop)
@@ -129,7 +129,7 @@ public sealed class Wires(HttpMessageHandler? handler = null)
         // Cancelling ends the whole answer, so each piece only needs its own patience.
         while (await body.ReadLineAsync().WaitAsync(patience) is { } l) if (l.StartsWith("data:") && Wire.Parse(l[5..]) is { } e) yield return e;
     }
-    static Failure Torn() => new("Połączenie urwało się w połowie odpowiedzi. Wyślij pytanie ponownie.");
+    static Failure Torn() => new(Tr("Połączenie urwało się w połowie odpowiedzi. Wyślij pytanie ponownie."));
     static JsonObject? Fields(string raw) => Wire.Parse(raw == "" ? "{}" : raw);
 
     static async Task<Reply> Claude(StreamReader body, Action<string> text, CancellationToken stop)
@@ -165,7 +165,7 @@ public sealed class Wires(HttpMessageHandler? handler = null)
                     o.Tokens += Sum(e["usage"], "output_tokens");
                     break;
                 case "message_stop": ended = true; break;
-                case "error": throw new Failure("Serwer Anthropic przerwał odpowiedź. " + Mowa.Clean(W((e["error"] as JsonObject)?["message"]), 200));
+                case "error": throw new Failure(Tr("Serwer Anthropic przerwał odpowiedź. ") + Mowa.Clean(W((e["error"] as JsonObject)?["message"]), 200));
             }
         }
         if (!ended || why == "") throw Torn();
@@ -200,7 +200,7 @@ public sealed class Wires(HttpMessageHandler? handler = null)
                 case "response.completed" or "response.incomplete": last = e["response"] as JsonObject; break;
                 case "response.failed" or "error":
                     var why = W(((e["response"] as JsonObject)?["error"] as JsonObject)?["message"]);
-                    throw new Failure("Serwer OpenAI przerwał odpowiedź. " + Mowa.Clean(why == "" ? W(e["message"]) : why, 200));
+                    throw new Failure(Tr("Serwer OpenAI przerwał odpowiedź. ") + Mowa.Clean(why == "" ? W(e["message"]) : why, 200));
             }
         if (last == null) throw Torn();
         if (o.Kept.Count == 0) o.Kept = [.. (last["output"] as JsonArray ?? []).OfType<JsonObject>().Select(x => (JsonObject)x.DeepClone())];
@@ -279,7 +279,7 @@ public sealed class Chat
     public Chat(Assistant assistant, IKeyBox keys, Notes store, string folder, string launcher, Wires? wires = null)
     {
         (this.assistant, this.keys, this.store, this.launcher, this.wires) = (assistant, keys, store, launcher, wires ?? new());
-        (this.folder, papers) = (Path.Combine(folder, "Czat"), Path.Combine(folder, "Polaczenie"));
+        (this.folder, papers) = (Path.Combine(folder, Tr("Czat")), Path.Combine(folder, "Polaczenie"));
         Talker = Talkers.Find(store["rozmowca"]) ?? (keys.Read(Talker.Claude.Id()) != null ? Talker.Claude : Talker.ClaudePlan);
         Model = Known(Talker, store["model-" + Talker.Id()]);
         if (Talker.Plan() == null || store["rozmowa-" + Talker.Id()] is not { } id) return;
@@ -330,11 +330,11 @@ public sealed class Chat
     /// What the user did meanwhile, told with the next question.
     public void Mention(string t) { if (history.Count > 0 || asked) news.Add(t); }
     public void Stop() => work?.Cancel();
-    static string Rules(string about) => Guidance + (about.Trim() is { Length: > 0 } a ? "\nUżytkownik napisał o swoich filmach: " + a : "");
+    internal static string Rules(string about) => Guidance + (Hint is { } h ? "\n" + h : "") + (about.Trim() is { Length: > 0 } a ? "\nUżytkownik napisał o swoich filmach: " + a : "");
     static string Told(List<string> news, string q) => news.Count == 0 ? q : $"[Wiadomość od Zmory: {string.Join(" ", news)}]\n{q}";
 
     /// A short question, to see that everything works.
-    public Task Trial() { if (Busy) return Task.CompletedTask; Draft = "Odpowiedz jednym krótkim zdaniem, że połączenie ze Zmorą działa. Nie używaj narzędzi."; return Send(); }
+    public Task Trial() { if (Busy) return Task.CompletedTask; Draft = Tr("Odpowiedz jednym krótkim zdaniem, że połączenie ze Zmorą działa. Nie używaj narzędzi."); return Send(); }
     public async Task Send()
     {
         var q = Draft.Trim();
@@ -343,7 +343,7 @@ public sealed class Chat
         if (key == null) { Tell(); return; }
         if (history.Count == 0 && !asked) rules = Rules(About);
         using var mine = work = new();
-        (Draft, Doing) = ("", "Myślę");
+        (Draft, Doing) = ("", Tr("Myślę"));
         Add(Who.User, q);
         var (start, told) = (history.Count, news);
         news = [];
@@ -360,7 +360,7 @@ public sealed class Chat
             if (lines.Count > 0)
             {
                 news.InsertRange(0, told);
-                Add(Who.Trouble, mine.IsCancellationRequested ? "Zatrzymano." : e is Failure ? e.Message : e is HttpRequestException or TimeoutException or IOException ? $"Brak połączenia z {Talker.Maker()}. Sprawdź internet." : "Coś poszło nie tak. Spróbuj ponownie.");
+                Add(Who.Trouble, mine.IsCancellationRequested ? Tr("Zatrzymano.") : e is Failure ? e.Message : e is HttpRequestException or TimeoutException or IOException ? Tr($"Brak połączenia z {Talker.Maker()}. Sprawdź internet.") : Tr("Coś poszło nie tak. Spróbuj ponownie."));
                 if (Draft == "") Draft = q;
             }
         }
@@ -372,7 +372,7 @@ public sealed class Chat
     async Task Visit(Plan p, string q, List<string> told, CancellationToken stop)
     {
         history.Clear();
-        if (Program(p) is not { } path) { standing[p] = new(Standing.What.Missing); throw new Failure($"Nie znaleziono programu {p.Program()}. Połącz konto ponownie."); }
+        if (Program(p) is not { } path) { standing[p] = new(Standing.What.Missing); throw new Failure(Tr($"Nie znaleziono programu {p.Program()}. Połącz konto ponownie.")); }
         Directory.CreateDirectory(folder);
         Directory.CreateDirectory(papers);
         string words = Path.Combine(papers, $"zasady-{p.Program()}.txt"), links = Path.Combine(papers, "narzedzia.json");
@@ -393,7 +393,7 @@ public sealed class Chat
                 (Session, asked) = (null, false);
                 store["rozmowa-" + Talker.Id()] = null;
                 File.WriteAllText(words, rules = Rules(About));
-                Add(Who.Work, "Poprzedniej rozmowy nie ma już w historii programu. Zaczynam nową");
+                Add(Who.Work, Tr("Poprzedniej rozmowy nie ma już w historii programu. Zaczynam nową"));
             }
         }
         finally { Door?.Invoke(false); }
@@ -434,7 +434,7 @@ public sealed class Chat
                     case Voice.Works w: now = null; Working(w.Tool); break;
                     case Voice.Limit l: LimitText = l.Text; break;
                     case Voice.Spent s: Tokens += s.Tokens; break;
-                    case Voice.Done: (done, Doing) = (true, "Kończę"); break;
+                    case Voice.Done: (done, Doing) = (true, Tr("Kończę")); break;
                     case Voice.Failed f: bad = f.Text; break;
                 }
             }
@@ -442,10 +442,10 @@ public sealed class Chat
         }
         var code = await e.Code();
         stop.ThrowIfCancellationRequested();
-        if (money) { standing[o.Plan] = new(Standing.What.Paid); throw new Failure($"Program jest zalogowany kluczem API, a nie abonamentem. Zaloguj się ponownie i wybierz konto {o.Plan.Account()}."); }
-        if (cut) throw new Failure($"Program {o.Plan.Account()} nie połączył się z narzędziami Zmory. Otwórz Zmorę ponownie i spróbuj jeszcze raz.");
+        if (money) { standing[o.Plan] = new(Standing.What.Paid); throw new Failure(Tr($"Program jest zalogowany kluczem API, a nie abonamentem. Zaloguj się ponownie i wybierz konto {o.Plan.Account()}.")); }
+        if (cut) throw new Failure(Tr($"Program {o.Plan.Account()} nie połączył się z narzędziami Zmory. Otwórz Zmorę ponownie i spróbuj jeszcze raz."));
         if (bad != null) return Voice.Explain(o.Plan, bad == "" ? e.Said : bad, LimitText);
-        return done ? null : Voice.Explain(o.Plan, e.Said == "" ? $"Kod {code}." : e.Said, LimitText);
+        return done ? null : Voice.Explain(o.Plan, e.Said == "" ? Tr($"Kod {code}.") : e.Said, LimitText);
     }
     void Working(string tool)
     {
@@ -467,13 +467,13 @@ public sealed class Chat
             Tokens += r.Tokens;
             switch (r.End)
             {
-                case Reply.Ends.Refused: throw new Failure("Model odmówił odpowiedzi na to pytanie. Zapytaj inaczej.");
-                case Reply.Ends.Long: throw new Failure("Odpowiedź była za długa i się urwała. Poproś o mniejszy krok.");
-                case Reply.Ends.Full: throw new Failure("Rozmowa jest za długa. Zacznij nową.");
+                case Reply.Ends.Refused: throw new Failure(Tr("Model odmówił odpowiedzi na to pytanie. Zapytaj inaczej."));
+                case Reply.Ends.Long: throw new Failure(Tr("Odpowiedź była za długa i się urwała. Poproś o mniejszy krok."));
+                case Reply.Ends.Full: throw new Failure(Tr("Rozmowa jest za długa. Zacznij nową."));
                 case Reply.Ends.Done: history.AddRange(r.Kept); return;
                 case Reply.Ends.Again: history.AddRange(r.Kept); continue;
             }
-            if (r.Calls.Count == 0) throw new Failure("Model wysłał niepełne polecenie. Spróbuj ponownie.");
+            if (r.Calls.Count == 0) throw new Failure(Tr("Model wysłał niepełne polecenie. Spróbuj ponownie."));
             history.AddRange(r.Kept);
             List<(Reply.Call, JsonObject)> done = [];
             foreach (var c in r.Calls)
@@ -485,15 +485,15 @@ public sealed class Chat
             }
             stop.ThrowIfCancellationRequested();
             history.AddRange(Wires.Results(Talker, done));
-            Doing = "Myślę";
+            Doing = Tr("Myślę");
             Tell();
         }
-        throw new Failure("To zadanie ma za dużo kroków. Podziel je na mniejsze.");
+        throw new Failure(Tr("To zadanie ma za dużo kroków. Podziel je na mniejsze."));
     }
     static string Title(string tool) => tool switch
     {
-        "odczytaj_montaz" => "Czytam montaż", "zmierz_obraz" => "Mierzę obraz", "sledz_obiekt" => "Śledzę obiekt", "odczytaj_biblioteke" => "Czytam bibliotekę", "zmierz_filmy" => "Oglądam filmy", "pokaz_klatki_filmu" => "Patrzę na klatki filmu", "zmierz_dzwiek" => "Mierzę dźwięk", "zmierz_rytm" => "Szukam rytmu",
-        "pokaz_klatki" => "Patrzę na klatki", "zaproponuj_zmiany" => "Przygotowuję propozycję", "odczytaj_luty" => "Czytam listę LUT", "odczytaj_style" => "Czytam style", "stan_propozycji" => "Sprawdzam propozycję", "zaproponuj_zasade" => "Proponuję zasadę na przyszłość", _ => "Pracuję"
+        "odczytaj_montaz" => Tr("Czytam montaż"), "zmierz_obraz" => Tr("Mierzę obraz"), "sledz_obiekt" => Tr("Śledzę obiekt"), "sprawdz_usuniecie" => Tr("Próbuję usunąć obiekt"), "odczytaj_biblioteke" => Tr("Czytam bibliotekę"), "zmierz_filmy" => Tr("Oglądam filmy"), "pokaz_klatki_filmu" => Tr("Patrzę na klatki filmu"), "zmierz_dzwiek" => Tr("Mierzę dźwięk"), "zmierz_rytm" => Tr("Szukam rytmu"), "szukaj_dzwieku" => Tr("Szukam dźwięku"),
+        "pokaz_klatki" => Tr("Patrzę na klatki"), "zaproponuj_zmiany" => Tr("Przygotowuję propozycję"), "odczytaj_luty" => Tr("Czytam listę LUT"), "odczytaj_style" => Tr("Czytam style"), "stan_propozycji" => Tr("Sprawdzam propozycję"), "zaproponuj_zasade" => Tr("Proponuję zasadę na przyszłość"), _ => Tr("Pracuję")
     };
 }
 
@@ -518,8 +518,8 @@ public sealed class Joining(Plan plan, Chat chat)
         State = await chat.Check(plan);
         (Problem, Details) = State.Is switch
         {
-            Standing.What.Paid => ($"Zalogowano kluczem API, nie abonamentem, więc użycie jest płatne. Zaloguj się ponownie i wybierz konto {plan.Account()}.", ""),
-            Standing.What.Broken => ("Nie udało się sprawdzić konta. Spróbuj ponownie albo wskaż inny program.", State.Kind),
+            Standing.What.Paid => (Tr($"Zalogowano kluczem API, nie abonamentem, więc użycie jest płatne. Zaloguj się ponownie i wybierz konto {plan.Account()}."), ""),
+            Standing.What.Broken => (Tr("Nie udało się sprawdzić konta. Spróbuj ponownie albo wskaż inny program."), State.Kind),
             Standing.What.Ready => ("", ""),
             _ => (Problem, Details)
         };
@@ -538,8 +538,8 @@ public sealed class Joining(Plan plan, Chat chat)
         {
             var said = await Task.Run(async () => { var t = ""; await foreach (var l in e.Lines()) t += l + "\n"; return t; });
             var code = await e.Code();
-            if (late) Problem = "Logowanie trwało za długo. Spróbuj ponownie.";
-            else if (code != 0 && !cancelled) (Problem, Details) = ("Logowanie się nie udało. Spróbuj ponownie.", Plans.Hide(said + e.Said));
+            if (late) Problem = Tr("Logowanie trwało za długo. Spróbuj ponownie.");
+            else if (code != 0 && !cancelled) (Problem, Details) = (Tr("Logowanie się nie udało. Spróbuj ponownie."), Plans.Hide(said + e.Said));
         }
         run = null;
         // Signing in ends when it is known which account it was.

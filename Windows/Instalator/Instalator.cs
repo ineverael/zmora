@@ -173,6 +173,7 @@ static class Instalator
     {
         readonly Label words = new Label { Left = 96, Top = 58, Width = 380, Height = 62 };
         readonly CheckBox desk = new CheckBox { Left = 98, Top = 122, Width = 360, Height = 24, Text = "Skrót na pulpicie", Checked = true };
+        readonly Label rights = new Label { Left = 24, Top = 206, Width = 440, Height = 18, ForeColor = Color.Gray, Font = new Font("Segoe UI", 8), Text = "Zmora 2.0, licencja GPL 3.0. Używa bibliotek FFmpeg (LGPL 3.0)." };
         readonly ProgressBar bar = new ProgressBar { Left = 98, Top = 124, Width = 366, Height = 16, Visible = false };
         readonly Button go = new Button { Left = 266, Top = 166, Width = 96, Height = 30 }, quit = new Button { Left = 368, Top = 166, Width = 96, Height = 30, Text = "Anuluj" };
         readonly bool installs;
@@ -185,7 +186,7 @@ static class Instalator
             AutoScaleMode = AutoScaleMode.Dpi;
             Font = new Font("Segoe UI", 9);
             Text = installs ? "Instalator Zmory" : "Odinstaluj Zmorę";
-            ClientSize = new Size(484, 212);
+            ClientSize = new Size(484, 232);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -196,7 +197,7 @@ static class Instalator
                 : update ? "Zmora jest już na tym komputerze. Instalator zamieni ją na tę wersję. Projekty i ustawienia zostaną." : "Edytor filmów. Zainstaluje się tylko dla Ciebie, bez hasła administratora.";
             go.Text = !installs ? "Usuń" : update ? "Zaktualizuj" : "Zainstaluj";
             desk.Visible = installs;
-            Controls.AddRange(new Control[] { new PictureBox { Left = 24, Top = 24, Width = 48, Height = 48, Image = icon.ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom }, new Label { Left = 94, Top = 22, Width = 380, Height = 32, Text = "Zmora", Font = new Font("Segoe UI Semibold", 15) }, words, desk, bar, go, quit });
+            Controls.AddRange(new Control[] { new PictureBox { Left = 24, Top = 24, Width = 48, Height = 48, Image = icon.ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom }, new Label { Left = 94, Top = 22, Width = 380, Height = 32, Text = "Zmora", Font = new Font("Segoe UI Semibold", 15) }, words, desk, bar, go, quit, rights });
             AcceptButton = go;
             CancelButton = quit;
             go.Click += delegate { if (done) { Process.Start(new ProcessStartInfo(Path.Combine(Home, "Zmora.exe")) { WorkingDirectory = Home }); Close(); } else Work(); };

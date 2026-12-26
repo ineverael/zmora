@@ -12,6 +12,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\Zrodla\Rdzen\*.cs" LinkBase="Rdzen" />
+    <!-- Zmora fetches this model with a button. The tests take it from here. -->
+    <None Include="..\modele\*" Link="modele\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="..\Rdzen.props" />
 </Project>

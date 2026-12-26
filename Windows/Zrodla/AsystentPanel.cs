@@ -20,19 +20,22 @@ sealed partial class AiPanel : StackPanel
         Spacing = 10;
         Part(() => (w.Offered?.Id, w.Picked, w.Unfit, string.Join(",", w.Wanted)), Offer);
         Part(() => w.Rules.Offer, HabitOffer);
-        var out_ = Named(new Button { Style = Look.Style("Key"), Content = new FontIcon { Glyph = "\uE8A7", FontSize = 12 } }, "Otwórz panel AI w osobnym oknie");
+        var out_ = Named(new Button { Style = Look.Style("Key"), Content = new FontIcon { Glyph = "\uE8A7", FontSize = 12 } }, Tr("Otwórz panel AI w osobnym oknie"));
         out_.Click += (_, _) => w.DetachAssistant();
-        Children.Add(tall ? Look.Heading("Asystent AI") : Ends(Look.Heading("Asystent AI"), out_));
+        Children.Add(tall ? Look.Heading(Tr("Asystent AI")) : Ends(Look.Heading(Tr("Asystent AI")), out_));
         Children.Add(new ChatPanel(w, tall));
         Children.Add(Look.Rule());
         Part(() => string.Join("\n", w.Rules.All), HabitList);
         Children.Add(Look.Rule());
-        Part(() => w.FramesAllowed, p => Fill(p, Look.Heading("Zgody"), Look.Switch("Pozwól wysyłać klatki", w.FramesAllowed, on => w.FramesAllowed = on,
-            "Klatki trafiają do AI, z którym rozmawiasz. Dotyczy zakresu osi i zaznaczonych filmów, także dodanych później. Zmora pamięta ten wybór, dopóki go nie wyłączysz.")));
+        Part(() => (w.FramesAllowed, w.SoundsAllowed), p => Fill(p, Look.Heading(Tr("Zgody")), Look.Switch(Tr("Pozwól wysyłać klatki"), w.FramesAllowed, on => w.FramesAllowed = on,
+            Tr("Klatki trafiają do AI, z którym rozmawiasz. Dotyczy zakresu osi i zaznaczonych filmów, także dodanych później. Zmora pamięta ten wybór, dopóki go nie wyłączysz.")),
+            Look.Switch(Tr("Pozwól szukać dźwięków w internecie"), w.SoundsAllowed, on => w.SoundsAllowed = on,
+            Tr("Do Openverse wychodzi tylko hasło, np. „wind in trees”. Nagrania CC0 pobierają się z cdn.freesound.org. Hasła zobaczysz w „Ostatnich działaniach”."))));
         Children.Add(Look.Rule());
         Part(() => (w.Linked, w.LinkProblem), Outside);
         Children.Add(Look.Rule());
         Part(() => (w.Film.Library, w.Film.Music, w.Shared.Count), Films);
+        Part(() => (w.Answers, w.Heeded, w.Fetching, w.Unheard), Sounds);
         Children.Add(Look.Rule());
         Part(() => (w.ScopeKind, w.ScopeRange, w.Film.Clips.Count > 0), Scope);
         Part(() => (w.Film.Past, allPast), History);
@@ -90,40 +93,40 @@ sealed partial class AiPanel : StackPanel
         Fill(card, new TextBlock { Text = p.Title, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
         if (p.Reason != "") Fill(card, Look.Small(p.Reason));
         foreach (var l in p.Shown.Take(12)) Fill(card, new TextBlock { Text = l, FontSize = 12, TextWrapping = TextWrapping.Wrap });
-        if (p.Shown.Count > 12) Fill(card, Warn($"oraz {p.Shown.Count - 12} innych. Pełna lista w podglądzie."));
-        Fill(card, new TextBlock { Text = Math.Abs(p.Base.Length - p.Result.Length) < 0.001 ? "Długość bez zmian" : $"Długość {Okno.Clock(p.Base.Length)} → {Okno.Clock(p.Result.Length)}", FontSize = 12, Foreground = Look.Brush("Copper") });
+        if (p.Shown.Count > 12) Fill(card, Warn(Tr($"oraz {p.Shown.Count - 12} innych. Pełna lista w podglądzie.")));
+        Fill(card, new TextBlock { Text = Math.Abs(p.Base.Length - p.Result.Length) < 0.001 ? Tr("Długość bez zmian") : Tr($"Długość {Okno.Clock(p.Base.Length)} → {Okno.Clock(p.Result.Length)}"), FontSize = 12, Foreground = Look.Brush("Copper") });
         if (whole.Parts.Count > 1)
         {
-            Fill(card, new TextBlock { Text = "Co przyjąć", FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            foreach (var k in whole.Parts) Fill(card, Check(Change.Title(k), w.Wanted.Contains(k), on => w.Pick((on ? w.Wanted.Append(k) : w.Wanted.Where(x => x != k)).ToHashSet())));
+            Fill(card, new TextBlock { Text = Tr("Co przyjąć"), FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            foreach (var k in whole.Parts) Fill(card, Check(Tr(Change.Title(k)), w.Wanted.Contains(k), on => w.Pick((on ? w.Wanted.Append(k) : w.Wanted.Where(x => x != k)).ToHashSet())));
         }
-        if (w.Unfit != "") Fill(card, Warn(w.Wanted.Count == 0 ? w.Unfit : "Tych części nie da się przyjąć osobno. " + w.Unfit));
-        Fill(card, Look.Key("Obejrzyj przed i po…", () => _ = w.CompareProposal(), enabled: w.Picked != null),
-            Look.Row(Look.Key("Odrzuć", () => w.Decide(whole.Id, false)), Copper(w.Picked != null && w.Wanted.Count < whole.Parts.Count ? "Zastosuj część" : "Zastosuj", () => w.Decide(whole.Id, true), w.Picked != null)));
-        Fill(box, Look.Heading("Propozycja"), Plate(card), Look.Rule());
+        if (w.Unfit != "") Fill(card, Warn(w.Wanted.Count == 0 ? w.Unfit : Tr("Tych części nie da się przyjąć osobno. ") + w.Unfit));
+        Fill(card, Look.Key(Tr("Obejrzyj przed i po…"), () => _ = w.CompareProposal(), enabled: w.Picked != null),
+            Look.Row(Look.Key(Tr("Odrzuć"), () => w.Decide(whole.Id, false)), Copper(w.Picked != null && w.Wanted.Count < whole.Parts.Count ? Tr("Zastosuj część") : Tr("Zastosuj"), () => w.Decide(whole.Id, true), w.Picked != null)));
+        Fill(box, Look.Heading(Tr("Propozycja")), Plate(card), Look.Rule());
     }
 
     void HabitOffer(StackPanel box)
     {
         if (w.Rules.Offer is not { } o) return;
-        var text = Named(new TextBox { Text = o.Text, TextWrapping = TextWrapping.Wrap, MaxLength = Habits.Length, FontSize = 12 }, "Treść zasady");
-        var card = new StackPanel { Spacing = 8, Children = { new TextBlock { Text = "Zapamiętać na przyszłość?", FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold }, text } };
+        var text = Named(new TextBox { Text = o.Text, TextWrapping = TextWrapping.Wrap, MaxLength = Habits.Length, FontSize = 12 }, Tr("Treść zasady"));
+        var card = new StackPanel { Spacing = 8, Children = { new TextBlock { Text = Tr("Zapamiętać na przyszłość?"), FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold }, text } };
         if (o.Why != "") Fill(card, Look.Small(o.Why));
-        Fill(card, Look.Row(Look.Key("Nie", () => { w.Rules.Decide(o.Id, false); w.KeptHabit(null); }), Copper("Zapamiętaj", () => { var t = text.Text; if (w.Rules.Decide(o.Id, true, t)) w.KeptHabit(t.Trim()); })));
+        Fill(card, Look.Row(Look.Key(Tr("Nie"), () => { w.Rules.Decide(o.Id, false); w.KeptHabit(null); }), Copper(Tr("Zapamiętaj"), () => { var t = text.Text; if (w.Rules.Decide(o.Id, true, t)) w.KeptHabit(t.Trim()); })));
         Fill(box, Plate(card), Look.Rule());
     }
 
     void HabitList(StackPanel box)
     {
-        Fill(box, Look.Heading("Zapamiętany styl"));
+        Fill(box, Look.Heading(Tr("Zapamiętany styl")));
         foreach (var h in w.Rules.All)
         {
-            var on = Named(new CheckBox { IsChecked = h.On, MinWidth = 0, MinHeight = 0, Padding = new(0) }, "Stosuj: " + h.Text);
+            var on = Named(new CheckBox { IsChecked = h.On, MinWidth = 0, MinHeight = 0, Padding = new(0) }, Tr("Stosuj: ") + h.Text);
             on.Click += (_, _) => w.Rules.Use(h.Id, on.IsChecked == true);
-            var text = Named(new TextBox { Text = h.Text, TextWrapping = TextWrapping.Wrap, MaxLength = Habits.Length, FontSize = 12, MinHeight = 0, Padding = new(6, 3, 6, 3), Opacity = h.On ? 1 : 0.5 }, "Zasada");
+            var text = Named(new TextBox { Text = h.Text, TextWrapping = TextWrapping.Wrap, MaxLength = Habits.Length, FontSize = 12, MinHeight = 0, Padding = new(6, 3, 6, 3), Opacity = h.On ? 1 : 0.5 }, Tr("Zasada"));
             text.LostFocus += (_, _) => w.Rules.Edit(h.Id, text.Text);
             text.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; w.Rules.Edit(h.Id, text.Text); } };
-            var bin = Named(new Button { Style = Look.Style("Lamp"), Padding = new(5), Content = new FontIcon { Glyph = "\uE74D", FontSize = 11 } }, "Usuń zasadę");
+            var bin = Named(new Button { Style = Look.Style("Lamp"), Padding = new(5), Content = new FontIcon { Glyph = "\uE74D", FontSize = 11 } }, Tr("Usuń zasadę"));
             bin.Click += (_, _) => w.Rules.Remove(h.Id);
             var row = new Grid { ColumnSpacing = 6, ColumnDefinitions = { new() { Width = GridLength.Auto }, new() { Width = new(1, GridUnitType.Star) }, new() { Width = GridLength.Auto } }, Children = { on, text, bin } };
             Grid.SetColumn(text, 1);
@@ -132,22 +135,22 @@ sealed partial class AiPanel : StackPanel
         }
         if (w.Rules.All.Count < Habits.Most)
         {
-            var next = Named(new TextBox { PlaceholderText = "np. mało przejść, ciemny kolor", MaxLength = Habits.Length, FontSize = 12, MinHeight = 0, Padding = new(6, 3, 6, 3) }, "Nowa zasada");
+            var next = Named(new TextBox { PlaceholderText = Tr("np. mało przejść, ciemny kolor"), MaxLength = Habits.Length, FontSize = 12, MinHeight = 0, Padding = new(6, 3, 6, 3) }, Tr("Nowa zasada"));
             void Add() { if (w.Rules.Add(next.Text)) next.Text = ""; }
             next.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; Add(); } };
-            var add = Look.Key("Dodaj", Add);
+            var add = Look.Key(Tr("Dodaj"), Add);
             var row = new Grid { ColumnSpacing = 6, ColumnDefinitions = { new() { Width = new(1, GridUnitType.Star) }, new() { Width = GridLength.Auto } }, Children = { next, add } };
             Grid.SetColumn(add, 1);
             Fill(box, row);
         }
-        Fill(box, Look.Small("AI stosuje te zasady w każdym filmie. Może zaproponować nową, ale zapisuje się dopiero po Twojej zgodzie. Lista leży na tym komputerze, a włączone zasady dostaje AI, z którym rozmawiasz."));
+        Fill(box, Look.Small(Tr("AI stosuje te zasady w każdym filmie. Może zaproponować nową, ale zapisuje się dopiero po Twojej zgodzie. Lista leży na tym komputerze, a włączone zasady dostaje AI, z którym rozmawiasz.")));
     }
 
     void Outside(StackPanel box)
     {
-        Fill(box, Look.Heading("Claude lub Codex z zewnątrz"), Look.Switch("Połączenie z asystentem", w.Linked, w.Link));
+        Fill(box, Look.Heading(Tr("Claude lub Codex z zewnątrz")), Look.Switch(Tr("Połączenie z asystentem"), w.Linked, w.Link));
         if (w.LinkProblem != "") Fill(box, Warn(w.LinkProblem));
-        if (!w.Linked) { Fill(box, Look.Small("Po włączeniu Claude lub Codex może mierzyć obraz i dźwięk oraz proponować zmiany. Decyzja zawsze należy do Ciebie.")); return; }
+        if (!w.Linked) { Fill(box, Look.Small(Tr("Po włączeniu Claude lub Codex może mierzyć obraz i dźwięk oraz proponować zmiany. Decyzja zawsze należy do Ciebie."))); return; }
         var menu = new MenuFlyout();
         for (var i = 0; i < Okno.Clients.Length; i++)
         {
@@ -156,7 +159,7 @@ sealed partial class AiPanel : StackPanel
             x.Click += (_, _) => w.CopyLink(k);
             menu.Items.Add(x);
         }
-        Fill(box, new DropDownButton { Content = "Kopiuj ustawienia połączenia", FontSize = 12, Flyout = menu });
+        Fill(box, new DropDownButton { Content = Tr("Kopiuj ustawienia połączenia"), FontSize = 12, Flyout = menu });
     }
 
     void Films(StackPanel box)
@@ -164,8 +167,8 @@ sealed partial class AiPanel : StackPanel
         void Share(IEnumerable<string> paths, bool yes) { if (yes) w.Shared.UnionWith(paths); else w.Shared.ExceptWith(paths); shown[parts.FindIndex(p => p.Box == box)] = this; w.ShowAssistant(); }
         UIElement One(Media m) => Check($"{m.Name}   {Okno.Clock(m.Duration)}", w.Shared.Contains(m.Path), on => Share([m.Path], on), !m.Missing);
         var all = w.Film.Library;
-        Fill(box, Look.Heading("Filmy do przejrzenia"), Look.Row(Look.Key("Wszystkie", () => Share(all.Select(m => m.Path), true), enabled: all.Any(m => !w.Shared.Contains(m.Path))), Look.Key("Żadne", () => Share(all.Select(m => m.Path), false), enabled: all.Any(m => w.Shared.Contains(m.Path)))));
-        if (all.Count == 0) Fill(box, Look.Small("Najpierw dodaj filmy do biblioteki."));
+        Fill(box, Look.Heading(Tr("Filmy do przejrzenia")), Look.Row(Look.Key(Tr("Wszystkie"), () => Share(all.Select(m => m.Path), true), enabled: all.Any(m => !w.Shared.Contains(m.Path))), Look.Key(Tr("Żadne"), () => Share(all.Select(m => m.Path), false), enabled: all.Any(m => w.Shared.Contains(m.Path)))));
+        if (all.Count == 0) Fill(box, Look.Small(Tr("Najpierw dodaj filmy do biblioteki.")));
         else
         {
             var list = new StackPanel { Spacing = 2 };
@@ -173,39 +176,64 @@ sealed partial class AiPanel : StackPanel
             Fill(box, new ScrollViewer { MaxHeight = 150, Content = list });
         }
         if (w.Film.Music.Count == 0) return;
-        Fill(box, Look.Heading("Muzyka do przejrzenia"));
+        Fill(box, Look.Heading(Tr("Muzyka do przejrzenia")));
         foreach (var m in w.Film.Music) Fill(box, One(m));
+    }
+
+    void Sounds(StackPanel box)
+    {
+        if (w.Answers.List.Count == 0) return;
+        Fill(box, Look.Rule(), Look.Heading(Tr("Znalezione dźwięki")), Look.Small($"„{w.Answers.Words}”"));
+        foreach (var f in w.Answers.List)
+        {
+            var on = w.Heeded == f.Label;
+            var play = Named(new Button { Style = Look.Style("Key"), Content = new FontIcon { Glyph = on ? "\uE71A" : "\uE768", FontSize = 11 } }, (on ? Tr("Zatrzymaj ") : Tr("Odsłuchaj ")) + f.Label);
+            if (!on) ToolTipService.SetToolTip(play, Tr($"Odsłuchaj. Pierwszy raz nagranie pobiera się z internetu, około {f.Sound.Wait} s"));
+            play.Click += (_, _) => w.Listen(f);
+            // Written by strangers, so shown as plain text only.
+            var who = Look.Small(f.Sound.Author);
+            who.TextWrapping = TextWrapping.NoWrap;
+            var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = $"{f.Label}  {f.Sound.Title}", FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis }, who } };
+            ToolTipService.SetToolTip(words, $"{f.Sound.Title} • {f.Sound.Author} • CC0");
+            FrameworkElement end = on && w.Fetching ? new ProgressRing { Width = 16, Height = 16 } : Look.Small(Okno.Clock(f.Sound.Seconds)[..5]);
+            end.VerticalAlignment = VerticalAlignment.Center;
+            var row = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new() { Width = GridLength.Auto }, new() { Width = new(1, GridUnitType.Star) }, new() { Width = GridLength.Auto } }, Children = { play, words, end } };
+            Grid.SetColumn(words, 1);
+            Grid.SetColumn(end, 2);
+            Fill(box, row);
+        }
+        if (w.Unheard != "") Fill(box, Warn(w.Unheard));
     }
 
     void Scope(StackPanel box)
     {
-        Fill(box, Look.Heading("Zakres dla AI"), new Segments(["Cała oś", "Ujęcie", "Od–do"], w.ScopeKind, w.SetScope));
-        if (w.ScopeRange is { } r) Fill(box, Look.Small($"Od {Okno.Clock(r.Item1)} do {Okno.Clock(r.Item2)}"));
-        if (w.ScopeKind == 2) Fill(box, Look.Row(Look.Key("Od igły", () => w.ScopeHere(true)), Look.Key("Do igły", () => w.ScopeHere(false))));
+        Fill(box, Look.Heading(Tr("Zakres dla AI")), new Segments([Tr("Cała oś"), Tr("Ujęcie"), Tr("Od–do")], w.ScopeKind, w.SetScope));
+        if (w.ScopeRange is { } r) Fill(box, Look.Small(Tr($"Od {Okno.Clock(r.Item1)} do {Okno.Clock(r.Item2)}")));
+        if (w.ScopeKind == 2) Fill(box, Look.Row(Look.Key(Tr("Od igły"), () => w.ScopeHere(true)), Look.Key(Tr("Do igły"), () => w.ScopeHere(false))));
     }
 
     void History(StackPanel box)
     {
         var all = w.Film.Past.Reverse().ToList();
         if (all.Count == 0) return;
-        Fill(box, Look.Rule(), Look.Heading("Historia zmian AI"));
+        Fill(box, Look.Rule(), Look.Heading(Tr("Historia zmian AI")));
         foreach (var e in all.Take(allPast ? Past.Most : 5))
         {
             var at = e.Date.ToLocalTime();
-            var when = Look.Small(at.Date == DateTime.Today ? at.ToString("HH:mm") : at.ToString("d MMM", System.Globalization.CultureInfo.GetCultureInfo("pl")));
-            var keys = Look.Row(Look.Key("Przed i teraz…", () => _ = w.ComparePast(e), "Porównuje montaż sprzed tej zmiany z obecnym"));
-            if (e.Tinted.Count > 0) Fill(keys, Look.Key("Przywróć kolor", () => _ = w.Uncolour(e), "Przywraca kolor sprzed tej zmiany. Późniejsze cięcia zostają."));
+            var when = Look.Small(at.Date == DateTime.Today ? at.ToString("HH:mm") : at.ToString("d MMM"));
+            var keys = Look.Row(Look.Key(Tr("Przed i teraz…"), () => _ = w.ComparePast(e), Tr("Porównuje montaż sprzed tej zmiany z obecnym")));
+            if (e.Tinted.Count > 0) Fill(keys, Look.Key(Tr("Przywróć kolor"), () => _ = w.Uncolour(e), Tr("Przywraca kolor sprzed tej zmiany. Późniejsze cięcia zostają.")));
             var card = new Border { Background = Look.Brush("Tile"), CornerRadius = new(6), Padding = new(7), Child = new StackPanel { Spacing = 5, Children = { Ends(new TextBlock { Text = e.Title, FontSize = 13, TextWrapping = TextWrapping.Wrap }, when), keys } } };
             ToolTipService.SetToolTip(card, string.Join("\n", e.Lines));
             Fill(box, card);
         }
-        if (all.Count > 5) Fill(box, Look.Key(allPast ? "Pokaż mniej" : $"Pokaż wszystkie ({all.Count})", () => { allPast = !allPast; Refresh(); }));
+        if (all.Count > 5) Fill(box, Look.Key(allPast ? Tr("Pokaż mniej") : Tr($"Pokaż wszystkie ({all.Count})"), () => { allPast = !allPast; Refresh(); }));
     }
 
     void Doings(StackPanel box)
     {
         if (w.Doings.Count == 0) return;
-        Fill(box, Look.Rule(), Look.Heading("Ostatnie działania"));
+        Fill(box, Look.Rule(), Look.Heading(Tr("Ostatnie działania")));
         foreach (var (at, text) in w.Doings.Take(8)) Fill(box, Look.Small($"{at:HH:mm}  {text}"));
     }
 }

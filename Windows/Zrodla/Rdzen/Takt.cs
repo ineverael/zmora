@@ -66,7 +66,7 @@ public sealed record Heard(IReadOnlyList<Mark> Beats, double Step, int Bar, doub
     public static Heard Read(ReadOnlySpan<float> sound)
     {
         var length = sound.Length / Rdzen.Beats.Hz;
-        if (length < Least) throw new Failure($"Nagranie jest za krótkie. Potrzeba co najmniej {Least} sekund muzyki.");
+        if (length < Least) throw new Failure(Tr($"Nagranie jest za krótkie. Potrzeba co najmniej {Least} sekund muzyki."));
         var piece = (int)(Rdzen.Beats.Hz * 0.02);
         List<double> loud = [];
         for (var i = 0; i < sound.Length; i += piece)
@@ -76,12 +76,12 @@ public sealed record Heard(IReadOnlyList<Mark> Beats, double Step, int Bar, doub
             foreach (var v in part) sum += v * v;
             loud.Add(Math.Sqrt(sum / part.Length));
         }
-        if (loud.Max() <= 0.002) throw new Failure("Mikrofon prawie nic nie usłyszał. Przysuń telefon i pogłośnij muzykę.");
+        if (loud.Max() <= 0.002) throw new Failure(Tr("Mikrofon prawie nic nie usłyszał. Przysuń telefon i pogłośnij muzykę."));
         var began = Onset(loud);
         var r = new Beats.Reader();
         r.Add(sound);
         var f = Rdzen.Beats.Find(r.Finish(), began ?? 0, length);
-        if (f.Reason != null || f.Hits.Count < 6) throw new Failure("Nie słychać równego rytmu. Przysuń telefon, pogłośnij muzykę albo wystukaj rytm.");
+        if (f.Reason != null || f.Hits.Count < 6) throw new Failure(Tr("Nie słychać równego rytmu. Przysuń telefon, pogłośnij muzykę albo wystukaj rytm."));
         var step = Rdzen.Beats.Middle(f.Hits.Zip(f.Hits.Skip(1), (a, b) => b - a));
         var bars = f.Bars.Zip(f.Bars.Skip(1), (a, b) => Math.Round((b - a) / step)).ToList();
         var span = f.Hits[^1] - f.Hits[0];
@@ -254,12 +254,12 @@ public sealed partial record Montage
     /// Cuts laid on the beats without any assistant: it only leaves out parts of clips, and the user decides.
     public Proposal ToRhythm(List<Mark> pulse, CutPace pace)
     {
-        if (Clips.Count == 0) throw new Failure("Najpierw dodaj ujęcia na oś.");
-        if (pulse.Count <= 3) throw new Failure("Nie ma rytmu. Posłuchaj muzyki, wystukaj rytm albo włącz metronom.");
+        if (Clips.Count == 0) throw new Failure(Tr("Najpierw dodaj ujęcia na oś."));
+        if (pulse.Count <= 3) throw new Failure(Tr("Nie ma rytmu. Posłuchaj muzyki, wystukaj rytm albo włącz metronom."));
         var all = CutsTo(pulse, pace);
-        if (all.Count == 0) throw new Failure("Cięcia już leżą na uderzeniach albo ujęcia są za krótkie.");
-        if (all.Count > 200) throw new Failure("Wyszłoby ponad 200 cięć. Wybierz spokojniejsze tempo.");
-        return new("Cięcia do rytmu", pace == CutPace.Ends ? "Końce ujęć przesuwają się na uderzenia muzyki. Reszta zostaje." : "Długie ujęcia skracają się w środku, a każde cięcie wypada na uderzeniu muzyki.",
+        if (all.Count == 0) throw new Failure(Tr("Cięcia już leżą na uderzeniach albo ujęcia są za krótkie."));
+        if (all.Count > 200) throw new Failure(Tr("Wyszłoby ponad 200 cięć. Wybierz spokojniejsze tempo."));
+        return new(Tr("Cięcia do rytmu"), pace == CutPace.Ends ? Tr("Końce ujęć przesuwają się na uderzenia muzyki. Reszta zostaje.") : Tr("Długie ujęcia skracają się w środku, a każde cięcie wypada na uderzeniu muzyki."),
             [.. all.Select(x => new RemoveChange(Numbers[Clips[x.Clip].Id], x.From, x.To))], new(this, null, new HashSet<string>()));
     }
 }

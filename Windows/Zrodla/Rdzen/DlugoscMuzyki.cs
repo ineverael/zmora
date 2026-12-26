@@ -14,12 +14,12 @@ public static class Refit
     public static Plan Find(Beats.Curves c, Beats.Found f, double from, double to, double length)
     {
         if (Math.Abs(to - from - length) < 0.05) return new([(from, to)], 0);
-        if (f.Reason != null) throw new Failure($"W tym utworze nie słychać równego rytmu, więc nie da się go równo skrócić ani wydłużyć: {f.Reason}.");
+        if (f.Reason != null) throw new Failure(Tr($"W tym utworze nie słychać równego rytmu, więc nie da się go równo skrócić ani wydłużyć: {Tr(f.Reason)}."));
         var b = f.Hits.Where(h => h >= from - 0.01 && h <= to - 0.05).ToList();
         var n = b.Count;
-        if (n < Keep * 2 + 8) throw new Failure("Ten utwór jest za krótki, żeby go dopasować.");
+        if (n < Keep * 2 + 8) throw new Failure(Tr("Ten utwór jest za krótki, żeby go dopasować."));
         double head = b[0] - from, tail = to - b[^1], mean = (b[^1] - b[0]) / (n - 1), least = head + tail + Keep * 2 * mean;
-        if (length < least) throw new Failure($"Film jest za krótki na ten utwór. Potrzeba co najmniej {Math.Ceiling(least)} s.");
+        if (length < least) throw new Failure(Tr($"Film jest za krótki na ten utwór. Potrzeba co najmniej {Math.Ceiling(least)} s."));
 
         // Every beat described by its sound in two halves: eight bands, how much begins, and the bass.
         int Mark(double t) => Math.Clamp((int)Math.Round(((t - Beats.Lead) * Beats.Hz + Beats.Pad - Beats.Window / 2.0) / Beats.Hop), 0, c.Level.Count);
@@ -75,7 +75,7 @@ public static class Refit
 
         // The cheapest way from the first to the last beat in a given number of steps. After a hop four beats play straight.
         int wish = Math.Max(1, (int)Math.Round((length - head - tail) / mean)), most = wish + 2;
-        if (most > 6000 || (long)most * n > 6_000_000) throw new Failure("Ten film jest za długi, żeby dopasować do niego jeden utwór.");
+        if (most > 6000 || (long)most * n > 6_000_000) throw new Failure(Tr("Ten film jest za długi, żeby dopasować do niego jeden utwór."));
         const float price = 0.35f;
         var cost = new float[(most + 1) * n];
         Array.Fill(cost, float.PositiveInfinity);
@@ -117,7 +117,7 @@ public static class Refit
             var worth = end + Math.Max(0, off - 0.5) + 0.2 * off;
             if (best == null || worth < best.Value.Worth) best = (plan, worth);
         }
-        return best?.Plan ?? throw new Failure("Nie znaleziono w tym utworze miejsc, które do siebie pasują.");
+        return best?.Plan ?? throw new Failure(Tr("Nie znaleziono w tym utworze miejsc, które do siebie pasują."));
     }
 
     /// What a fitting starts from: the chosen beginning of the song, its real end, and how long it should play.
@@ -148,11 +148,11 @@ public sealed partial record Montage
 
     public Refit.Wanted Refitting(Guid id, double? to = null)
     {
-        if (Tune(id) is not [var first, ..]) throw new Failure("Wskaż muzykę na osi.");
+        if (Tune(id) is not [var first, ..]) throw new Failure(Tr("Wskaż muzykę na osi."));
         if (first.Locked) throw new Failure(Shut);
-        if (!first.Clip.Constant) throw new Failure("Muzyka ma zmienną prędkość. Najpierw ustaw stałą.");
+        if (!first.Clip.Constant) throw new Failure(Tr("Muzyka ma zmienną prędkość. Najpierw ustaw stałą."));
         var length = (Math.Min(to ?? Length, Length) - first.At) * first.Clip.Speed;
-        if (length < 4) throw new Failure("Muzyka zaczyna się za blisko końca filmu.");
+        if (length < 4) throw new Failure(Tr("Muzyka zaczyna się za blisko końca filmu."));
         return new(first.Clip.Media, first.Clip.Start, Math.Max(first.Clip.Media.Duration, first.Clip.End), length);
     }
 
@@ -160,7 +160,7 @@ public sealed partial record Montage
     public Montage Fit(Guid id, Refit.Plan plan, out Guid first)
     {
         var old = Tune(id);
-        if (old.Count == 0) throw new Failure("Wskaż muzykę na osi.");
+        if (old.Count == 0) throw new Failure(Tr("Wskaż muzykę na osi."));
         if (old.Any(l => l.Locked)) throw new Failure(Shut);
         var (head, last) = (old[0], old[^1]);
         first = head.Id;

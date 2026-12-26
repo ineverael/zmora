@@ -5,11 +5,15 @@ sealed record Piece(Clip Clip, double From, double To, double At)
 {
     /// Straight on from the piece before it, so the film simply plays on.
     public bool Follows { get; init; }
+    /// What is read: the recording, or a file made from it. Calm: it is steadied already.
+    public Media File { get; init; } = Clip.Media;
+    public bool Calm { get; init; }
     public double Source(double t) => Math.Clamp(Clip.Source(t - At), 0, Clip.Media.Duration);
     public double Moment(double source) => At + Clip.Moment(source);
 
     /// Every picture of the montage, laid on as few tracks as it needs. A dissolve needs a second one, and so does whatever lies over something.
-    public static List<List<Piece>> Tracks(Montage m)
+    /// preview: files that are good only for the preview may be read too.
+    public static List<List<Piece>> Tracks(Montage m, bool preview = false)
     {
         List<List<Piece>> main = [], over = [];
         void Lay(List<List<Piece>> all, Piece p)
@@ -20,17 +24,22 @@ sealed record Piece(Clip Clip, double From, double To, double At)
         }
         double at = 0;
         List<Piece>? before = null;
+        Piece? last = null;
         for (var i = 0; i < m.Clips.Count; i++)
         {
             var c = m.Clips[i];
             double Half(int k) => m.Joint(k) is { Crosses: true } j ? j.Length / 2 : 0;
             var p = new Piece(c, at - Half(i), at + c.Length + Half(i + 1), at) { Follows = m.Continues(i) };
+            p = Podklad.Read(m, p, preview);
+            // Two parts of one recording may be read from two files.
+            if (p.Follows && last?.File.Path != p.File.Path) p = p with { Follows = false };
+            last = p;
             if (p.Follows && before != null) before.Add(p);
             else if (!m.Hidden) { Lay(main, p); before = main.Find(x => x[^1] == p); }
             at += c.Length;
         }
         foreach (var l in m.Layers.Where(l => !l.Sound && !l.Off))
-            if (m.Visible(l) is { } v) Lay(over, new(l.Clip, v.At, v.At + v.Clip.Length, m.Origin(l)));
+            if (m.Visible(l) is { } v) Lay(over, Podklad.Read(m, new(l.Clip, v.At, v.At + v.Clip.Length, m.Origin(l)), preview));
         return [.. main, .. over];
     }
 }
@@ -69,13 +78,13 @@ sealed class Rolka(Karta karta, int fps) : IDisposable
 
     Task<(Nagranie, Picture?)> Open(Piece p)
     {
-        var ready = Take(p.Clip.Media.Path);
+        var ready = Take(p.File.Path);
         var old = spare;
         spare = null;
         return Task.Run(() =>
         {
             old?.Dispose();
-            var f = ready ?? new Nagranie(karta, p.Clip.Media.Path);
+            var f = ready ?? new Nagranie(karta, p.File);
             try { f.Seek(p.Source(p.From)); return (f, f.Next()); }
             catch { f.Dispose(); throw; }
         });
@@ -107,11 +116,11 @@ sealed class Rolka(Karta karta, int fps) : IDisposable
         while (index < pieces.Count && pieces[index].To <= t + 1e-6) index++;
         if (index == pieces.Count) return;
         var p = pieces[index];
-        if (film?.Media.Path != p.Clip.Media.Path)
+        if (film?.Media.Path != p.File.Path)
         {
-            var ready = Take(p.Clip.Media.Path);
+            var ready = Take(p.File.Path);
             Retire();
-            film = ready ?? new(karta, p.Clip.Media.Path);
+            film = ready ?? new(karta, p.File);
         }
         // The echo needs what was there a moment earlier.
         last = Math.Max(p.Clip.Echo > 0 ? t - 3 * Tor.Echo - 0.04 : t, p.From);
@@ -143,7 +152,7 @@ sealed class Rolka(Karta karta, int fps) : IDisposable
             else if (hurry) film.SkipUntil = Math.Max(film.SkipUntil, now.Source(late - 0.05));
             // A quickened film has more pictures than the montage can show, unless they melt into a motion blur.
             double most = rate * now.Clip.Samples(rate);
-            if (!fresh && now.Clip.Fastest * now.Clip.Media.Fps > most * 1.05) film.SkipUntil = Math.Max(film.SkipUntil, now.Source(Math.Max(now.From, (Math.Floor(last * most + 0.01) + 1) / most)));
+            if (!fresh && now.Clip.Fastest * now.File.Fps > most * 1.05) film.SkipUntil = Math.Max(film.SkipUntil, now.Source(Math.Max(now.From, (Math.Floor(last * most + 0.01) + 1) / most)));
             var p = film.Next();
             if (hurry) Lost += film.Skipped - before;
             if (p != null && now.Moment(p.Time) < now.To - 0.0005)

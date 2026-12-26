@@ -331,7 +331,7 @@ public sealed partial class Pokaz
             {
                 var turn = 2 * Math.PI * Dice(n, 800 + k);
                 specks[2 * k] = F(w.Seen.X + w.Seen.Width * Dice(n, 200 + k), w.Seen.Bottom - w.Seen.Height * Dice(n, 300 + k), low * (0.0012 + 0.0028 * Math.Pow(Dice(n, 400 + k), 3)), 1 + 1.5 * Dice(n, 700 + k));
-                specks[2 * k + 1] = F(Dice(n, 500 + k) < 0.6 ? 0.95 : 0.04, 0.35 + 0.5 * e.Dust * Dice(n, 600 + k), Math.Cos(turn), Math.Sin(turn));
+                specks[2 * k + 1] = F(Dice(n, 500 + k) < 0.6 ? 0.95 * karta.White : 0.04, 0.35 + 0.5 * e.Dust * Dice(n, 600 + k), Math.Cos(turn), Math.Sin(turn));
             }
             var slow = (long)Math.Floor(t * 1.5);
             var scratch = Dice(slow, 900) < 0.16 * e.Dust + 0.04;
@@ -350,7 +350,8 @@ public sealed partial class Pokaz
         float2 Down(float2 q) { return float2(b.x + q.x, b.y + b.w - q.y); }
         float4 Look(float2 at) { return done.SampleLevel(soft, Held(at), 0); }
         float Smooth(float x) { x = saturate(x); return x * x * (3 - 2 * x); }
-        float3 Screened(float3 c, float3 light) { return c + light * max(0, 1 - c); }
+        // Light in parts of white.
+        float3 Screened(float3 c, float3 light) { return c + light * max(0, level.x - c); }
 
         // Two cubes with a way between them, everywhere or in a mask. extra: the whole picture, the mask, its angle and kind.
         float4 Colour(P p) : SV_Target {
@@ -385,12 +386,12 @@ public sealed partial class Pokaz
             q = float2(q.x * extra[0].x + q.y * extra[0].y, q.y * extra[0].x - q.x * extra[0].y) - a.xy;
             float v = dots.Sample(tiled, q * a.zw) * extra[1].w;
             PICTURE
-            return float4(extra[1].rgb * v + c.rgb * (1 - v), c.a);
+            return float4(extra[1].rgb * level.x * v + c.rgb * (1 - v), c.a);
         }
         // A colour already multiplied by its own visibility.
-        float4 Toned(P p) : SV_Target { PICTURE return float4(c.rgb * (1 - a.w) + a.rgb, c.a); }
+        float4 Toned(P p) : SV_Target { PICTURE return float4(c.rgb * (1 - a.w) + a.rgb * level.x, c.a); }
         float4 Sky(P p) : SV_Target { PICTURE return float4(Screened(c.rgb, a.x * lerp(float3(0.35, 0.38, 0.45), float3(0.88, 0.93, 1), Up(p.at.xy).y / b.w)), c.a); }
-        float4 Bright(P p) : SV_Target { PICTURE return float4(saturate(3 * dot(c.rgb, grey) - 1.5).xxx, 1); }
+        float4 Bright(P p) : SV_Target { PICTURE return float4(saturate(3 * dot(c.rgb, grey) / level.x - 1.5).xxx, 1); }
         float4 Screen(P p) : SV_Target { PICTURE return float4(Screened(c.rgb, a.rgb * other.SampleLevel(soft, p.uv, 0).rgb), c.a); }
         float4 Zoomed(P p) : SV_Target {
             PICTURE
@@ -448,19 +449,19 @@ public sealed partial class Pokaz
             if (a.x > 0 && q.y > b.w / 2) q.y = b.w - q.y;
             return Look(b.xy + q);
         }
-        float4 Negative(P p) : SV_Target { PICTURE return float4(lerp(c.rgb, 1 - c.rgb, a.x), c.a); }
+        float4 Negative(P p) : SV_Target { PICTURE return float4(lerp(c.rgb, max(0, level.x - c.rgb), a.x), c.a); }
         float4 Split(P p) : SV_Target { PICTURE return float4(Look(p.at.xy - float2(a.x, 0)).r, c.g, Look(p.at.xy + float2(a.y, 0)).b, c.a); }
         float4 Band(P p) : SV_Target { return Look(p.at.xy - float2(a.x, 0)); }
         float4 Warm(P p) : SV_Target {
             PICTURE
-            float3 w = float3(dot(c.rgb, float3(0.62, 0.36, 0.08)) + 0.035, dot(c.rgb, float3(0.24, 0.66, 0.07)) + 0.025, dot(c.rgb, float3(0.20, 0.30, 0.38)) + 0.02);
+            float3 w = float3(dot(c.rgb, float3(0.62, 0.36, 0.08)) + 0.035 * level.x, dot(c.rgb, float3(0.24, 0.66, 0.07)) + 0.025 * level.x, dot(c.rgb, float3(0.20, 0.30, 0.38)) + 0.02 * level.x);
             return float4(lerp(c.rgb, w, a.x) * a.y, c.a);
         }
         // Which light goes out around it. White never grows brighter than white.
         float4 Lights(P p) : SV_Target {
             PICTURE
-            float y = dot(c.rgb, grey);
-            return float4(saturate((extra[0].a > 0 ? extra[0].rgb * min(1, y) : c.rgb) * Smooth((y - a.x) / (a.y - a.x))), 1);
+            float y = dot(c.rgb, grey) / level.x;
+            return float4(saturate((extra[0].a > 0 ? extra[0].rgb * min(1, y) : c.rgb / level.x) * Smooth((y - a.x) / (a.y - a.x))), 1);
         }
         float4 Lit(P p) : SV_Target { PICTURE return float4(Screened(c.rgb, other.SampleLevel(soft, p.uv, 0).rgb * a.x + third.SampleLevel(soft, p.uv, 0).rgb * a.y), c.a); }
         float4 Fringe(P p) : SV_Target {
@@ -498,7 +499,7 @@ public sealed partial class Pokaz
                 d = float2((d.x * k.z + d.y * k.w) / s.w, d.y * k.z - d.x * k.w);
                 c.rgb = lerp(c.rgb, k.xxx, k.y * saturate((s.z * 1.3 - length(d)) / (s.z * 0.8)));
             }
-            c.rgb = lerp(c.rgb, float3(0.9, 0.9, 0.85), a.w * saturate(min(p.at.x + 0.5, a.y + a.z) - max(p.at.x - 0.5, a.y)));
+            c.rgb = lerp(c.rgb, float3(0.9, 0.9, 0.85) * level.x, a.w * saturate(min(p.at.x + 0.5, a.y + a.z) - max(p.at.x - 0.5, a.y)));
             return c;
         }
         """;

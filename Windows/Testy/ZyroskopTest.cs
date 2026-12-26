@@ -168,6 +168,30 @@ static class ZyroskopTest
             var b = Compare(new([Other() with { Start = 0.4137, End = 1.3 }, Other() with { Start = 1.21, End = 2.1, Speed = 0.5, SpeedEnd = 0.5 }, Other() with { Start = 0.1, End = 2.9, Speed = 1.3, SpeedEnd = 2.7 }]), "cięcia i prędkość", 0.02, 0.31, 0.87, 0.9, 1.4, 2.61, 2.7, 3, 3.5, 4);
             Console.WriteLine($"OK • żyroskop: gotowy obraz zgodny z wyliczonym, różnica {a:0.0000}, po cięciach i zmianach prędkości {b:0.0000}");
 
+            // A file made for the preview shows the same, without bending anything while it plays.
+            var folder = Podklad.Folder;
+            (Podklad.Folder, Quiet.On) = (At("pomocnicze"), true);
+            try
+            {
+                var film = new Montage([c with { Start = 0.4, End = 2.1, Speed = 0.5, SpeedEnd = 0.5, Smooth = true }]);
+                Check.That(Quiet.All(film).Count == 0, "najpierw brakujące klatki");
+                Podklad.Missing(film)[0].Make(default);
+                var need = Quiet.All(film).Single();
+                need.Make(default);
+                Check.That(need.Find() != null && Piece.Tracks(film, true)[0][0].Calm && !Piece.Tracks(film)[0][0].Calm && Quiet.All(film.Change(c.Id, x => x with { Steady = 0.9 })).Single().Find() == null, "plik do podglądu");
+                foreach (var t in new[] { 0.01, 1.03, 1.05, 3.2 })
+                {
+                    Rgb[,] x = ObrazTest.Frame(karta, film, t), y = ObrazTest.Frame(karta, film, t, preview: true);
+                    double e = 0;
+                    for (var v = 0; v < 360; v++) for (var u = 0; u < 640; u++) e += Math.Abs(x[u, v].G - y[u, v].G);
+                    Check.That(e / 640 / 360 < 0.006, $"gotowy plik różni się w {t}: {e / 640 / 360}");
+                }
+                Quiet.Tidy(film.Clips[0].Media, [], 0);
+                Check.That(need.Find() == null, "porządki");
+                Console.WriteLine("OK • żyroskop: gotowy plik do podglądu pokazuje to samo");
+            }
+            finally { (Podklad.Folder, Quiet.On) = (folder, false); }
+
             double Rough(Func<double, Turn> f)
             {
                 var q = m.Frames.Select(f).ToList();

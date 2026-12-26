@@ -48,7 +48,7 @@ public sealed class Server : IDisposable
     {
         (this.answer, this.name) = (answer, name);
         try { _ = Listen(Open(PipeOptions.FirstPipeInstance)); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new Failure("Inna otwarta Zmora używa już połączenia z asystentem."); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new Failure(Tr("Inna otwarta Zmora używa już połączenia z asystentem.")); }
     }
     NamedPipeServerStream Open(PipeOptions more = 0)
     {

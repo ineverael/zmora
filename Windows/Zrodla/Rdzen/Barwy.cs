@@ -322,9 +322,10 @@ public sealed partial record Grade
 }
 
 /// Colour that a cube holds: a correction, what the numbers of the recording mean, and a style over it.
-public readonly record struct Paint(Grade Grade, Transfer Transfer = Transfer.Sdr, Dye? Dye = null)
+/// Route and Worked: what the numbers are in an HDR film, and whether they are its own already.
+public readonly record struct Paint(Grade Grade, Transfer Transfer = Transfer.Sdr, Dye? Dye = null, Route Route = Route.Plain, bool Worked = false)
 {
-    public bool Empty => Transfer == Transfer.Sdr && Dye == null && Grade == new Grade();
+    public bool Empty => (Route == Route.Plain ? Transfer == Transfer.Sdr : Worked || Transfer == Transfer.Hlg) && Dye == null && Grade == new Grade();
 }
 
 /// How a clip looks at one moment: its light, then masks, then the whole picture. Two cubes and the way between them when colour changes in time.
@@ -334,7 +335,8 @@ public sealed record Look(Paint Base, Paint BaseNext, Many<(Mask Mask, Paint Now
     const int Steps = 8;
     /// The recording without its correction.
     public static Look Bare(Clip c) => new(default, default, [], new(new(), c.Media.Transfer), new(new(), c.Media.Transfer), 0, new(), new());
-    public static Look Of(Clip c, double part)
+    /// hdr: for an HDR film.
+    public static Look Of(Clip c, double part, bool hdr = false)
     {
         Grade a = c.Grade, now = a, b = a;
         var way = 0.0;
@@ -346,11 +348,12 @@ public sealed record Look(Paint Base, Paint BaseNext, Many<(Mask Mask, Paint Now
         }
         var t = c.Media.Transfer;
         // Masks work on an ordinary picture, so a log or HDR recording becomes one first.
-        var first = a.Masks.Count > 0 && (a.Log || t != Transfer.Sdr);
+        var after = !hdr ? Route.Plain : a.InputLutPath != null ? Route.White : a.Profile != Profile.None ? Route.Scene : t != Transfer.Sdr ? Route.Hlg : Route.White;
+        var first = a.Masks.Count > 0 && (a.Log || t != (hdr ? Transfer.Hlg : Transfer.Sdr));
         var dye = c.Worn?.Dye;
-        Paint Open(Grade g) => first ? new(g.Opening, g.Log ? Transfer.Sdr : t) : new(new());
-        Paint Close(Grade g) => first ? new(g.Closing.Plain, Transfer.Sdr, dye) : new(g.Plain, g.Log ? Transfer.Sdr : t, dye);
-        return new(Open(a), Open(b), [.. now.Masks.Select((m, k) => (m, new Paint(a.Masks[k].Grade), new Paint(b.Masks[k].Grade))).Where(m => !m.Item2.Empty || !m.Item3.Empty)],
+        Paint Open(Grade g) => first ? new(g.Opening, g.Log ? Transfer.Sdr : t, null, after) : new(new());
+        Paint Close(Grade g) => first ? new(g.Closing.Plain, Transfer.Sdr, dye, after, true) : new(g.Plain, g.Log ? Transfer.Sdr : t, dye, after);
+        return new(Open(a), Open(b), [.. now.Masks.Select((m, k) => (m, new Paint(a.Masks[k].Grade, Route: after, Worked: true), new Paint(b.Masks[k].Grade, Route: after, Worked: true))).Where(m => !m.Item2.Empty || !m.Item3.Empty)],
             Close(a), Close(b), (float)way, c.Worn?.Finish(now) ?? now, c.Worn?.Effects ?? new());
     }
 }
@@ -400,7 +403,7 @@ sealed class Farby(Karta karta, Action? ready) : IDisposable
         return made;
     }
 
-    Vortice.Direct3D11.ID3D11ShaderResourceView Make(Paint p) => karta.Cube(new Grader(p.Grade, p.Transfer, p.Dye).Cube());
+    Vortice.Direct3D11.ID3D11ShaderResourceView Make(Paint p) => karta.Cube(new Grader(p.Grade, p.Transfer, p.Dye, p.Route, p.Worked).Cube());
 
     void Work()
     {

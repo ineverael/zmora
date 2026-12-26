@@ -243,7 +243,7 @@ public static class Beats
     public static Curves Of(Media m)
     {
         var file = new FileInfo(m.Path);
-        if (!file.Exists) throw new Failure("Brakuje pliku z dźwiękiem.");
+        if (!file.Exists) throw new Failure(Tr("Brakuje pliku z dźwiękiem."));
         var key = $"{m.Path}|{file.Length}|{file.LastWriteTimeUtc.Ticks}";
         Lazy<Curves> one;
         lock (known)
@@ -289,8 +289,8 @@ sealed unsafe class Mono : IDisposable
         AVChannelLayout one;
         ffmpeg.av_channel_layout_default(&one, 1);
         fixed (SwrContext** s = &swr)
-            Av.Check(ffmpeg.swr_alloc_set_opts2(s, &one, AVSampleFormat.AV_SAMPLE_FMT_FLT, (int)Beats.Hz, &one, AVSampleFormat.AV_SAMPLE_FMT_FLT, rate, 0, null), "Nieznany układ dźwięku.");
-        Av.Check(ffmpeg.swr_init(swr), "Nieznany układ dźwięku.");
+            Av.Check(ffmpeg.swr_alloc_set_opts2(s, &one, AVSampleFormat.AV_SAMPLE_FMT_FLT, (int)Beats.Hz, &one, AVSampleFormat.AV_SAMPLE_FMT_FLT, rate, 0, null), Tr("Nieznany układ dźwięku."));
+        Av.Check(ffmpeg.swr_init(swr), Tr("Nieznany układ dźwięku."));
     }
     /// An empty piece gives what is still held.
     public ReadOnlySpan<float> Take(ReadOnlySpan<float> s, int channels)
@@ -301,7 +301,7 @@ sealed unsafe class Mono : IDisposable
         fixed (float* i = mixed, o = ready)
         {
             byte* into = (byte*)o, from = (byte*)i;
-            var n = Av.Check(ffmpeg.swr_convert(swr, &into, ready.Length, mixed.Length == 0 ? null : &from, mixed.Length), "Nie można przeliczyć dźwięku.");
+            var n = Av.Check(ffmpeg.swr_convert(swr, &into, ready.Length, mixed.Length == 0 ? null : &from, mixed.Length), Tr("Nie można przeliczyć dźwięku."));
             return ready.AsSpan(0, n);
         }
     }

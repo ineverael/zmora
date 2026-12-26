@@ -33,26 +33,26 @@ public sealed partial class Okno
         var id = montage.Clips[i].Id;
         var j = montage.Clips[i].Join;
         void Set(Func<Join?, Join?> f) => Alter(id, c => c with { Join = f(c.Join) });
-        Add(Look.Rule(), Look.Heading("Wejście po poprzednim ujęciu"));
+        Add(Look.Rule(), Look.Heading(Tr("Wejście po poprzednim ujęciu")));
         var g = new Grid { ColumnSpacing = 4, RowSpacing = 4, ColumnDefinitions = { new() { Width = new(1, GridUnitType.Star) }, new() { Width = new(1, GridUnitType.Star) } } };
-        string[] names = ["Cięcie", .. Join.Titles];
+        string[] names = [Tr("Cięcie"), .. Join.Titles.Select(t => Tr(t))];
         for (var k = 0; k < names.Length; k++)
         {
             var kind = k - 1;
             if (k % 2 == 0) g.RowDefinitions.Add(new() { Height = GridLength.Auto });
             var b = Look.Key(names[k], () => Set(was => kind < 0 ? null : (was ?? new((Pass)kind)) with { Kind = (Pass)kind }));
             b.HorizontalAlignment = HorizontalAlignment.Stretch;
-            if ((j == null ? -1 : (int)j.Kind) == kind) { (b.Background, b.Foreground) = (Look.Brush("SteelFace"), Look.Brush("Dark")); AutomationProperties.SetItemStatus(b, "wybrane"); }
+            if ((j == null ? -1 : (int)j.Kind) == kind) { (b.Background, b.Foreground) = (Look.Brush("SteelFace"), Look.Brush("Dark")); AutomationProperties.SetItemStatus(b, Tr("wybrane")); }
             Grid.SetColumn(b, k % 2);
             Grid.SetRow(b, k / 2);
             g.Children.Add(b);
         }
         Add(g);
         if (j == null) return;
-        Add(Look.Knobs(3, new Dial { Title = "Długość", Value = j.Length, Low = Join.Least, High = Join.Most, Standard = 0.5, Log = true, Format = Seconds, Commit = v => Set(x => x! with { Length = v }) }));
-        if (montage.Joint(i) is { } real && real.Length < j.Length - 0.001) Add(Warned($"Skrócone do {real.Length:0.0} s, bo jedno z ujęć jest krótsze."));
-        if (montage.Clips.Count > 2) Add(Look.Row(Look.Key("Takie przejście wszędzie", () => Try(m => (m with { Clips = [.. m.Clips.Select((c, k) => k == 0 ? c : c with { Join = j })] }, Position)))));
-        Add(Look.Small("Długość filmu się nie zmienia. Gdy nagranie nie ma zapasu poza cięciem, na chwilę staje skrajna klatka."));
+        Add(Look.Knobs(3, new Dial { Title = Tr("Długość"), Value = j.Length, Low = Join.Least, High = Join.Most, Standard = 0.5, Log = true, Format = Seconds, Commit = v => Set(x => x! with { Length = v }) }));
+        if (montage.Joint(i) is { } real && real.Length < j.Length - 0.001) Add(Warned(Tr($"Skrócone do {real.Length:0.0} s, bo jedno z ujęć jest krótsze.")));
+        if (montage.Clips.Count > 2) Add(Look.Row(Look.Key(Tr("Takie przejście wszędzie"), () => Try(m => (m with { Clips = [.. m.Clips.Select((c, k) => k == 0 ? c : c with { Join = j })] }, Position)))));
+        Add(Look.Small(Tr("Długość filmu się nie zmienia. Gdy nagranie nie ma zapasu poza cięciem, na chwilę staje skrajna klatka.")));
     }
 
     // MARK: place on a divided screen
@@ -76,8 +76,8 @@ public sealed partial class Okno
             if (pick != null)
             {
                 var b = new Button { Style = Look.Style("Lamp"), Content = face };
-                AutomationProperties.SetName(b, $"Pole {i + 1}, {Pane.Title(layout)}");
-                if (i == on) AutomationProperties.SetItemStatus(b, "wybrane");
+                AutomationProperties.SetName(b, Tr($"Pole {i + 1}, {Tr(Pane.Title(layout))}"));
+                if (i == on) AutomationProperties.SetItemStatus(b, Tr("wybrane"));
                 b.Click += (_, _) => pick(n);
                 part = b;
             }
@@ -86,18 +86,18 @@ public sealed partial class Okno
             c.Children.Add(part);
         }
         var all = new Border { BorderBrush = Look.Brush(on == null ? "Line" : "Copper"), BorderThickness = new(1), CornerRadius = new(3), Child = c, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
-        ToolTipService.SetToolTip(all, Pane.Title(layout));
+        ToolTipService.SetToolTip(all, Tr(Pane.Title(layout)));
         return all;
     }
 
     void ShowPane(Layer l)
     {
-        Add(Look.Rule(), Look.Heading("Miejsce"));
+        Add(Look.Rule(), Look.Heading(Tr("Miejsce")));
         Add(Look.Row([.. Enum.GetValues<Panes>().Select(k => PanePicture(k, l.Pane?.Layout == k ? l.Pane.Index : null, 54, i => Try(m => (m.SetPane(l.Id, new(k, i)), Position))))]));
-        Add(Look.Row(Look.Key("Cały kadr", () => Try(m => (m.SetPane(l.Id, null), Position)), enabled: l.Pane != null)));
+        Add(Look.Row(Look.Key(Tr("Cały kadr"), () => Try(m => (m.SetPane(l.Id, null), Position)), enabled: l.Pane != null)));
         if (l.Pane is not { } p) return;
-        Add(Look.Knobs(3, new Dial { Title = "Linia", Value = p.Gap, Low = 0, High = 20, Format = v => $"{Math.Round(v)} px", Commit = v => Try(m => (m.Line(l.Id, v, p.White), Position)) }));
-        Add(new Segments(["Czarna", "Biała"], p.White ? 1 : 0, k => Try(m => (m.Line(l.Id, p.Gap, k == 1), Position)), true, [p.Gap > 0, p.Gap > 0]), Look.Small("Linia jest wspólna dla całego podziału."));
+        Add(Look.Knobs(3, new Dial { Title = Tr("Linia"), Value = p.Gap, Low = 0, High = 20, Format = v => $"{Math.Round(v)} px", Commit = v => Try(m => (m.Line(l.Id, v, p.White), Position)) }));
+        Add(new Segments([Tr("Czarna"), Tr("Biała")], p.White ? 1 : 0, k => Try(m => (m.Line(l.Id, p.Gap, k == 1), Position)), true, [p.Gap > 0, p.Gap > 0]), Look.Small(Tr("Linia jest wspólna dla całego podziału.")));
     }
 
     // MARK: framing
@@ -122,26 +122,27 @@ public sealed partial class Okno
             Title = name, Value = value, Low = low, High = high, Standard = standard, Log = zoom, Times = zoom ? 1 : 100, Format = zoom ? Times : Percent,
             Live = v => Live(id, x => Framed(x, s, set(FramingNow(x, s), v))), Commit = v => Set(x => set(x, v))
         };
-        Add(Look.Rule(), Look.Heading(s.Pane == null ? "Kadr " + ShapeNames[(int)montage.Shape] : "Kadr pola " + s.Pane.Mark));
-        Add(new Segments(["Wypełnij", "Cały obraz"], f.Fills(w, h) ? 0 : 1, k => Set(x => x with { Fit = k == 0 ? Rdzen.Fit.Fill : Rdzen.Fit.Whole })));
+        Add(Look.Rule(), Look.Heading(s.Pane == null ? Tr("Kadr ") + ShapeNames[(int)montage.Shape] : Tr("Kadr pola ") + s.Pane.Mark));
+        Add(new Segments([Tr("Wypełnij"), Tr("Cały obraz")], f.Fills(w, h) ? 0 : 1, k => Set(x => x with { Fit = k == 0 ? Rdzen.Fit.Fill : Rdzen.Fit.Whole })));
         var still = !c.FrameFollows;
-        Dial across = Knob("Poziomo", f.X, 0, 1, 0.5, (x, v) => x with { X = v }), down = Knob("Pionowo", f.Y, 0, 1, 0.5, (x, v) => x with { Y = v });
+        Dial across = Knob(Tr("Poziomo"), f.X, 0, 1, 0.5, (x, v) => x with { X = v }), down = Knob(Tr("Pionowo"), f.Y, 0, 1, 0.5, (x, v) => x with { Y = v });
         across.IsEnabled = down.IsEnabled = still;
-        Add(Look.Knobs(3, Knob("Powiększenie", f.Zoom, 1, 4, 1, (x, v) => x with { Zoom = v }, true), across, down));
-        Add(Look.Row(Look.Key("Zeruj", () => Set(_ => s.Standard), enabled: f != s.Standard)));
+        Add(Look.Knobs(3, Knob(Tr("Powiększenie"), f.Zoom, 1, 4, 1, (x, v) => x with { Zoom = v }, true), across, down));
+        Add(Look.Row(Look.Key(Tr("Na osobę"), () => FrameOn([c]), Tr("Ustawia kadr na osobę. Liczy to Twój komputer, bez internetu.")),
+            Look.Key(Tr("Wszystkie ujęcia"), () => FrameOn(montage.Clips.Concat(montage.Layers.Where(l => !l.Sound).Select(l => l.Clip))), Tr("Ustawia tak kadr we wszystkich ujęciach i przebitkach")), Look.Key(Tr("Zeruj"), () => Set(_ => s.Standard), enabled: f != s.Standard)));
         var moves = c.Ends.ContainsKey(s.Key);
-        var travel = Look.Switch("Ruch kadru w ujęciu", moves, on =>
+        var travel = Look.Switch(Tr("Ruch kadru w ujęciu"), moves, on =>
         {
             frameEnd = null;
             Alter(id, x => x.WithEnd(s, on ? x.Frame(s) : null));
             if (on) FrameEnd(id, true);
-        }, "Kadr przechodzi równo od ustawień z początku do ustawień z końca ujęcia");
+        }, Tr("Kadr przechodzi równo od ustawień z początku do ustawień z końca ujęcia"));
         travel.IsEnabled = still;
         Add(travel);
         if (moves)
         {
-            Add(new Segments(["Początek", "Koniec"], frameEnd == id ? 1 : 0, k => FrameEnd(id, k == 1)));
-            Add(Look.Small(frameEnd == id ? "Ustawiasz kadr na końcu ujęcia." : "Ustawiasz kadr na początku ujęcia."));
+            Add(new Segments([Tr("Początek"), Tr("Koniec")], frameEnd == id ? 1 : 0, k => FrameEnd(id, k == 1)));
+            Add(Look.Small(frameEnd == id ? Tr("Ustawiasz kadr na końcu ujęcia.") : Tr("Ustawiasz kadr na początku ujęcia.")));
         }
         else
         {
@@ -155,9 +156,9 @@ public sealed partial class Okno
                     return near ? x.With(s, a).WithEnd(s, large) : x.With(s, large).WithEnd(s, a);
                 });
             }
-            Add(Look.Row(Look.Key("Powolny najazd", () => Slow(true), enabled: still), Look.Key("Powolny odjazd", () => Slow(false), enabled: still)));
+            Add(Look.Row(Look.Key(Tr("Powolny najazd"), () => Slow(true), enabled: still), Look.Key(Tr("Powolny odjazd"), () => Slow(false), enabled: still)));
         }
-        Add(Look.Small(still ? "Obraz większy od kadru przeciągniesz też na podglądzie." : "Kadr jedzie za obiektem, więc położenie ustawia ślad."));
+        Add(Look.Small(still ? Tr("Obraz większy od kadru przeciągniesz też na podglądzie.") : Tr("Kadr jedzie za obiektem, więc położenie ustawia ślad.")));
     }
 
     /// Stands where the edited framing is the only one in the picture.
@@ -192,22 +193,22 @@ public sealed partial class Okno
         };
         Add(Look.Rule(), new Grid
         {
-            Children = { Look.Heading("Transformacja"), new Border { HorizontalAlignment = HorizontalAlignment.Right, Child = Look.Switch("Uchwyty", handles, on => handles = on, "Uchwyty na podglądzie: środek przesuwa, rogi zmieniają wielkość, kółko nad obrazem obraca") } }
+            Children = { Look.Heading(Tr("Transformacja")), new Border { HorizontalAlignment = HorizontalAlignment.Right, Child = Look.Switch(Tr("Uchwyty"), handles, on => handles = on, Tr("Uchwyty na podglądzie: środek przesuwa, rogi zmieniają wielkość, kółko nad obrazem obraca")) } }
         });
         Add(Look.Knobs(3,
-            Knob("Wielkość", p.Scale, Placing.Small, Placing.Large, 1, (x, v) => x with { Scale = v }, true), Knob("Obrót", p.Turn, -180, 180, 0, (x, v) => x with { Turn = v }, angle: true),
-            Knob("W prawo", p.X, -1, 1, 0, (x, v) => x with { X = v }), Knob("W dół", p.Y, -1, 1, 0, (x, v) => x with { Y = v }), Knob("Krycie", p.Opacity, 0, 1, 1, (x, v) => x with { Opacity = v })));
-        Add(Look.Switch("Odbicie lustrzane", p.Mirror, on => Set(x => x with { Mirror = on })));
+            Knob(Tr("Wielkość"), p.Scale, Placing.Small, Placing.Large, 1, (x, v) => x with { Scale = v }, true), Knob(Tr("Obrót"), p.Turn, -180, 180, 0, (x, v) => x with { Turn = v }, angle: true),
+            Knob(Tr("W prawo"), p.X, -1, 1, 0, (x, v) => x with { X = v }), Knob(Tr("W dół"), p.Y, -1, 1, 0, (x, v) => x with { Y = v }), Knob(Tr("Krycie"), p.Opacity, 0, 1, 1, (x, v) => x with { Opacity = v })));
+        Add(Look.Switch(Tr("Odbicie lustrzane"), p.Mirror, on => Set(x => x with { Mirror = on })));
         Button Corner(string sign, string name, bool right, bool down) => Named(Look.Key(sign, () => Set(x => Placing.Corner(right, down, s.Rect.Width, s.Rect.Height) with { Mirror = x.Mirror, Opacity = x.Opacity }), name), name);
-        Add(Look.Row(Corner("↖", "Mały obraz w lewym górnym rogu", false, false), Corner("↗", "Mały obraz w prawym górnym rogu", true, false), Corner("↙", "Mały obraz w lewym dolnym rogu", false, true), Corner("↘", "Mały obraz w prawym dolnym rogu", true, true),
-            Look.Key("Zeruj", () => Set(_ => new()), enabled: p != new Placing())));
+        Add(Look.Row(Corner("↖", Tr("Mały obraz w lewym górnym rogu"), false, false), Corner("↗", Tr("Mały obraz w prawym górnym rogu"), true, false), Corner("↙", Tr("Mały obraz w lewym dolnym rogu"), false, true), Corner("↘", Tr("Mały obraz w prawym dolnym rogu"), true, true),
+            Look.Key(Tr("Zeruj"), () => Set(_ => new()), enabled: p != new Placing())));
         if (l != null)
         {
             var row = montage.Rows(false);
-            Add(Look.Row(Look.Key("Wyżej", () => Shift(l.Id, true), "Zasłania to, co leży niżej", row[l.Id] < Count(row) - 1), Look.Key("Niżej", () => Shift(l.Id, false), enabled: row[l.Id] > 0), Look.Key("Na główną ścieżkę", () => Lower(l.Id))));
+            Add(Look.Row(Look.Key(Tr("Wyżej"), () => Shift(l.Id, true), Tr("Zasłania to, co leży niżej"), row[l.Id] < Count(row) - 1), Look.Key(Tr("Niżej"), () => Shift(l.Id, false), enabled: row[l.Id] > 0), Look.Key(Tr("Na główną ścieżkę"), () => Lower(l.Id))));
         }
-        else Add(Look.Row(Look.Key("Na ścieżkę wyżej", () => Raise(id), "Ujęcie położy się nad innymi, a oś pod nim się zsunie. Możesz je też przeciągnąć w górę.", montage.Clips.Count > 1)));
-        Add(Look.Small("Wokół zmniejszonego obrazu widać to, co leży niżej na osi."));
+        else Add(Look.Row(Look.Key(Tr("Na ścieżkę wyżej"), () => Raise(id), Tr("Ujęcie położy się nad innymi, a oś pod nim się zsunie. Możesz je też przeciągnąć w górę."), montage.Clips.Count > 1)));
+        Add(Look.Small(Tr("Wokół zmniejszonego obrazu widać to, co leży niżej na osi.")));
     }
 
     // MARK: contents
@@ -215,18 +216,18 @@ public sealed partial class Okno
     void ShowSlip(Clip c)
     {
         var (low, high) = montage.Slack(c.Id);
-        Add(Look.Rule(), Look.Heading("Zawartość ujęcia"));
+        Add(Look.Rule(), Look.Heading(Tr("Zawartość ujęcia")));
         Add(Look.Knobs(3, new Dial
         {
-            Title = "Od sekundy", Value = c.Start, Low = c.Start + low, High = Math.Max(c.Start + low + 0.05, c.Start + high), Standard = c.Start, IsEnabled = high - low >= 0.05,
+            Title = Tr("Od sekundy"), Value = c.Start, Low = c.Start + low, High = Math.Max(c.Start + low + 0.05, c.Start + high), Standard = c.Start, IsEnabled = high - low >= 0.05,
             Format = v => TimeSpan.FromSeconds(Math.Max(0, v)).ToString(@"mm\:ss\.f"), Commit = v => Try(m => (m.Slide(c.Id, v - c.Start), Position))
         }));
-        Add(Look.Small("Ujęcie zostaje w tym samym miejscu, zmienia się pokazywany kawałek nagrania. Na osi: przeciągnij ujęcie, trzymając Alt."));
+        Add(Look.Small(Tr("Ujęcie zostaje w tym samym miejscu, zmienia się pokazywany kawałek nagrania. Na osi: przeciągnij ujęcie, trzymając Alt.")));
     }
 
     // MARK: steadying
 
-    void GyroTold() => DispatcherQueue.TryEnqueue(() => { if (gyroAsked && tab == Tab.Clip) ShowInspector(); });
+    void GyroTold() => DispatcherQueue.TryEnqueue(() => { sought = false; if (gyroAsked && tab == Tab.Clip) ShowInspector(); });
 
     void ShowSteady(Clip c)
     {
@@ -235,40 +236,40 @@ public sealed partial class Okno
         var state = Zyroskop.State(c.Media);
         var known = state == GyroState.Ready;
         gyroAsked = state == null;
-        Add(Look.Rule(), Look.Heading("Stabilizacja"));
+        Add(Look.Rule(), Look.Heading(Tr("Stabilizacja")));
         // Until it is known whether there is a gyroscope, nobody can say which of the two ways to take.
         var can = state != null || c.Steady > 0;
-        Add(new Segments(["Brak", "Lekko", "Średnio", "Mocno"], Array.IndexOf(levels, levels.MinBy(x => Math.Abs(x - c.Steady))), k => Alter(id, x => x with { Steady = levels[k], Gyro = known && x.Steady == 0 && k > 0 ? x.Gyro ?? new() : x.Gyro }), true, [true, can, can, can]));
-        if (state == null) Add(Look.Small("Szukam danych z żyroskopu…"));
+        Add(new Segments([Tr("Brak"), Tr("Lekko"), Tr("Średnio"), Tr("Mocno")], Array.IndexOf(levels, levels.MinBy(x => Math.Abs(x - c.Steady))), k => Alter(id, x => x with { Steady = levels[k], Gyro = known && x.Steady == 0 && k > 0 ? x.Gyro ?? new() : x.Gyro }), true, [true, can, can, can]));
+        if (state == null) Add(Look.Small(Tr("Szukam danych z żyroskopu…")));
         if (c.Steady <= 0) return;
         if (known)
         {
-            var more = Look.Key(gyroMore ? "Mniej" : "Więcej…", () => { gyroMore = !gyroMore; ShowInspector(); });
+            var more = Look.Key(gyroMore ? Tr("Mniej") : Tr("Więcej…"), () => { gyroMore = !gyroMore; ShowInspector(); });
             more.Visibility = c.Gyro != null ? Visibility.Visible : Visibility.Collapsed;
-            Add(Look.Row(Look.Switch("Z żyroskopu kamery", c.Gyro != null, on => Alter(id, x => x with { Gyro = on ? new() : null }), "Kamera zapisała w pliku, jak się obracała. To dokładniejsze niż szukanie drgań w obrazie."), more));
+            Add(Look.Row(Look.Switch(Tr("Z żyroskopu kamery"), c.Gyro != null, on => Alter(id, x => x with { Gyro = on ? new() : null }), Tr("Kamera zapisała w pliku, jak się obracała. To dokładniejsze niż szukanie drgań w obrazie.")), more));
         }
         else if (state != null)
         {
             // A film found again somewhere else may have lost its data.
-            if (c.Gyro != null) Add(Look.Row(Look.Key("Licz drgania z obrazu", () => Alter(id, x => x with { Gyro = null }))));
+            if (c.Gyro != null) Add(Look.Row(Look.Key(Tr("Licz drgania z obrazu"), () => Alter(id, x => x with { Gyro = null }))));
             Add(Look.Small(state switch
             {
-                GyroState.Held => "Kamera sama ustabilizowała to nagranie, więc danych z żyroskopu nie da się użyć.",
-                GyroState.Broken => "Danych z żyroskopu w tym pliku nie da się odczytać.",
-                _ => "Ten plik nie ma danych z żyroskopu."
-            } + (c.Gyro == null ? " Drgania są liczone z obrazu." : "")));
+                GyroState.Held => Tr("Kamera sama ustabilizowała to nagranie, więc danych z żyroskopu nie da się użyć."),
+                GyroState.Broken => Tr("Danych z żyroskopu w tym pliku nie da się odczytać."),
+                _ => Tr("Ten plik nie ma danych z żyroskopu.")
+            } + (c.Gyro == null ? Tr(" Drgania są liczone z obrazu.") : "")));
         }
-        if (Zyroskop.Zoom(c, montage.Beyond(c)) is { } zoom) Add(zoom == 0 ? Warned(Zyroskop.Trouble(c, montage.Beyond(c)) ?? "Kamera nie zapisała ruchu dla tego fragmentu, więc obraz zostaje bez zmian.") : Look.Small($"Obraz przybliżony o {Math.Max(0, Math.Round((zoom - 1) * 100))}%, żeby nie było widać brzegów."));
+        if (Zyroskop.Zoom(c, montage.Beyond(c)) is { } zoom) Add(zoom == 0 ? Warned(Zyroskop.Trouble(c, montage.Beyond(c)) ?? Tr("Kamera nie zapisała ruchu dla tego fragmentu, więc obraz zostaje bez zmian.")) : Look.Small(Tr($"Obraz przybliżony o {Math.Max(0, Math.Round((zoom - 1) * 100))}%, żeby nie było widać brzegów.")));
         else if (c.Gyro == null || known)
         {
             gyroAsked = true;
-            var line = Look.Small(c.Gyro == null ? "Mierzę drgania kamery…" : "Liczę drogę kamery…");
+            var line = Look.Small(c.Gyro == null ? Tr("Mierzę drgania kamery…") : Tr("Liczę drogę kamery…"));
             Add(line);
             if (c.Gyro is null or { Repair: > 0 })
             {
                 var path = c.Media.Path;
-                var stage = c.Gyro == null ? "Mierzę drgania kamery" : "Sprawdzam żyroskop na obrazie";
-                Add(Look.Row(Look.Key("Przerwij", () => { Zyroskop.StopMending(path); Alter(id, x => x.Gyro == null ? x with { Steady = 0 } : x with { Gyro = x.Gyro with { Repair = 0 } }); })));
+                var stage = c.Gyro == null ? Tr("Mierzę drgania kamery") : Tr("Sprawdzam żyroskop na obrazie");
+                Add(Look.Row(Look.Key(Tr("Przerwij"), () => { Zyroskop.StopMending(path); Alter(id, x => x.Gyro == null ? x with { Steady = 0 } : x with { Gyro = x.Gyro with { Repair = 0 } }); })));
                 var clock = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
                 clock.Tick += (_, _) => { if (Zyroskop.Mending(path) is { } part) line.Text = $"{stage} • {part * 100:0}%"; };
                 line.Loaded += (_, _) => clock.Start();
@@ -288,22 +289,24 @@ public sealed partial class Okno
             return d;
         }
         var knobs = Look.Knobs(2,
-            Knob("Największe przybliżenie", "Ile obrazu wolno uciąć na brzegach. Więcej daje spokojniejszy obraz przy ostrych manewrach.", g.Most - 1, 0.05, 0.3, (x, v) => x with { Most = 1 + v }),
-            Knob("Prostuj obiektyw", "Usuwa wygięcie szerokiego obiektywu. Linie proste robią się proste, a brzegi się rozciągają.", g.Straight, 0, 0, (x, v) => x with { Straight = v }),
-            Knob("Trzymaj poziom", "Prostuje horyzont. Przy przechyłach drona ucina więcej obrazu.", g.Level, 0, 0, (x, v) => x with { Level = v }),
-            Knob("Popraw żyroskop", "Dla dronów, których żyroskop źle stabilizuje, na przykład DJI O4 Pro z 2026 roku. Zmora sprawdza ruch na obrazie, więc trwa to dłużej.", g.Repair, 0, 0, (x, v) => x with { Repair = v }));
+            Knob(Tr("Największe przybliżenie"), Tr("Ile obrazu wolno uciąć na brzegach. Więcej daje spokojniejszy obraz przy ostrych manewrach."), g.Most - 1, 0.05, 0.3, (x, v) => x with { Most = 1 + v }),
+            Knob(Tr("Prostuj obiektyw"), Tr("Usuwa wygięcie szerokiego obiektywu. Linie proste robią się proste, a brzegi się rozciągają."), g.Straight, 0, 0, (x, v) => x with { Straight = v }),
+            Knob(Tr("Trzymaj poziom"), Tr("Prostuje horyzont. Przy przechyłach drona ucina więcej obrazu."), g.Level, 0, 0, (x, v) => x with { Level = v }),
+            Knob(Tr("Popraw żyroskop"), Tr("Dla dronów, których żyroskop źle stabilizuje, na przykład DJI O4 Pro z 2026 roku. Zmora sprawdza ruch na obrazie, więc trwa to dłużej."), g.Repair, 0, 0, (x, v) => x with { Repair = v }));
         foreach (var c in knobs.ColumnDefinitions) c.MaxWidth = 140;
-        return new()
+        StackPanel all = new()
         {
             Spacing = 10,
             Children =
             {
                 knobs,
-                Look.Switch("Usuwaj falowanie obrazu", g.Rows, on => Set(x => x with { Rows = on }), "Kamera czyta obraz rząd po rzędzie, więc drgania go wyginają. To je prostuje."),
-                Look.Small("Obraz dalej drży? Zacznij od „Popraw żyroskop” na 100%."),
-                Look.Row(Look.Key("Przywróć ustawienia", () => Set(x => new()), enabled: g != new Gyro()))
+                Look.Switch(Tr("Usuwaj falowanie obrazu"), g.Rows, on => Set(x => x with { Rows = on }), Tr("Kamera czyta obraz rząd po rzędzie, więc drgania go wyginają. To je prostuje.")),
+                Look.Small(Tr("Obraz dalej drży? Zacznij od „Popraw żyroskop” na 100%.")),
+                Look.Row(Look.Key(Tr("Przywróć ustawienia"), () => Set(x => new()), enabled: g != new Gyro()))
             }
         };
+        ShowCalm(all);
+        return all;
     }
 
     // MARK: speed
@@ -322,22 +325,23 @@ public sealed partial class Okno
     {
         var id = c.Id;
         void Set(double a, double b) => SetPace(id, new((0, a), (1, b)));
-        Add(Look.Rule(), Look.Heading("Prędkość"));
+        Add(Look.Rule(), Look.Heading(Tr("Prędkość")));
         Add(Look.Row([.. new[] { 0.25, 0.5, 1, 2, 4 }.Select(k => Look.Key($"{k:0.##}×", () => Set(k, k)))]));
         if (!c.Curved)
         {
             Dial Knob(string name, double value, Action<double> set) => new() { Title = name, Value = value, Low = Pace.Slowest, High = Pace.Fastest, Standard = 1, Log = true, Format = Times, Commit = set };
-            Add(c.Constant ? Look.Knobs(3, Knob("Stała", c.Speed, v => Set(v, v))) : Look.Knobs(3, Knob("Na początku", c.Speed, v => Set(v, c.SpeedEnd)), Knob("Na końcu", c.SpeedEnd, v => Set(c.Speed, v))));
-            Add(Look.Switch("Zmiana prędkości w ujęciu", !c.Constant, on => Set(c.Speed, on ? c.Speed < 8 ? Math.Min(8, c.Speed * 2) : 4 : c.Speed)));
+            Add(c.Constant ? Look.Knobs(3, Knob(Tr("Stała"), c.Speed, v => Set(v, v))) : Look.Knobs(3, Knob(Tr("Na początku"), c.Speed, v => Set(v, c.SpeedEnd)), Knob(Tr("Na końcu"), c.SpeedEnd, v => Set(c.Speed, v))));
+            Add(Look.Switch(Tr("Zmiana prędkości w ujęciu"), !c.Constant, on => Set(c.Speed, on ? c.Speed < 8 ? Math.Min(8, c.Speed * 2) : 4 : c.Speed)));
         }
         if (l?.Pane == null)
         {
             var now = new Pace(c);
-            var ready = new DropDownButton { Content = "Gotowe krzywe", FontSize = 12, Flyout = Menu([.. Pace.Ready.Select(r => (r.Title + (now.Like(r.Pace) ? "  ✓" : ""), (Action)(() => SetPace(id, r.Pace))))]) };
-            Add(Look.Row(ready, Look.Key("Zeruj", () => Set(1, 1), enabled: !c.Plain)));
-            Add(new Krzywa(now, p => SetPace(id, p)), Look.Small("Krzywa prędkości. Przeciągnij punkt. Dwuklik dodaje albo usuwa punkt. Od lewej do prawej biegnie nagranie."));
+            var ready = new DropDownButton { Content = Tr("Gotowe krzywe"), FontSize = 12, Flyout = Menu([.. Pace.Ready.Select(r => (Tr(r.Title) + (now.Like(r.Pace) ? "  ✓" : ""), (Action)(() => SetPace(id, r.Pace))))]) };
+            Add(Look.Row(ready, Look.Key(Tr("Zeruj"), () => Set(1, 1), enabled: !c.Plain)));
+            Add(new Krzywa(now, p => SetPace(id, p)), Look.Small(Tr("Krzywa prędkości. Przeciągnij punkt. Dwuklik dodaje albo usuwa punkt. Od lewej do prawej biegnie nagranie.")));
         }
-        Add(Look.Small("Wysokość dźwięku pozostaje bez zmian."));
+        if (l is not { Sound: true }) ShowSmooth(c);
+        Add(Look.Small(Tr("Wysokość dźwięku pozostaje bez zmian.")));
     }
 
     // MARK: blur
@@ -349,21 +353,21 @@ public sealed partial class Okno
         {
             Title = name, Value = value, Low = 0, High = 1, Standard = standard, Times = 100, Format = Percent, Live = live ? v => Live(id, x => set(x, v)) : null, Commit = v => Alter(id, x => set(x, v))
         };
-        Add(Look.Rule(), Look.Heading("Rozmycie"));
+        Add(Look.Rule(), Look.Heading(Tr("Rozmycie")));
         // The number of frames of the film changes, so a streak is made again after the move.
-        var streak = Knob("Smuga", c.Blend, (x, v) => x with { Blend = v }, live: false);
-        Add(c.Rush == c.RushEnd ? Look.Knobs(3, streak, Knob("Pęd", c.Rush, (x, v) => x with { Rush = v, RushEnd = v }))
-            : Look.Knobs(3, streak, Knob("Pęd na początku", c.Rush, (x, v) => x with { Rush = v }), Knob("Pęd na końcu", c.RushEnd, (x, v) => x with { RushEnd = v })));
+        var streak = Knob(Tr("Smuga"), c.Blend, (x, v) => x with { Blend = v }, live: false);
+        Add(c.Rush == c.RushEnd ? Look.Knobs(3, streak, Knob(Tr("Pęd"), c.Rush, (x, v) => x with { Rush = v, RushEnd = v }))
+            : Look.Knobs(3, streak, Knob(Tr("Pęd na początku"), c.Rush, (x, v) => x with { Rush = v }), Knob(Tr("Pęd na końcu"), c.RushEnd, (x, v) => x with { RushEnd = v })));
         // Speed at which two different frames of the film meet in one finished frame.
         if (c.Blend > 0 && c.Samples(montage.Fps) < 2)
         {
             var need = 2.0 * montage.Fps / (c.Media.Fps * c.Blend);
-            Add(Look.Small(need > 8 ? "Smuga jest za słaba dla tego nagrania. Zwiększ ją i przyspiesz ujęcie." : $"Smuga działa od około {Math.Ceiling(need * 2) / 2:0.#}×."));
+            Add(Look.Small(need > 8 ? Tr("Smuga jest za słaba dla tego nagrania. Zwiększ ją i przyspiesz ujęcie.") : Tr($"Smuga działa od około {Math.Ceiling(need * 2) / 2:0.#}×.")));
         }
-        Add(Look.Switch("Zmiana pędu w ujęciu", c.Rush != c.RushEnd, on => Alter(id, x => x with { RushEnd = !on ? x.Rush : x.Rush < 0.7 ? x.Rush + 0.3 : x.Rush - 0.3 })));
-        if (c.Rush > 0 || c.RushEnd > 0) Add(Look.Knobs(3, Knob("Środek poziomo", c.RushX, (x, v) => x with { RushX = v }, 0.5), Knob("Środek pionowo", c.RushY, (x, v) => x with { RushY = v }, 0.5)));
+        Add(Look.Switch(Tr("Zmiana pędu w ujęciu"), c.Rush != c.RushEnd, on => Alter(id, x => x with { RushEnd = !on ? x.Rush : x.Rush < 0.7 ? x.Rush + 0.3 : x.Rush - 0.3 })));
+        if (c.Rush > 0 || c.RushEnd > 0) Add(Look.Knobs(3, Knob(Tr("Środek poziomo"), c.RushX, (x, v) => x with { RushX = v }, 0.5), Knob(Tr("Środek pionowo"), c.RushY, (x, v) => x with { RushY = v }, 0.5)));
         Clip Calm(Clip x) => x with { Blend = 0, Rush = 0, RushEnd = 0, RushX = 0.5, RushY = 0.5 };
-        Add(Look.Row(Look.Key("Zeruj", () => Alter(id, Calm), enabled: c != Calm(c))), Look.Small("Smuga łączy klatki przy przyspieszeniu. Pęd rozmywa brzegi kadru, środek zostaje ostry."));
+        Add(Look.Row(Look.Key(Tr("Ustaw środek na osobie"), () => Aim([c], (_, x, at) => x with { RushX = Math.Clamp(at.X, 0, 1), RushY = Math.Clamp(at.Y, 0, 1) }, (_, _) => Tr("Ustawiono środek pędu")), Tr("Środek pędu zostaje ostry. Miejsce znajduje Twój komputer, bez internetu.")), Look.Key(Tr("Zeruj"), () => Alter(id, Calm), enabled: c != Calm(c))), Look.Small(Tr("Smuga łączy klatki przy przyspieszeniu. Pęd rozmywa brzegi kadru, środek zostaje ostry.")));
     }
 
     // MARK: cinema bars
@@ -377,14 +381,14 @@ public sealed partial class Okno
             Live = v => { if (Source == null) player?.Words(montage.Change(set(b, v))); }, Commit = v => Set(x => set(x, v))
         };
         var number = montage.Bars.Select(x => (x.Id, montage.VeilOf(x)?.From)).Where(x => x.From != null).OrderBy(x => x.From).ToList().FindIndex(x => x.Id == b.Id) + 1;
-        Add(Look.Heading($"Pasy kinowe B{number}"));
-        if (montage.VeilOf(b) is { } v) Add(Plate(("Od", v.From), ("Pełne od", v.Shut.From)), Plate(("Pełne do", v.Shut.To), ("Do", v.To)));
-        else Add(Look.Small("Pasy są poza przyciętym ujęciem."));
-        Add(Look.Row(Look.Key("Usuń pasy", RemoveChosen, "Delete")), Look.Rule(), Look.Heading("Wygląd pasów"));
-        Add(new Segments(["Kinowe", "Własna"], b.Height == null ? 0 : 1, k => Set(x => x with { Height = k == 1 ? x.Share(montage.Shape) : null })));
-        List<UIElement> knobs = [Knob("Wsuwanie", b.In, 0, Bars.Slide, 0.7, (x, v) => x with { In = v }), Knob("Wysuwanie", b.Out, 0, Bars.Slide, 0.7, (x, v) => x with { Out = v })];
-        if (b.Height is { } h) knobs.Insert(0, Knob("Wysokość", h, Bars.Low, Bars.High, Bars.Cinema(montage.Shape), (x, v) => x with { Height = v }, true));
-        Add(Look.Knobs(3, [.. knobs]), Look.Small("Pas zakrywa obraz. Gdy ucina głowę, popraw kadr ujęcia."));
+        Add(Look.Heading(Tr($"Pasy kinowe B{number}")));
+        if (montage.VeilOf(b) is { } v) Add(Plate((Tr("Od"), v.From), (Tr("Pełne od"), v.Shut.From)), Plate((Tr("Pełne do"), v.Shut.To), (Tr("Do"), v.To)));
+        else Add(Look.Small(Tr("Pasy są poza przyciętym ujęciem.")));
+        Add(Look.Row(Look.Key(Tr("Usuń pasy"), RemoveChosen, "Delete")), Look.Rule(), Look.Heading(Tr("Wygląd pasów")));
+        Add(new Segments([Tr("Kinowe"), Tr("Własna")], b.Height == null ? 0 : 1, k => Set(x => x with { Height = k == 1 ? x.Share(montage.Shape) : null })));
+        List<UIElement> knobs = [Knob(Tr("Wsuwanie"), b.In, 0, Bars.Slide, 0.7, (x, v) => x with { In = v }), Knob(Tr("Wysuwanie"), b.Out, 0, Bars.Slide, 0.7, (x, v) => x with { Out = v })];
+        if (b.Height is { } h) knobs.Insert(0, Knob(Tr("Wysokość"), h, Bars.Low, Bars.High, Bars.Cinema(montage.Shape), (x, v) => x with { Height = v }, true));
+        Add(Look.Knobs(3, [.. knobs]), Look.Small(Tr("Pas zakrywa obraz. Gdy ucina głowę, popraw kadr ujęcia.")));
     }
 }
 
@@ -413,7 +417,7 @@ sealed partial class Krzywa : Canvas
     public Krzywa(Pace pace, Action<Pace> commit)
     {
         (this.pace, this.commit, Height, Background) = (pace, commit, High, Look.Brush("Panel"));
-        AutomationProperties.SetName(this, $"Krzywa prędkości, punktów: {pace.Points.Length}");
+        AutomationProperties.SetName(this, Tr($"Krzywa prędkości, punktów: {pace.Points.Length}"));
         SizeChanged += (_, _) => Draw();
         PointerPressed += (_, e) =>
         {

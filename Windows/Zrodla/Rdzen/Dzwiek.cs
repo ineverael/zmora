@@ -20,10 +20,17 @@ sealed unsafe class Sciezka : IDisposable
     int from, to;       // samples waiting in ready, in floats
     long position;      // the next moment to give out, in stereo samples from the start of the film
     bool ending;
+    readonly Wind? cleaner;
+    public double Wind { get; }
 
-    public Sciezka(Media m, double t)
+    /// wind: how much of its hum is taken out, 0...1.
+    public Sciezka(Media m, double t, double wind = 0)
     {
         origin = m.Start;
+        Wind = wind;
+        // Heard from a little earlier, so that it knows the wind already.
+        var lead = wind > 0 && m.HasAudio ? Math.Min(Math.Max(0, t), 0.3) : 0;
+        t -= lead;
         position = (long)Math.Round(t * Rate);
         if (!m.HasAudio) { ending = true; return; }
         try
@@ -34,16 +41,21 @@ sealed unsafe class Sciezka : IDisposable
             if (stream < 0 || decoder == null) { ending = true; return; }
             for (var i = 0; i < file->nb_streams; i++) if (i != stream) file->streams[i]->discard = AVDiscard.AVDISCARD_ALL;
             codec = ffmpeg.avcodec_alloc_context3(decoder);
-            Av.Check(ffmpeg.avcodec_parameters_to_context(codec, file->streams[stream]->codecpar), "Nie można przygotować dźwięku.");
+            Av.Check(ffmpeg.avcodec_parameters_to_context(codec, file->streams[stream]->codecpar), Tr("Nie można przygotować dźwięku."));
             codec->pkt_timebase = file->streams[stream]->time_base;
-            Av.Check(ffmpeg.avcodec_open2(codec, decoder, null), "Nie można otworzyć dźwięku.");
+            Av.Check(ffmpeg.avcodec_open2(codec, decoder, null), Tr("Nie można otworzyć dźwięku."));
             // A little earlier, because a compressed sound needs a moment to begin.
             if (t > 0) ffmpeg.av_seek_frame(file, stream, (long)((Math.Max(0, t - 0.1) + origin) / ffmpeg.av_q2d(codec->pkt_timebase)), ffmpeg.AVSEEK_FLAG_BACKWARD);
         }
         catch { Dispose(); throw; }
+        if (wind <= 0) return;
+        cleaner = new(wind);
+        if ((int)Math.Round(lead * Rate) is > 0 and var n) Read(new float[n * 2]);
     }
 
-    public void Read(Span<float> output)
+    public void Read(Span<float> output) { if (cleaner == null) Raw(output); else cleaner.Read(output, Raw); }
+
+    void Raw(Span<float> output)
     {
         while (output.Length > 0)
         {
@@ -89,14 +101,14 @@ sealed unsafe class Sciezka : IDisposable
             AVChannelLayout stereo;
             ffmpeg.av_channel_layout_default(&stereo, 2);
             fixed (SwrContext** s = &swr)
-                Av.Check(ffmpeg.swr_alloc_set_opts2(s, &stereo, AVSampleFormat.AV_SAMPLE_FMT_FLT, Rate, &frame->ch_layout, (AVSampleFormat)frame->format, frame->sample_rate, 0, null), "Nieznany układ dźwięku.");
+                Av.Check(ffmpeg.swr_alloc_set_opts2(s, &stereo, AVSampleFormat.AV_SAMPLE_FMT_FLT, Rate, &frame->ch_layout, (AVSampleFormat)frame->format, frame->sample_rate, 0, null), Tr("Nieznany układ dźwięku."));
             if (frame->ch_layout.nb_channels == 1)
             {
                 // By itself FFmpeg makes a single channel quieter by 3 dB.
                 var both = stackalloc double[] { 1, 1 };
-                Av.Check(ffmpeg.swr_set_matrix(swr, both, 1), "Nieznany układ dźwięku.");
+                Av.Check(ffmpeg.swr_set_matrix(swr, both, 1), Tr("Nieznany układ dźwięku."));
             }
-            Av.Check(ffmpeg.swr_init(swr), "Nieznany układ dźwięku.");
+            Av.Check(ffmpeg.swr_init(swr), Tr("Nieznany układ dźwięku."));
         }
         // Where this piece belongs. What the converter still holds comes before it.
         var held = ffmpeg.swr_get_delay(swr, Rate);
@@ -113,7 +125,7 @@ sealed unsafe class Sciezka : IDisposable
         fixed (float* p = ready)
         {
             var o = (byte*)(p + silence * 2);
-            n = Av.Check(ffmpeg.swr_convert(swr, &o, room, frame->extended_data, frame->nb_samples), "Nie można przeliczyć dźwięku.");
+            n = Av.Check(ffmpeg.swr_convert(swr, &o, room, frame->extended_data, frame->nb_samples), Tr("Nie można przeliczyć dźwięku."));
         }
         from = (int)Math.Min(gap < 0 ? -gap : 0, n) * 2;
         to = (silence + n) * 2;
@@ -152,7 +164,7 @@ sealed class Rozciaganie : IDisposable
     {
         (clip, begin) = (c, t);
         first = Middle(0) - Hop - Search;
-        sound = new(c.Media, first / (double)Sciezka.Rate);
+        sound = new(c.Media, first / (double)Sciezka.Rate, c.Wind);
         // The first piece only fills the overlap.
         Lay();
     }
@@ -243,6 +255,7 @@ sealed class Miks : IDisposable
         /// Seconds of rising and falling, and whether another sound crosses with it.
         public double Up = clip.FadeIn, Down = clip.FadeOut;
         public bool CrossUp, CrossDown;
+        public double Duck;
         public void Dispose() { Open?.Dispose(); Bent?.Dispose(); (Open, Bent) = (null, null); }
     }
 
@@ -251,6 +264,9 @@ sealed class Miks : IDisposable
     readonly bool final;
     long position;
     float[] piece = [];
+    readonly List<(Clip Clip, double At)> speakers = [];
+    List<Task> listening = [];
+    List<(double From, double To)> talk = [];
 
     /// final: for the finished film, without the sounds that only help in editing, and with every problem told.
     public Miks(Montage montage, double start, bool final = false)
@@ -276,13 +292,19 @@ sealed class Miks : IDisposable
             last = v;
         }
         foreach (var l in montage.Layers.Where(l => !l.Off && !l.Clip.Muted && !(final && l.Guide)))
-            if (montage.Visible(l) is { } v) voices.Add(new(v.Clip, Sample(v.At), Sample(v.At + v.Clip.Length), Sample(v.At)));
+            if (montage.Visible(l) is { } v) voices.Add(new(v.Clip, Sample(v.At), Sample(v.At + v.Clip.Length), Sample(v.At)) { Duck = l.Sound ? l.Duck : 0 });
+        speakers = montage.Speakers;
+        listening = [.. speakers.Select(s => Glos.Ask(s.Clip.Media)).Distinct()];
+        if (final) Task.WaitAll([.. listening]);
+        talk = Montage.Talking(speakers);
     }
 
     public void Read(Span<float> output)
     {
         output.Clear();
         var n = output.Length / 2;
+        // The preview does not wait. Music goes down as soon as it is known where.
+        if (listening.RemoveAll(t => t.IsCompleted) > 0) talk = Montage.Talking(speakers);
         if (piece.Length < output.Length) piece = new float[output.Length];
         foreach (var v in voices)
         {
@@ -297,13 +319,21 @@ sealed class Miks : IDisposable
                     if (v.Open == null)
                     {
                         // After a split the same sound simply goes on.
-                        if (v.Before?.Open is { } same && a == v.From) (v.Open, v.Before.Open) = (same, null);
-                        else v.Open = new(v.Clip.Media, v.Clip.Start + (a - v.Begin) / (double)Sciezka.Rate);
+                        if (v.Before?.Open is { } same && a == v.From && same.Wind == v.Clip.Wind) (v.Open, v.Before.Open) = (same, null);
+                        else v.Open = new(v.Clip.Media, v.Clip.Start + (a - v.Begin) / (double)Sciezka.Rate, v.Clip.Wind);
                     }
                     v.Open.Read(part);
                 }
             }
             catch (Failure) when (!final) { v.Dead = true; continue; }
+            double from = a / (double)Sciezka.Rate, to = b / (double)Sciezka.Rate;
+            if (v.Duck > 0 && talk.FindAll(x => x.From - Duck.Down < to && x.To + Duck.Up > from) is { Count: > 0 } near)
+                for (var i = 0; i < part.Length; i += 2)
+                {
+                    var g = (float)Duck.Gain(from + i / 2 / (double)Sciezka.Rate, near, v.Duck);
+                    part[i] *= g;
+                    part[i + 1] *= g;
+                }
             Add(v, a, part, output[((int)(a - position) * 2)..]);
         }
         Click(output);

@@ -59,6 +59,14 @@ public sealed record Framing
         return new(Start(pw, w, X), Start(ph, h, Y), pw, ph);
     }
 
+    /// The same, with a point of the picture as near the middle of the frame as it can be.
+    public Framing Centred(double x, double y, double width, double height, double w, double h)
+    {
+        var r = Place(width, height, w, h);
+        static double Part(double c, double size, double room) => size > room + 0.01 ? Math.Clamp((c * size - room / 2) / (size - room), 0, 1) : 0.5;
+        return this with { X = Part(x, r.Width, w), Y = Part(y, r.Height, h) };
+    }
+
     public static Framing Mix(Framing a, Framing b, double k)
     {
         k = Math.Clamp(k, 0, 1);

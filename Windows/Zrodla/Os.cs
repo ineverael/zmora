@@ -104,7 +104,7 @@ public sealed partial class Okno
         {
             if (i == (int)t) (b.Background, b.Foreground) = (Look.Brush("SteelFace"), Look.Brush("Dark"));
             else { b.ClearValue(Control.BackgroundProperty); b.ClearValue(Control.ForegroundProperty); }
-            AutomationProperties.SetItemStatus(b, i == (int)t ? "wybrane" : "");
+            AutomationProperties.SetItemStatus(b, i == (int)t ? Tr("wybrane") : "");
         }
     }
     void ToolTaken(object sender, RoutedEventArgs e) => Take((Tool)ToolKeys.Children.IndexOf((UIElement)sender));
@@ -207,7 +207,7 @@ public sealed partial class Okno
             foreach (var (t, from, to) in captions[r])
             {
                 var on = t.Id == title;
-                var b = Lay(t.Id, from * unit, wordsY + r * (LineHigh + 3), (to - from) * unit, LineHigh, numbers[t.Id], t.Line, on, on ? "Copper" : "Words", on ? "Dark" : "Gold");
+                var b = Lay(t.Id, from * unit, wordsY + r * (LineHigh + 3), (to - from) * unit, LineHigh, numbers[t.Id], t.Line, on || picked.Contains(t.Id), on ? "Copper" : "Words", on ? "Dark" : "Gold");
                 if (on) b.Name.Foreground = Look.Brush("Dark");
                 b.Words.VerticalAlignment = VerticalAlignment.Center;
             }
@@ -218,7 +218,7 @@ public sealed partial class Okno
             {
                 k++;
                 double from = Math.Max(0, montage.Origin(l)), to = Math.Min(montage.Origin(l) + l.Clip.Length, Scale), y = RowY(sound, (sound ? under : over)[l.Id]);
-                var b = Lay(l.Id, from * unit, y, Math.Max(0, to - from) * unit, Low, $"{(sound ? "D" : "P")}{k}" + (l.Pane is { } pane ? "  " + pane.Mark : ""), l.Clip.Media.Name + Fast(l.Clip), l.Id == layer, sound ? "SoundGround" : "OverGround", sound ? "Sound" : "Copper");
+                var b = Lay(l.Id, from * unit, y, Math.Max(0, to - from) * unit, Low, $"{(sound ? "D" : "P")}{k}" + (l.Pane is { } pane ? "  " + pane.Mark : ""), l.Clip.Media.Name + Fast(l.Clip), l.Id == layer || picked.Contains(l.Id), sound ? "SoundGround" : "OverGround", sound ? "Sound" : "Copper");
                 b.Sound = sound;
                 b.Clip = from > montage.Origin(l) || to < montage.Origin(l) + l.Clip.Length ? l.Clip.Part(Math.Min(from - montage.Origin(l), l.Clip.Length), Math.Clamp(to - montage.Origin(l), 0, l.Clip.Length)) : l.Clip;
                 b.Words.VerticalAlignment = VerticalAlignment.Top;
@@ -241,7 +241,7 @@ public sealed partial class Okno
         for (var i = 0; i < montage.Clips.Count; i++)
         {
             var c = montage.Clips[i];
-            var b = Lay(c.Id, start * unit, mainY, c.Length * unit, tall, $"{i + 1}", c.Media.Name + Fast(c), i == chosen && layer == null && title == null, "Piece", "Copper");
+            var b = Lay(c.Id, start * unit, mainY, c.Length * unit, tall, $"{i + 1}", c.Media.Name + Fast(c), i == chosen && layer == null && title == null || picked.Contains(c.Id), "Piece", "Copper");
             b.Clip = c;
             b.Words.VerticalAlignment = VerticalAlignment.Top;
             b.Words.HorizontalAlignment = HorizontalAlignment.Left;
@@ -266,13 +266,14 @@ public sealed partial class Okno
         Seams.Children.Clear();
         DrawBeats();
         void Put(UIElement e, double x, double y) { Canvas.SetLeft(e, x); Canvas.SetTop(e, y); Seams.Children.Add(e); }
+        DrawCalm(Put);
         foreach (var (b, n) in montage.Bars.Where(b => montage.VeilOf(b) != null).OrderBy(b => montage.VeilOf(b)!.Value.From).Select((b, i) => (b, i + 1)))
         {
             var v = montage.VeilOf(b)!.Value;
             double w = Math.Max(3, (v.To - v.From) * unit - 1), a = Math.Min(w, v.In * unit), c = Math.Max(a, w - v.Out * unit);
-            var on = b.Id == title;
+            var on = b.Id == title || picked.Contains(b.Id);
             Put(new Polygon { Points = { new(0, Belt), new(a, 0), new(c, 0), new(w, Belt) }, Fill = Look.Brush(on ? "Copper" : "KeyLine"), Stroke = Look.Brush(on ? "Copper" : "Faint"), StrokeThickness = 1 }, v.From * unit, RulerHigh);
-            if (c - a >= 62) Put(new TextBlock { Text = $"B{n}  Pasy", FontSize = 10, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = Look.Brush(on ? "Dark" : "Ink") }, v.From * unit + a + 4, RulerHigh + 1);
+            if (c - a >= 62) Put(new TextBlock { Text = Tr($"B{n}  Pasy"), FontSize = 10, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = Look.Brush(on ? "Dark" : "Ink") }, v.From * unit + a + 4, RulerHigh + 1);
         }
         for (var i = 1; i < montage.Clips.Count; i++)
         {
@@ -370,17 +371,17 @@ public sealed partial class Okno
                 var mine = montage.Layers.Where(l => l.Sound == sound && rows[l.Id] == r).ToList();
                 bool shut = mine.Any(l => l.Locked), off = mine.Any(l => l.Off);
                 var (row, y) = (r, RowY(sound, r) + 2);
-                Lamp(2, y, shut ? "\uE72E" : "\uE785", shut, shut ? "Odblokuj ścieżkę" : "Zablokuj ścieżkę, żeby nic się na niej nie zmieniło", m => m.ChangeRow(sound, row, l => l with { Locked = !shut }));
-                if (sound) Lamp(26, y, off ? "\uE74F" : "\uE767", off, off ? "Włącz ścieżkę dźwięku" : "Wyłącz ścieżkę dźwięku w podglądzie i w gotowym filmie", m => m.ChangeRow(true, row, l => l with { Off = !off }));
-                else Lamp(26, y, off ? "\uED1A" : "\uE7B3", off, off ? "Pokaż ścieżkę" : "Ukryj ścieżkę w podglądzie i w gotowym filmie", m => m.ChangeRow(false, row, l => l with { Off = !off }));
+                Lamp(2, y, shut ? "\uE72E" : "\uE785", shut, shut ? Tr("Odblokuj ścieżkę") : Tr("Zablokuj ścieżkę, żeby nic się na niej nie zmieniło"), m => m.ChangeRow(sound, row, l => l with { Locked = !shut }));
+                if (sound) Lamp(26, y, off ? "\uE74F" : "\uE767", off, off ? Tr("Włącz ścieżkę dźwięku") : Tr("Wyłącz ścieżkę dźwięku w podglądzie i w gotowym filmie"), m => m.ChangeRow(true, row, l => l with { Off = !off }));
+                else Lamp(26, y, off ? "\uED1A" : "\uE7B3", off, off ? Tr("Pokaż ścieżkę") : Tr("Ukryj ścieżkę w podglądzie i w gotowym filmie"), m => m.ChangeRow(false, row, l => l with { Off = !off }));
             }
         }
         if (montage.Clips.Count == 0) return;
         var main = montage;
         var top = mainY + (tall - 56) / 2;
-        Lamp(2, top, main.Locked ? "\uE72E" : "\uE785", main.Locked, main.Locked ? "Odblokuj główną ścieżkę" : "Zablokuj główną ścieżkę, żeby nic się na niej nie zmieniło", m => m with { Locked = !m.Locked });
-        Lamp(26, top, main.Hidden ? "\uED1A" : "\uE7B3", main.Hidden, main.Hidden ? "Pokaż obraz głównej ścieżki" : "Ukryj obraz głównej ścieżki w podglądzie i w gotowym filmie", m => m with { Hidden = !m.Hidden });
-        Lamp(14, top + 30, main.Silent ? "\uE74F" : "\uE767", main.Silent, main.Silent ? "Włącz dźwięk głównej ścieżki" : "Wycisz dźwięk głównej ścieżki", m => m with { Silent = !m.Silent });
+        Lamp(2, top, main.Locked ? "\uE72E" : "\uE785", main.Locked, main.Locked ? Tr("Odblokuj główną ścieżkę") : Tr("Zablokuj główną ścieżkę, żeby nic się na niej nie zmieniło"), m => m with { Locked = !m.Locked });
+        Lamp(26, top, main.Hidden ? "\uED1A" : "\uE7B3", main.Hidden, main.Hidden ? Tr("Pokaż obraz głównej ścieżki") : Tr("Ukryj obraz głównej ścieżki w podglądzie i w gotowym filmie"), m => m with { Hidden = !m.Hidden });
+        Lamp(14, top + 30, main.Silent ? "\uE74F" : "\uE767", main.Silent, main.Silent ? Tr("Włącz dźwięk głównej ścieżki") : Tr("Wycisz dźwięk głównej ścieżki"), m => m with { Silent = !m.Silent });
     }
 
     void PlaceNeedle(double t)
@@ -454,6 +455,7 @@ public sealed partial class Okno
         }
         // The blade cuts films and sound. A title or bars are only chosen by it.
         if (tool == Tool.Blade && kind is Kind.Title or Kind.Bars) { Select(null, id); return; }
+        if (kind is Kind.Clip or Kind.Layer && (Look.Down(Windows.System.VirtualKey.Control) || Look.Down(Windows.System.VirtualKey.Shift))) { player!.Pause(); PickMore(id, Look.Down(Windows.System.VirtualKey.Shift)); return; }
         var roll = 0;
         if (kind is Kind.Clip or Kind.Layer)
         {
@@ -715,13 +717,15 @@ public sealed partial class Okno
     {
         var p = e.GetPosition(Axis);
         var (kind, id, _) = Under(p.X, p.Y);
+        // What was chosen together stays together when the menu is opened on a part of it.
+        void Keep() { if (picked.Contains(id)) return; Select(null, null); Choose(id); }
         MenuFlyout? menu = kind switch
         {
-            Kind.Title or Kind.Bars => Menu(("Usuń z osi", () => { Select(null, id); RemoveChosen(); })),
-            Kind.Layer when montage.LayerOf(id)!.Sound => Menu(("Ścieżka wyżej", () => Shift(id, true)), ("Ścieżka niżej", () => Shift(id, false)), ("Usuń z osi", () => { Select(id, null); RemoveChosen(); })),
-            Kind.Layer => Menu(("Ścieżka wyżej", () => Shift(id, true)), ("Ścieżka niżej", () => Shift(id, false)), ("Na główną ścieżkę", () => Lower(id)), ("Usuń z osi", () => { Select(id, null); RemoveChosen(); })),
-            Kind.Clip => Menu(("Na ścieżkę wyżej", () => Raise(id)), ("Usuń z osi", () => Try(m => (m.Remove(m.Index(id)), m.Start(m.Index(id)))))),
-            Kind.Mark => Menu(("Usuń znacznik", () => Edit(montage with { Marks = [.. montage.Marks.Where(k => k.Id != id)] }))),
+            Kind.Title or Kind.Bars => Menu((Tr("Usuń z osi"), () => { Select(null, id); RemoveChosen(); })),
+            Kind.Layer when montage.LayerOf(id)!.Sound => Menu((Tr("Ścieżka wyżej"), () => Shift(id, true)), (Tr("Ścieżka niżej"), () => Shift(id, false)), (Tr("Kopiuj"), () => { Keep(); CopyItems(); }), (Tr("Powiel"), () => { Keep(); Duplicate(); }), (Tr("Usuń z osi"), () => { Select(id, null); RemoveChosen(); })),
+            Kind.Layer => Menu((Tr("Ścieżka wyżej"), () => Shift(id, true)), (Tr("Ścieżka niżej"), () => Shift(id, false)), (Tr("Na główną ścieżkę"), () => Lower(id)), (Tr("Kopiuj"), () => { Keep(); CopyItems(); }), (Tr("Powiel"), () => { Keep(); Duplicate(); }), (Tr("Usuń z osi"), () => { Select(id, null); RemoveChosen(); })),
+            Kind.Clip => Menu((Tr("Na ścieżkę wyżej"), () => Raise(id)), (Tr("Kopiuj"), () => { Keep(); CopyItems(); }), (Tr("Powiel"), () => { Keep(); Duplicate(); }), (Tr("Usuń z osi"), () => Try(m => (m.Remove(m.Index(id)), m.Start(m.Index(id)))))),
+            Kind.Mark => Menu((Tr("Usuń znacznik"), () => Edit(montage with { Marks = [.. montage.Marks.Where(k => k.Id != id)] }))),
             _ => null
         };
         menu?.ShowAt(Axis, p);
@@ -774,7 +778,7 @@ public sealed partial class Okno
             if (x.Heart(t) is { } i)
             {
                 var next = x.Replace(i, m, a, b, out var enough);
-                if (!enough) DispatcherQueue.TryEnqueue(() => Tell("Nowy film jest krótszy, więc ujęcie się skróciło.", InfoBarSeverity.Informational));
+                if (!enough) DispatcherQueue.TryEnqueue(() => Tell(Tr("Nowy film jest krótszy, więc ujęcie się skróciło."), InfoBarSeverity.Informational));
                 return (next, next.Start(i));
             }
             var at = x.Landing(-1, t);
@@ -822,7 +826,7 @@ public sealed partial class Okno
         CloseSource();
         Try(m =>
         {
-            var next = m.AddTitle("Nowy napis", Position, 3, out var id);
+            var next = m.AddTitle(Tr("Nowy napis"), Position, 3, out var id);
             (layer, title, tab) = (null, id, Tab.Clip);
             // Not in the fading part, so that the title can be seen at once.
             var from = next.Shown(next.Titles[^1])!.Value.From;
@@ -851,10 +855,10 @@ public sealed partial class Okno
         {
             List<(double, double, string)> all;
             try { all = Srt.Open(picked.Path); }
-            catch (Exception x) when (x is IOException or UnauthorizedAccessException) { throw new Failure("Nie można odczytać napisów. " + x.Message); }
+            catch (Exception x) when (x is IOException or UnauthorizedAccessException) { throw new Failure(Tr("Nie można odczytać napisów. ") + x.Message); }
             var (next, lost) = m.AddSubtitles(all);
-            if (next == m) throw new Failure("Wszystkie napisy z pliku zaczynają się po końcu montażu.");
-            Tell($"Dodano napisy: {all.Count - lost}." + (lost > 0 ? $" Pominięto {lost}, bo wypadają poza montażem albo jest ich za dużo." : ""), lost > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
+            if (next == m) throw new Failure(Tr("Wszystkie napisy z pliku zaczynają się po końcu montażu."));
+            Tell(Tr($"Dodano napisy: {all.Count - lost}.") + (lost > 0 ? Tr($" Pominięto {lost}, bo wypadają poza montażem albo jest ich za dużo.") : ""), lost > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
             return (next, Position);
         });
     }
@@ -862,7 +866,7 @@ public sealed partial class Okno
     async void AddMusic(object sender, RoutedEventArgs e)
     {
         var t = Position;
-        var found = await Import(await Pick([.. SongFiles, .. FilmFiles], "Dodaj"), true);
+        var found = await Import(await Pick([.. SongFiles, .. FilmFiles], Tr("Dodaj")), true);
         if (found.Count > 0) PutMusic(found[0], t);
     }
 }

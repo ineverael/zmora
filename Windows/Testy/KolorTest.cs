@@ -99,6 +99,23 @@ static class KolorTest
         Check.That(Check.Same(V(new() { Profile = Profile.DLog }, 0.3988), 0.42, 0.01), "D-Log: szarość 18%");
         var hlg = new Grader(new(), Transfer.Hlg);
         Check.That(!hlg.Empty && Check.Far(hlg.Apply(Rgb.All(0.5)), Rgb.All(0.3835)) < 0.002 && Check.Same(hlg.Apply(Rgb.All(1)).G, 1, 0.002), "HLG na zwykłym ekranie");
-        Console.WriteLine("OK • kolor: korekcja, LUT, profile log, HLG");
+
+        // An HDR film: ordinary white at 75%, an HDR recording untouched, a tiny correction changes only a tiny bit, light of a log recording above white.
+        Rgb H(Grade g, Rgb c, Transfer t, Route r, bool worked = false) => new Grader(g, t, null, r, worked).Apply(c);
+        Check.That(Check.Far(H(new(), Rgb.All(1), Transfer.Sdr, Route.White), Rgb.All(0.75)) < 1e-6 && Check.Far(H(new(), Rgb.All(0), Transfer.Sdr, Route.White), Rgb.All(0)) < 1e-6, "biel w HDR");
+        Rgb[] colours = [Rgb.All(0.1), Rgb.All(0.38), Rgb.All(0.75), Rgb.All(0.95), new(0.7, 0.3, 0.25), new(0.3, 0.7, 0.35), new(0.25, 0.3, 0.7), new(0.6, 0.5, 0.4)];
+        foreach (var q in colours)
+        {
+            Check.That(H(new(), q, Transfer.Hlg, Route.Hlg) == q && Check.Far(H(new() { Contrast = 0.004 }, q, Transfer.Hlg, Route.Hlg), q) < 0.03, $"HDR bez zmian {q}");
+            Check.That(H(new() { Saturation = -1 }, q, Transfer.Hlg, Route.Hlg) is var mono && (q.R != q.B || Math.Abs(mono.R - mono.B) < 0.03), $"HDR bez nasycenia {mono}");
+        }
+        foreach (var (light, code) in new[] { (0.18, 0.4883), (0.18, 0.3988) })
+            Check.That(Check.Same(H(new() { Profile = code > 0.45 ? Profile.AppleLog : Profile.DLog }, Rgb.All(code), Transfer.Sdr, Route.Scene).G, Light.Glow(light), 0.01), "szarość log w HDR");
+        Check.That(H(new() { Profile = Profile.AppleLog }, Rgb.All(0.95), Transfer.Sdr, Route.Scene).G is > 0.85 and < 1, "światła log w HDR");
+        // With a mask the result outside it is the same.
+        Grade log = new() { Profile = Profile.AppleLog, Exposure = 0.5, Contrast = 0.2 };
+        foreach (var v in new[] { 0.3, 0.5, 0.7 })
+            Check.That(Check.Far(H(log, Rgb.All(v), Transfer.Sdr, Route.Scene), H(log.Closing, H(log.Opening, Rgb.All(v), Transfer.Sdr, Route.Scene), Transfer.Sdr, Route.Scene, true)) < 0.002, "log z maską w HDR");
+        Console.WriteLine("OK • kolor: korekcja, LUT, profile log, HLG, film HDR");
     }
 }

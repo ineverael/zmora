@@ -37,7 +37,7 @@ public sealed partial record Montage
             var m = Projekt.Build((JsonObject)e.Was.DeepClone(), project ?? @"C:\x.lumora").Montage;
             return m with { Clips = [.. m.Clips.Select(Full)], Layers = [.. m.Layers.Select(l => l with { Clip = Full(l.Clip) })] };
         }
-        catch (Failure) { throw new Failure("Nie można odtworzyć montażu sprzed tej zmiany. Brakuje któregoś z jego filmów."); }
+        catch (Failure) { throw new Failure(Tr("Nie można odtworzyć montażu sprzed tej zmiany. Brakuje któregoś z jego filmów.")); }
     }
 
     /// Colour from before a proposal, on the clips it changed. Cuts, speeds and everything later stay. count: how many clips got it.

@@ -49,16 +49,16 @@ public sealed partial class Okno
         marked = -1;
         foreach (var h in new[] { GridLength.Auto, new(1, GridUnitType.Star), GridLength.Auto }) SplitPanel.RowDefinitions.Add(new() { Height = h });
 
-        var head = Look.Row(new TextBlock { Text = "Podziel ekran", FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        var head = Look.Row(new TextBlock { Text = Tr("Podziel ekran"), FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         foreach (var k in Enum.GetValues<Panes>())
         {
             var b = new Button { Content = PanePicture(k, null, 34, null), Padding = new(4), Background = k == splitLayout ? Look.Brush("TileChosen") : new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
-            AutomationProperties.SetName(b, Pane.Title(k));
-            if (k == splitLayout) AutomationProperties.SetItemStatus(b, "wybrane");
+            AutomationProperties.SetName(b, Tr(Pane.Title(k)));
+            if (k == splitLayout) AutomationProperties.SetItemStatus(b, Tr("wybrane"));
             b.Click += (_, _) => { splitLayout = k; ShowSplit(); };
             head.Children.Add(b);
         }
-        var close = Named(Look.Key("✕", CloseSplit, "Zamknij bez zmian (Esc)"), "Zamknij bez zmian");
+        var close = Named(Look.Key("✕", CloseSplit, Tr("Zamknij bez zmian (Esc)")), Tr("Zamknij bez zmian"));
         close.HorizontalAlignment = HorizontalAlignment.Right;
         SplitPanel.Children.Add(new Grid { Children = { head, close } });
 
@@ -85,10 +85,10 @@ public sealed partial class Okno
         var over = montage.Index(splitBase);
         var foot = new Grid { ColumnSpacing = 10, ColumnDefinitions = { new() { Width = new(1, GridUnitType.Star) }, new() { Width = GridLength.Auto }, new() { Width = GridLength.Auto }, new() { Width = GridLength.Auto } } };
         void Put(FrameworkElement e, int column) { e.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(e, column); foot.Children.Add(e); }
-        Put(Look.Small(over >= 0 ? $"Podział położy się nad ujęciem {over + 1}. Filmy w polach będą bez dźwięku." : "Wybierz ujęcie pod podział."), 0);
-        if (chosen >= 0 && chosen != over && layer == null) Put(Look.Key($"Nad ujęciem {chosen + 1}", () => { splitBase = montage.Clips[chosen].Id; ShowSplit(); }), 1);
-        if (Taken.Count > 0) Put(Look.Switch("Zabierz z osi", splitTakes, on => splitTakes = on, "Kawałki przeciągnięte z osi znikną ze starego miejsca. Zostaną tylko w polach."), 2);
-        var go = new Button { Content = "Podziel ekran", Style = Look.Style("CopperKey"), IsEnabled = over >= 0 && Enumerable.Range(0, Pane.Count(splitLayout)).All(picks.ContainsKey) };
+        Put(Look.Small(over >= 0 ? Tr($"Podział położy się nad ujęciem {over + 1}. Filmy w polach będą bez dźwięku.") : Tr("Wybierz ujęcie pod podział.")), 0);
+        if (chosen >= 0 && chosen != over && layer == null) Put(Look.Key(Tr($"Nad ujęciem {chosen + 1}"), () => { splitBase = montage.Clips[chosen].Id; ShowSplit(); }), 1);
+        if (Taken.Count > 0) Put(Look.Switch(Tr("Zabierz z osi"), splitTakes, on => splitTakes = on, Tr("Kawałki przeciągnięte z osi znikną ze starego miejsca. Zostaną tylko w polach.")), 2);
+        var go = new Button { Content = Tr("Podziel ekran"), Style = Look.Style("CopperKey"), IsEnabled = over >= 0 && Enumerable.Range(0, Pane.Count(splitLayout)).All(picks.ContainsKey) };
         go.Click += (_, _) => SplitNow();
         Put(go, 3);
         Grid.SetRow(foot, 2);
@@ -118,18 +118,18 @@ public sealed partial class Okno
             Children =
             {
                 new TextBlock { Text = $"{i + 1}", FontSize = 22, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = Look.Brush("Copper"), HorizontalAlignment = HorizontalAlignment.Center },
-                new TextBlock { Text = "Przeciągnij tu kawałek z osi albo film z biblioteki", Style = Look.Style("Small"), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center }
+                new TextBlock { Text = Tr("Przeciągnij tu kawałek z osi albo film z biblioteki"), Style = Look.Style("Small"), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center }
             }
         });
         var choose = new DropDownButton
         {
-            Content = full ? "Zmień" : "Wybierz film", FontSize = 12, Margin = new(5), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+            Content = full ? Tr("Zmień") : Tr("Wybierz film"), FontSize = 12, Margin = new(5), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
             Flyout = Menu([.. montage.Library.Where(m => !m.Missing).Select(m => (m.Name, (Action)(() => Offer(m, i))))])
         };
         inside.Children.Add(choose);
         if (full)
         {
-            var empty = Named(Look.Key("✕", () => { picks.Remove(i); ShowSplit(); }), $"Opróżnij pole {i + 1}");
+            var empty = Named(Look.Key("✕", () => { picks.Remove(i); ShowSplit(); }), Tr($"Opróżnij pole {i + 1}"));
             (empty.Margin, empty.HorizontalAlignment, empty.VerticalAlignment) = (new(5), HorizontalAlignment.Right, VerticalAlignment.Top);
             inside.Children.Add(empty);
         }
@@ -138,7 +138,7 @@ public sealed partial class Okno
             Child = inside, CornerRadius = new(5), BorderThickness = new(1), BorderBrush = Look.Brush("Line"), Background = new SolidColorBrush(Color.FromArgb(18, 255, 255, 255)), AllowDrop = true,
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top
         };
-        AutomationProperties.SetName(pane, $"Pole {i + 1}, {Pane.Title(splitLayout)}");
+        AutomationProperties.SetName(pane, Tr($"Pole {i + 1}, {Tr(Pane.Title(splitLayout))}"));
         pane.DragOver += (_, e) =>
         {
             if (carried is not { HasPicture: true }) return;

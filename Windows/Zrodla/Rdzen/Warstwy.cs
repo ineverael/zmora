@@ -19,7 +19,7 @@ public sealed partial record Montage
     /// Sound taken from the clip follows, so picture and sound stay together.
     public Montage Speed(Guid clip, Pace p)
     {
-        if (!p.Valid) throw new Failure("Nieprawidłowa krzywa prędkości.");
+        if (!p.Valid) throw new Failure(Tr("Nieprawidłowa krzywa prędkości."));
         var i = Index(clip);
         if (i < 0) return Change(clip, c => c.With(p).Trimmed);
         Free(i);
@@ -64,7 +64,7 @@ public sealed partial record Montage
         var i = Index(id);
         if (l == null && i < 0) return this;
         double x = t - (l != null ? Origin(l) : Start(i)), length = l?.Clip.Length ?? Clips[i].Length;
-        if (x < 0.05 || length - x < 0.05) throw new Failure("Za blisko brzegu. Zostaw po obu stronach cięcia co najmniej 0,05 s.");
+        if (x < 0.05 || length - x < 0.05) throw new Failure(Tr("Za blisko brzegu. Zostaw po obu stronach cięcia co najmniej 0,05 s."));
         return l != null ? CutLayer(id, t, Cut.Split) : Do(Cut.Split, t);
     }
 
@@ -102,13 +102,13 @@ public sealed partial record Montage
 
     // MARK: pictures over the main track
 
-    static Failure NoClip() => new("Najpierw dodaj ujęcie na oś główną.");
+    static Failure NoClip() => new(Tr("Najpierw dodaj ujęcie na oś główną."));
 
     /// Travels with the clip under it. Its own sound starts muted.
     public Montage AddOverlay(Media m, double from, double to, double t, out Guid id)
     {
         if (Clips.Count == 0) throw NoClip();
-        if (!(from >= 0) || to > m.Duration + 0.001 || !(to - from >= 0.05)) throw new Failure("Wybierz prawidłowy fragment filmu.");
+        if (!(from >= 0) || to > m.Duration + 0.001 || !(to - from >= 0.05)) throw new Failure(Tr("Wybierz prawidłowy fragment filmu."));
         var (anchor, at) = Hook(Math.Max(0, Math.Min(t, Length - 0.05)));
         var l = new Layer(false, new(m, new()) { Start = from, End = to, Muted = true }) { Anchor = anchor, At = at };
         id = l.Id;
@@ -154,7 +154,7 @@ public sealed partial record Montage
     /// A clip leaves the main track and lies over what stays there. Its own sounds and titles go with it in time.
     public Montage Lift(int i, double t, out Guid id, int? row = null)
     {
-        if (Clips.Count < 2) throw new Failure("Na głównej ścieżce musi zostać co najmniej jedno ujęcie.");
+        if (Clips.Count < 2) throw new Failure(Tr("Na głównej ścieżce musi zostać co najmniej jedno ujęcie."));
         Free(i);
         var c = Clips[i];
         var own = Layers.Where(l => Detached(l, c) || l.Sound && Bound(l, c)).ToList();
@@ -203,7 +203,7 @@ public sealed partial record Montage
         l = l with { Pane = pane };
         // A pane ends with its clip.
         if (pane == null || l.Anchor is not { } a || Clips[Index(a)].Length is var room && l.At + l.Clip.Length <= room) return l;
-        if (room - l.At <= 0.05) throw new Failure("Przebitka zaczyna się na samym końcu ujęcia. Przesuń ją wcześniej.");
+        if (room - l.At <= 0.05) throw new Failure(Tr("Przebitka zaczyna się na samym końcu ujęcia. Przesuń ją wcześniej."));
         return l with { Clip = l.Clip.Part(0, room - l.At) };
     });
 
@@ -211,11 +211,11 @@ public sealed partial record Montage
     public Montage Split(IReadOnlyList<Clip> pieces, Panes layout, int over, out Guid first)
     {
         if (over < 0 || over >= Clips.Count) throw NoClip();
-        if (pieces.Count != Pane.Count(layout)) throw new Failure($"Ten podział potrzebuje filmów: {Pane.Count(layout)}.");
+        if (pieces.Count != Pane.Count(layout)) throw new Failure(Tr($"Ten podział potrzebuje filmów: {Pane.Count(layout)}."));
         var home = Clips[over];
         var length = Math.Min(home.Length, pieces.Min(p => p.Length));
-        if (length < 0.2) throw new Failure("Zaznaczone fragmenty są za krótkie.");
-        if (Layers.Any(l => !l.Sound && l.Anchor == home.Id)) throw new Failure("Nad tym ujęciem leży już przebitka albo podział.");
+        if (length < 0.2) throw new Failure(Tr("Zaznaczone fragmenty są za krótkie."));
+        if (Layers.Any(l => !l.Sound && l.Anchor == home.Id)) throw new Failure(Tr("Nad tym ujęciem leży już przebitka albo podział."));
         List<Layer> all = [.. pieces.Select((p, k) => new Layer(false, (p.Length > length ? p.Part(0, length) : p) with
         {
             Id = Guid.NewGuid(), Muted = true, Join = null, Spots = p.Spots.Clear(), Frames = p.Frames.Clear(), Ends = p.Ends.Clear()
@@ -265,9 +265,9 @@ public sealed partial record Montage
     {
         if (Clips.Count == 0) throw NoClip();
         var at = Math.Max(0, Math.Min(t, Length - Rdzen.Bars.Shortest));
-        if (Bars.Any(b => Shown(b) is { } s && at >= s.From - 0.001 && at < s.To - 0.001)) throw new Failure("W tym miejscu są już pasy.");
+        if (Bars.Any(b => Shown(b) is { } s && at >= s.From - 0.001 && at < s.To - 0.001)) throw new Failure(Tr("W tym miejscu są już pasy."));
         var end = Math.Min(at + 4, Bars.Select(Shown).OfType<(double From, double To)>().Select(s => s.From).Where(x => x > at).Append(Length).Min());
-        if (end - at < Rdzen.Bars.Shortest - 0.0005 || Bars.Count >= Rdzen.Bars.Most) throw new Failure("Jest za mało miejsca na pasy.");
+        if (end - at < Rdzen.Bars.Shortest - 0.0005 || Bars.Count >= Rdzen.Bars.Most) throw new Failure(Tr("Jest za mało miejsca na pasy."));
         var n = new Bars(PinAt(at)) { Length = Math.Max(Rdzen.Bars.Shortest, end - at) };
         id = n.Id;
         return this with { Bars = [.. Bars, n] };
@@ -276,14 +276,14 @@ public sealed partial record Montage
     /// Fully closed exactly over an overlay. Moving in and out gets shorter when there is no room.
     public Montage AddBars(Layer over, out Guid id)
     {
-        if (Visible(over) is not { } v) throw new Failure("Ta przebitka jest za krótka na pasy.");
+        if (Visible(over) is not { } v) throw new Failure(Tr("Ta przebitka jest za krótka na pasy."));
         double a = v.At, b = Math.Min(Length, a + v.Clip.Length);
-        if (Bars.Any(x => Shown(x) is { } s && s.From < b - 0.002 && s.To > a + 0.002)) throw new Failure("Nad tą przebitką są już pasy.");
+        if (Bars.Any(x => Shown(x) is { } s && s.From < b - 0.002 && s.To > a + 0.002)) throw new Failure(Tr("Nad tą przebitką są już pasy."));
         var (low, high) = Room((a + b) / 2, null);
         double Slide(double room) => Math.Clamp(room, 0, 0.7) is var x && x < 0.02 ? 0 : x;
         double into = Slide(a - low), away = Slide(high - b);
         var n = new Bars(PinAt(a - into)) { In = into, Out = away, Length = b + away - a + into };
-        if (n.Length < Rdzen.Bars.Shortest || Bars.Count >= Rdzen.Bars.Most) throw new Failure("Ta przebitka jest za krótka na pasy.");
+        if (n.Length < Rdzen.Bars.Shortest || Bars.Count >= Rdzen.Bars.Most) throw new Failure(Tr("Ta przebitka jest za krótka na pasy."));
         id = n.Id;
         return this with { Bars = [.. Bars, n] };
     }

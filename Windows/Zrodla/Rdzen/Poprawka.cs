@@ -211,6 +211,6 @@ public sealed class Mend : IMeasured
             From = from, To = to, Gap = g.Readout / Bands, Times = [.. times], Turns = [.. pairs.Select(x => x.Result.SelectMany(v => new[] { (float)v.Turn.X, (float)v.Turn.Y, (float)v.Turn.Z }).ToArray())],
             Trust = [.. pairs.Select(x => x.Result.Select(v => (float)v.Sure).ToArray())]
         };
-        return made.Valid ? made : throw new Failure("Za mało klatek, żeby sprawdzić żyroskop.");
+        return made.Valid ? made : throw new Failure(Tr("Za mało klatek, żeby sprawdzić żyroskop."));
     }
 }

@@ -51,7 +51,7 @@ sealed partial class Kolo : UserControl
         Canvas.SetTop(bar, 6.5);
         Canvas.SetTop(knob, 3);
         Content = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center, Children = { new TextBlock { Text = title, FontSize = 11.5, HorizontalAlignment = HorizontalAlignment.Center }, circle, level, number } };
-        ToolTipService.SetToolTip(this, "Przeciągnij, aby zabarwić. Suwak zmienia jasność. Dwuklik zeruje.");
+        ToolTipService.SetToolTip(this, Tr("Przeciągnij, aby zabarwić. Suwak zmienia jasność. Dwuklik zeruje."));
         AutomationProperties.SetName(this, title);
         void Set(Wheel w) { now = w; Draw(); live(w); }
         Pull(circle, p =>
@@ -121,7 +121,7 @@ sealed partial class KrzywaBarw : UserControl
         (now, this.colour) = (points, colour);
         Content = new Border { BorderBrush = Look.Brush("Line"), BorderThickness = new(1), CornerRadius = new(4), Child = face };
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        AutomationProperties.SetName(this, "Krzywa");
+        AutomationProperties.SetName(this, Tr("Krzywa"));
         Windows.Foundation.Point from = default;
         var active = false;
         face.PointerPressed += (_, e) => { if (!face.CapturePointer(e.Pointer)) return; (from, active, held) = (e.GetCurrentPoint(face).Position, true, null); now = Moved(now, from, from, face.ActualWidth, High, ref held); Draw(); e.Handled = true; };

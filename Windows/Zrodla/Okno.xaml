@@ -25,7 +25,7 @@
                 <Button x:Name="ImportButton" Content="Importuj…" Click="ImportFilms" ToolTipService.ToolTip="Dodaje filmy i muzykę do biblioteki (Ctrl+I)"/>
                 <DropDownButton x:Name="ProjectButton" Content="Projekt">
                     <DropDownButton.Flyout>
-                        <MenuFlyout>
+                        <MenuFlyout Opening="ProjectOpening">
                             <MenuFlyoutItem Text="Nowy montaż…" Click="NewProject" KeyboardAcceleratorTextOverride="Ctrl+N"/>
                             <MenuFlyoutItem Text="Ustawienia projektu…" Click="ProjectSettings"/>
                             <MenuFlyoutItem Text="Zmień nazwę…" Click="RenameProject"/>
@@ -33,6 +33,14 @@
                             <MenuFlyoutItem Text="Otwórz…" Click="OpenProject" KeyboardAcceleratorTextOverride="Ctrl+O"/>
                             <MenuFlyoutItem Text="Zapisz" Click="SaveProject" KeyboardAcceleratorTextOverride="Ctrl+S"/>
                             <MenuFlyoutItem Text="Zapisz jako…" Click="SaveProjectAs" KeyboardAcceleratorTextOverride="Ctrl+Shift+S"/>
+                            <MenuFlyoutItem x:Name="PackItem" Text="Spakuj z filmami…" Click="PackProject"/>
+                            <MenuFlyoutSeparator/>
+                            <MenuFlyoutSubItem x:Name="CopiesItem" Text="Przywróć kopię roboczą"/>
+                            <MenuFlyoutSeparator/>
+                            <MenuFlyoutItem Text="Projekty i miejsce na dysku…" Click="OpenStorage"/>
+                            <MenuFlyoutSeparator/>
+                            <MenuFlyoutItem Text="Ustawienia…" Click="OpenSettings" KeyboardAcceleratorTextOverride="Ctrl+,"/>
+                            <MenuFlyoutItem Text="Instrukcja obsługi" Click="OpenManual" KeyboardAcceleratorTextOverride="F1"/>
                         </MenuFlyout>
                     </DropDownButton.Flyout>
                 </DropDownButton>
@@ -195,7 +203,7 @@
                         <ToggleButton x:Name="Pinned" Grid.Column="1" Content="Przypnij" Style="{StaticResource Switch}" ToolTipService.ToolTip="Podgląd zostaje przy tym filmie, gdy najeżdżasz na inne"/>
                         <Button Grid.Column="2" Content="Montaż" Click="SourceClosed" ToolTipService.ToolTip="Wraca do montażu (Esc)"/>
                     </Grid>
-                    <Grid ColumnSpacing="10">
+                    <Grid x:Name="SourceRun" ColumnSpacing="10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
@@ -210,12 +218,26 @@
                         </Grid>
                         <TextBlock x:Name="SourceWhole" Grid.Column="3" Style="{StaticResource Number}"/>
                     </Grid>
-                    <Grid ColumnSpacing="6">
+                    <Grid x:Name="StillRow" ColumnSpacing="8" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="220"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Czas na osi" FontSize="12" VerticalAlignment="Center"/>
+                        <Border x:Name="StillTime" Grid.Column="1"/>
+                        <Button Grid.Column="3" Content="Q   Jako przebitkę" Click="OverPart" ToolTipService.ToolTip="Obraz nad montażem od miejsca głowicy"/>
+                        <Button Grid.Column="4" Content="E   Dodaj do osi" Style="{StaticResource CopperKey}" Click="AppendPart"/>
+                    </Grid>
+                    <Grid x:Name="SourceMarks" ColumnSpacing="6">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
@@ -224,7 +246,8 @@
                         <Button Grid.Column="2" Content="Całość" Click="MarkAll"/>
                         <TextBlock x:Name="PartLength" Grid.Column="3" Style="{StaticResource Number}" Foreground="{StaticResource Copper}" Margin="6,0"/>
                         <Button Grid.Column="4" Content="Odtwórz zaznaczenie" Click="PlayPart"/>
-                        <Button x:Name="AppendButton" Grid.Column="5" Content="E   Dodaj do osi" Style="{StaticResource CopperKey}" Click="AppendPart"/>
+                        <Button Grid.Column="5" Content="Q   Jako przebitkę" Click="OverPart" ToolTipService.ToolTip="Obraz nad montażem od miejsca głowicy"/>
+                        <Button x:Name="AppendButton" Grid.Column="6" Content="E   Dodaj do osi" Style="{StaticResource CopperKey}" Click="AppendPart"/>
                     </Grid>
                 </StackPanel>
             </Grid>
@@ -322,9 +345,15 @@
         <Border Grid.Row="2" Background="#262626" CornerRadius="6" VerticalAlignment="Top" HorizontalAlignment="Center" MaxWidth="760" Margin="20,12"><InfoBar x:Name="Info"/></Border>
 
         <Grid Grid.Row="5" Padding="14,4" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
-            <TextBlock x:Name="About" Style="{StaticResource Small}" FontSize="11"/>
+            <TextBlock x:Name="About" VerticalAlignment="Center" Style="{StaticResource Small}" FontSize="11"/>
             <StackPanel x:Name="Legend" Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center"/>
-            <TextBlock x:Name="Version" Style="{StaticResource Small}" FontSize="11" HorizontalAlignment="Right"/>
+            <StackPanel Orientation="Horizontal" Spacing="16" HorizontalAlignment="Right">
+                <TextBlock x:Name="Files" VerticalAlignment="Center" Style="{StaticResource Small}" FontSize="11" ToolTipService.ToolTip="Ustabilizowane ujęcia zapisują się w gotowe pliki, żeby podgląd szedł płynnie. Podczas odtwarzania praca czeka."/>
+                <Button x:Name="ProxyLine" Click="OpenProxies" Visibility="Collapsed" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="0" FontSize="11" Foreground="{StaticResource Copper}"/>
+                <Grid x:Name="ProxyChoice" Width="150" VerticalAlignment="Center" ToolTipService.ToolTip="Proxy działa tylko dla filmów, dla których je utworzono"/>
+                <Button x:Name="ProxyButton" Content="Utwórz proxy…" Click="OpenProxies" Padding="8,2,8,3" MinHeight="22" FontSize="11.5"/>
+                <TextBlock x:Name="Version" VerticalAlignment="Center" Style="{StaticResource Small}" FontSize="11"/>
+            </StackPanel>
         </Grid>
     </Grid>
 </Window>

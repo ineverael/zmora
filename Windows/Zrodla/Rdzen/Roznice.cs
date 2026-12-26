@@ -79,6 +79,7 @@ public sealed record Planned(Planned.What Kind, Guid? On, Planned.Place Row, dou
                 if (n == l && Math.Abs(old.Origin(l) - Back(now.Origin(n))) <= 0.05) continue;
                 var what = Words(l.Clip, n.Clip, true);
                 if (Math.Abs(l.Clip.Start - n.Clip.Start) > 0.002 || Math.Abs(l.Clip.End - n.Clip.End) > 0.002) what.Add("długość");
+                if (l.Duck != n.Duck) what.Add("ściszanie pod mową");
                 if (l.Guide != n.Guide) what.Add("tylko do montażu");
                 if (l.Off != n.Off || l.Locked != n.Locked || n.Row != null && old.Rows(l.Sound)[l.Id] != now.Rows(n.Sound)[n.Id]) what.Add("ścieżka");
                 if (Math.Abs(old.Origin(l) - Back(now.Origin(n))) > 0.05 && (l.Anchor != n.Anchor || l.At != n.At)) what.Add("miejsce");
@@ -114,13 +115,14 @@ public sealed record Planned(Planned.What Kind, Guid? On, Planned.Place Row, dou
         List<string> w = [];
         static bool Near(double x, double y) => Math.Abs(x - y) < 0.002;
         static bool Alike(IReadOnlyDictionary<string, Framing> x, IReadOnlyDictionary<string, Framing> y) => x.Count == y.Count && x.All(p => y.TryGetValue(p.Key, out var q) && p.Value.Fit == q.Fit && Near(p.Value.Zoom, q.Zoom) && Near(p.Value.X, q.X) && Near(p.Value.Y, q.Y));
-        if (!Near(a.Speed, b.Speed) || !Near(a.SpeedEnd, b.SpeedEnd) || !a.Knots.SequenceEqual(b.Knots)) w.Add("prędkość");
+        if (!Near(a.Speed, b.Speed) || !Near(a.SpeedEnd, b.SpeedEnd) || !a.Knots.SequenceEqual(b.Knots) || a.Smooth != b.Smooth) w.Add("prędkość");
         if (!Blur.Same(a, b)) w.Add("rozmycie");
         // Colour that changes over time is worked out again at every cut, so tiny differences do not count.
         if (a.Worn != b.Worn || Proposal.Differences(a.Grade, b.Grade).Count > 0 || Proposal.Differences(a.GradeEnd ?? a.Grade, b.GradeEnd ?? b.Grade).Count > 0) w.Add("kolor");
         if (!Alike(a.Frames, b.Frames) || !Alike(a.Ends, b.Ends) || a.Steady != b.Steady || a.Gyro != b.Gyro || a.Trail != b.Trail || a.FrameFollows != b.FrameFollows) w.Add("kadr");
         if (a.Spots.Count != b.Spots.Count || a.Spots.Any(p => b.Spots.GetValueOrDefault(p.Key) != p.Value)) w.Add("transformacja");
-        if (a.Volume != b.Volume || a.Muted != b.Muted || whole && (!Near(a.FadeIn, b.FadeIn) || !Near(a.FadeOut, b.FadeOut))) w.Add("dźwięk");
+        if (a.Erased != b.Erased) w.Add("usunięty obiekt");
+        if (a.Volume != b.Volume || a.Muted != b.Muted || a.Wind != b.Wind || whole && (!Near(a.FadeIn, b.FadeIn) || !Near(a.FadeOut, b.FadeOut))) w.Add("dźwięk");
         if (a.Tricks != b.Tricks) w.Add("efekty");
         if (a.Join != b.Join && (whole || b.Join != null)) w.Add("przejście");
         return w;

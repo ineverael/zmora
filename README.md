@@ -65,7 +65,7 @@ Na razie tylko przez TestFlight. Link pojawi się, gdy testy ruszą. **[Zobacz, 
 
 <a href="Windows/README.md"><img src="Windows/Opis/w-okno.jpg" alt="Okno Zmory na Windows: biblioteka, podgląd, narzędzia i oś czasu"></a>
 
-Ten sam układ okna i te same projekty co na Macu. To pierwsza wersja, więc nie ma jeszcze wszystkich funkcji. **[Zobacz, co działa, a czego brakuje](Windows/README.md)**
+Ten sam układ okna i te same projekty co na Macu. Wersja 2.0 ma prawie wszystkie funkcje z Maca. **[Zobacz, co działa, a czego brakuje](Windows/README.md)**
 
 <br>
 
@@ -103,12 +103,12 @@ bash ./Zbuduj.command
 
 ### Windows
 
-**[Pobierz Zmorę na Windows](https://github.com/ineverael/zmora/releases/tag/windows-1.0)** na Windows 11 albo Windows 10 (wersja 2004 lub nowsza), 64-bitowy.
+**[Pobierz Zmorę na Windows](https://github.com/ineverael/zmora/releases/tag/windows-2.0)** na Windows 11 albo Windows 10 (wersja 2004 lub nowsza), 64-bitowy.
 
 1. Uruchom pobrany plik `Zmora-instalator.exe`.
 2. Program nie ma płatnego podpisu, więc gdy Windows pokaże ostrzeżenie, kliknij „Więcej informacji”, a potem „Uruchom mimo to”.
 
-To pierwsza wersja i nie ma jeszcze wszystkich funkcji z Maca. [Co działa, a czego brakuje](Windows/README.md#czego-jeszcze-brakuje).
+Działa po polsku i angielsku i ma prawie wszystkie funkcje z Maca. [Co działa, a czego brakuje](Windows/README.md#czego-jeszcze-brakuje).
 
 <br>
 

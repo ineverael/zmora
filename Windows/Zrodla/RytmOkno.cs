@@ -46,13 +46,13 @@ public sealed partial class Okno
             {
                 var f = await Task.Run(() => Beats.Whole(new(m, new())));
                 beats[m.Path] = f;
-                if (f.Reason != null) Note("Nie wykryto równego rytmu: " + m.Name);
+                if (f.Reason != null) Note(Tr("Nie wykryto równego rytmu: ") + m.Name);
             }
             catch (Exception e) when (e is Failure or IOException or UnauthorizedAccessException)
             {
                 // Not tried again and again.
                 beats[m.Path] = new("nie zmierzono");
-                Note("Nie zmierzono rytmu. " + e.Message);
+                Note(Tr("Nie zmierzono rytmu. ") + e.Message);
             }
             measuring.Remove(m.Path);
             if (closing) return;
@@ -154,7 +154,7 @@ public sealed partial class Okno
             }
             else if (t.Song is { } s)
                 try { t.Ear = new(new([new(s.Media, new()) { Start = s.Start }]), 0); }
-                catch (Exception e) when (e is Failure or COMException) { EndTapping(); Tell("Nie można odtworzyć dźwięku. " + e.Message, InfoBarSeverity.Error); }
+                catch (Exception e) when (e is Failure or COMException) { EndTapping(); Tell(Tr("Nie można odtworzyć dźwięku. ") + e.Message, InfoBarSeverity.Error); }
             else t.Clock.Start();
         }
     }
@@ -168,7 +168,7 @@ public sealed partial class Okno
         t.Light.Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(46, 255, 255, 255));
         (t.Light.Width, t.Light.Height) = (40, 40);
         t.Number.Text = $"{t.Count}";
-        t.Words.Text = waits ? "Zaraz zacznie grać. Stukaj w rytm." : $"J  uderzenie     K  mocne uderzenie     Spacja  koniec     •     {t.Taps.Count}";
+        t.Words.Text = waits ? Tr("Zaraz zacznie grać. Stukaj w rytm.") : Tr($"J  uderzenie     K  mocne uderzenie     Spacja  koniec     •     {t.Taps.Count}");
     }
 
     /// Keys while tapping. Other ones wait until it ends.
@@ -205,9 +205,9 @@ public sealed partial class Okno
         Stage.Children.Remove(t.Over);
         player?.Pause();
         if (closing) return;
-        if (t.Taps.Count == 0) { Note("Nie wystukano żadnego uderzenia."); return; }
+        if (t.Taps.Count == 0) { Note(Tr("Nie wystukano żadnego uderzenia.")); return; }
         Edit(t.Taps.Aggregate(montage, (m, x) => m.Tap(x)));
-        Note($"Wystukano uderzeń: {t.Taps.Count}. Krawędzie ujęć przyciągają się do nich.");
+        Note(Tr($"Wystukano uderzeń: {t.Taps.Count}. Krawędzie ujęć przyciągają się do nich."));
     }
 
     // MARK: listening
@@ -240,7 +240,7 @@ public sealed partial class Okno
         catch (Exception e) when (e is COMException or UnauthorizedAccessException or InvalidOperationException)
         {
             StopListening();
-            heardProblem = e is UnauthorizedAccessException || e.HResult == unchecked((int)0x80070005) ? "Brak zgody na mikrofon. Włączysz ją w Ustawieniach Windows → Prywatność i zabezpieczenia → Mikrofon, dla aplikacji klasycznych." : "Nie znaleziono mikrofonu.";
+            heardProblem = e is UnauthorizedAccessException || e.HResult == unchecked((int)0x80070005) ? Tr("Brak zgody na mikrofon. Włączysz ją w Ustawieniach Windows → Prywatność i zabezpieczenia → Mikrofon, dla aplikacji klasycznych.") : Tr("Nie znaleziono mikrofonu.");
         }
         FillRhythm();
     }
@@ -288,10 +288,10 @@ public sealed partial class Okno
     void TakeHeard(Heard h)
     {
         var next = montage.Hear(h, montage.Clips.Count > 0 ? Position : 0, out var n);
-        if (n == 0) { heardProblem = "Nie słychać równego rytmu. Przysuń telefon, pogłośnij muzykę albo wystukaj rytm."; return; }
+        if (n == 0) { heardProblem = Tr("Nie słychać równego rytmu. Przysuń telefon, pogłośnij muzykę albo wystukaj rytm."); return; }
         beatsOn = true;
         Edit(next);
-        heardNews = $"Tempo {h.Bpm:0.0}, uderzeń na osi: {n}. " + (h.Began == null ? "Pierwsze mocne uderzenie leży pod głowicą." : "Początek utworu leży pod głowicą.") + (h.Sure < 0.5 ? " Pomiar jest niepewny, sprawdź kreski ze słuchu." : "");
+        heardNews = Tr($"Tempo {h.Bpm:0.0}, uderzeń na osi: {n}. ") + (h.Began == null ? Tr("Pierwsze mocne uderzenie leży pod głowicą.") : Tr("Początek utworu leży pod głowicą.")) + (h.Sure < 0.5 ? Tr(" Pomiar jest niepewny, sprawdź kreski ze słuchu.") : "");
         if (montage.Clips.Count > 0) SuggestCuts(null);
     }
 
@@ -342,32 +342,32 @@ public sealed partial class Okno
         void Add(params UIElement[] all) => AiPanel.Fill(p, all);
         TextBlock Bright(string text) { var t = Look.Small(text); t.Foreground = Look.Brush("Copper"); return t; }
         var taps = montage.Taps;
-        Add(Look.Heading("Rytm"), Look.Small("Nie masz pliku z muzyką, bo dodasz ją w Instagramie? Puść utwór na telefonie i wystukaj jego rytm. Cięcia dopasujesz do stuknięć."),
-            Look.Row(AiPanel.Copper("Stukaj rytm", BeginTapping), Look.Key("Wyrównaj do tempa", EvenTaps, enabled: taps.Count >= 4), Look.Key("Usuń", () => Try(m => (m with { Taps = [] }, Position)), enabled: taps.Count > 0)),
-            Look.Small(taps.Count == 0 ? "J to uderzenie, K to mocne uderzenie, na przykład początek taktu." : $"Wystukane uderzenia: {taps.Count}, w tym mocne: {taps.Count(t => t.Strong)}"), Look.Rule());
+        Add(Look.Heading(Tr("Rytm")), Look.Small(Tr("Nie masz pliku z muzyką, bo dodasz ją w Instagramie? Puść utwór na telefonie i wystukaj jego rytm. Cięcia dopasujesz do stuknięć.")),
+            Look.Row(AiPanel.Copper(Tr("Stukaj rytm"), BeginTapping), Look.Key(Tr("Wyrównaj do tempa"), EvenTaps, enabled: taps.Count >= 4), Look.Key(Tr("Usuń"), () => Try(m => (m with { Taps = [] }, Position)), enabled: taps.Count > 0)),
+            Look.Small(taps.Count == 0 ? Tr("J to uderzenie, K to mocne uderzenie, na przykład początek taktu.") : Tr($"Wystukane uderzenia: {taps.Count}, w tym mocne: {taps.Count(t => t.Strong)}")), Look.Rule());
 
         (heardLong, heardLevel, heardStop) = (null, null, null);
         switch (hearing)
         {
             case Hearing.Idle:
-                var listen = new Button { Style = Look.Style("Key"), Content = Look.Row(new FontIcon { Glyph = "\uE720", FontSize = 12 }, new TextBlock { Text = "Posłuchaj" }) };
-                AutomationProperties.SetName(listen, "Posłuchaj");
+                var listen = new Button { Style = Look.Style("Key"), Content = Look.Row(new FontIcon { Glyph = "\uE720", FontSize = 12 }, new TextBlock { Text = Tr("Posłuchaj") }) };
+                AutomationProperties.SetName(listen, Tr("Posłuchaj"));
                 listen.Click += (_, _) => Listen();
-                Add(heardNews != null && montage.Clips.Count > 0 ? Look.Row(listen, Look.Key("Poproś AI o dopasowanie", AskForCuts)) : Look.Row(listen),
-                    Look.Small("Ustaw głowicę tam, gdzie ma się zacząć utwór. Kliknij „Posłuchaj”, a potem puść muzykę blisko mikrofonu na 20–30 sekund. Zmora zaznaczy uderzenia i zaproponuje cięcia. Nagranie zaraz znika."));
+                Add(heardNews != null && montage.Clips.Count > 0 ? Look.Row(listen, Look.Key(Tr("Poproś AI o dopasowanie"), AskForCuts)) : Look.Row(listen),
+                    Look.Small(Tr("Ustaw głowicę tam, gdzie ma się zacząć utwór. Kliknij „Posłuchaj”, a potem puść muzykę blisko mikrofonu na 20–30 sekund. Zmora zaznaczy uderzenia i zaproponuje cięcia. Nagranie zaraz znika.")));
                 break;
             case Hearing.On:
                 bool enough;
                 lock (heard) enough = heard.Count >= Heard.Least * Beats.Hz;
-                heardStop = AiPanel.Copper("Zakończ i zmierz", () => _ = Hear(), enough);
+                heardStop = AiPanel.Copper(Tr("Zakończ i zmierz"), () => _ = Hear(), enough);
                 heardLong = Look.Small("");
                 heardLong.VerticalAlignment = VerticalAlignment.Center;
                 heardLevel = new() { Background = Look.Brush("Copper"), CornerRadius = new(3), HorizontalAlignment = HorizontalAlignment.Left, Width = 4 };
-                Add(Look.Row(heardStop, Look.Key("Anuluj", () => { StopListening(); FillRhythm(); }), heardLong),
+                Add(Look.Row(heardStop, Look.Key(Tr("Anuluj"), () => { StopListening(); FillRhythm(); }), heardLong),
                     new Grid { Height = 6, CornerRadius = new(3), Background = new SolidColorBrush(Microsoft.UI.Colors.Black), Children = { heardLevel } },
-                    Bright(enough ? "Słucham… Im dłużej, tym pewniejszy pomiar." : "Słucham… Puść teraz muzykę."));
+                    Bright(enough ? Tr("Słucham… Im dłużej, tym pewniejszy pomiar.") : Tr("Słucham… Puść teraz muzykę.")));
                 break;
-            default: Add(Look.Row(new ProgressRing { Width = 16, Height = 16 }, Look.Small("Mierzę rytm…"))); break;
+            default: Add(Look.Row(new ProgressRing { Width = 16, Height = 16 }, Look.Small(Tr("Mierzę rytm…")))); break;
         }
         if (heardProblem != null) Add(AiPanel.Warn(heardProblem));
         if (heardNews != null) Add(Bright(heardNews));
@@ -375,24 +375,24 @@ public sealed partial class Okno
         if (montage.Clips.Count > 0 && montage.Pulse(beats).Count > 0)
         {
             var ready = Offered is { } o && o.Id == cutsOffer ? o : null;
-            var paces = new Segments(["Końce", "Spokojnie", "Równo", "Szybko"], ready == null ? -1 : (int)cutsPace!, k => SuggestCuts((CutPace)k));
-            ToolTipService.SetToolTip(paces, "Końce: ujęcia zostają, a ich końce trafiają na uderzenia. Pozostałe skracają też długie ujęcia w środku.");
-            Add(Look.Rule(), Look.Heading("Cięcia do rytmu"), paces);
+            var paces = new Segments([Tr("Końce"), Tr("Spokojnie"), Tr("Równo"), Tr("Szybko")], ready == null ? -1 : (int)cutsPace!, k => SuggestCuts((CutPace)k));
+            ToolTipService.SetToolTip(paces, Tr("Końce: ujęcia zostają, a ich końce trafiają na uderzenia. Pozostałe skracają też długie ujęcia w środku."));
+            Add(Look.Rule(), Look.Heading(Tr("Cięcia do rytmu")), paces);
             if (ready != null)
-                Add(Bright($"Propozycja: ujęć {ready.Base.Clips.Count} → {ready.Result.Clips.Count}, film {Clock(ready.Base.Length)} → {Clock(ready.Result.Length)}."),
-                    Look.Row(AiPanel.Copper("Zastosuj", () => Decide(ready.Id, true), Picked != null), Look.Key("Obejrzyj…", () => { rhythm?.Hide(); ProposalPressed(this, new()); }), Look.Key("Odrzuć", () => Decide(ready.Id, false))));
-            else if (cutsProblem == null) Add(Look.Small("Wybierz tempo cięć, a Zmora pokaże propozycję. Nic się nie zmieni, dopóki jej nie zastosujesz."));
+                Add(Bright(Tr($"Propozycja: ujęć {ready.Base.Clips.Count} → {ready.Result.Clips.Count}, film {Clock(ready.Base.Length)} → {Clock(ready.Result.Length)}.")),
+                    Look.Row(AiPanel.Copper(Tr("Zastosuj"), () => Decide(ready.Id, true), Picked != null), Look.Key(Tr("Obejrzyj…"), () => { rhythm?.Hide(); ProposalPressed(this, new()); }), Look.Key(Tr("Odrzuć"), () => Decide(ready.Id, false))));
+            else if (cutsProblem == null) Add(Look.Small(Tr("Wybierz tempo cięć, a Zmora pokaże propozycję. Nic się nie zmieni, dopóki jej nie zastosujesz.")));
             if (cutsProblem != null) Add(AiPanel.Warn(cutsProblem));
         }
 
-        Add(Look.Rule(), Look.Switch("Metronom", montage.Metro != null, on => Tick(on ? new(From: Math.Min(3600, Position)) : null), "Równe tempo od miejsca głowicy. Klikanie słychać tylko w podglądzie."));
+        Add(Look.Rule(), Look.Switch(Tr("Metronom"), montage.Metro != null, on => Tick(on ? new(From: Math.Min(3600, Position)) : null), Tr("Równe tempo od miejsca głowicy. Klikanie słychać tylko w podglądzie.")));
         if (montage.Metro is { } m)
         {
-            Add(Look.Knobs(3, new Dial { Title = "Tempo", Value = m.Bpm, Low = 40, High = 240, Standard = 120, Format = v => $"{v:0.0}", Commit = v => Tick(m with { Bpm = Math.Round(v, 1) }) },
-                    new Dial { Title = "Takt", Value = m.Bar, Low = 1, High = 12, Standard = 4, Format = v => $"{Math.Round(v)}", Commit = v => Tick(m with { Bar = (int)Math.Round(v) }) }),
-                Look.Row(Look.Key("Zacznij od głowicy", () => Tick(m with { From = Math.Min(3600, Position) }), enabled: Math.Abs(m.From - Position) >= 0.001), Look.Switch("Klikanie", m.Click, on => Tick(m with { Click = on }))));
+            Add(Look.Knobs(3, new Dial { Title = Tr("Tempo"), Value = m.Bpm, Low = 40, High = 240, Standard = 120, Format = v => $"{v:0.0}", Commit = v => Tick(m with { Bpm = Math.Round(v, 1) }) },
+                    new Dial { Title = Tr("Takt"), Value = m.Bar, Low = 1, High = 12, Standard = 4, Format = v => $"{Math.Round(v)}", Commit = v => Tick(m with { Bar = (int)Math.Round(v) }) }),
+                Look.Row(Look.Key(Tr("Zacznij od głowicy"), () => Tick(m with { From = Math.Min(3600, Position) }), enabled: Math.Abs(m.From - Position) >= 0.001), Look.Switch(Tr("Klikanie"), m.Click, on => Tick(m with { Click = on }))));
         }
-        if (montage.SongStart is { } s) Add(Look.Rule(), Bright($"W Instagramie ustaw początek utworu na {Minutes(s)}."));
+        if (montage.SongStart is { } s) Add(Look.Rule(), Bright(Tr($"W Instagramie ustaw początek utworu na {Minutes(s)}.")));
     }
     static string Minutes(double t) => TimeSpan.FromSeconds(t).ToString(@"m\:ss\.f").Replace('.', ',');
 
@@ -404,15 +404,15 @@ public sealed partial class Okno
     void EvenTaps()
     {
         var next = montage.EvenTaps(out var bpm);
-        if (bpm == null) { Note("Stukanie jest zbyt nierówne, żeby znaleźć tempo."); return; }
+        if (bpm == null) { Note(Tr("Stukanie jest zbyt nierówne, żeby znaleźć tempo.")); return; }
         Edit(next);
-        Note($"Wyrównano do tempa {bpm:0.0} uderzeń na minutę.");
+        Note(Tr($"Wyrównano do tempa {bpm:0.0} uderzeń na minutę."));
     }
     /// Puts a request into the chat. The user reads it and sends it.
     void AskForCuts()
     {
         rhythm?.Hide();
-        Talk.Suggest("Dopasuj cięcia do uderzeń zaznaczonych na osi, najważniejsze zmiany ujęć na mocnych.");
+        Talk.Suggest(Tr("Dopasuj cięcia do uderzeń zaznaczonych na osi, najważniejsze zmiany ujęć na mocnych."));
         ProposalPressed(this, new());
     }
 
@@ -428,15 +428,15 @@ public sealed partial class Okno
         {
             var ask = montage.Refitting(id);
             player?.Pause();
-            Note("Dopasowuję muzykę do filmu…");
+            Note(Tr("Dopasowuję muzykę do filmu…"));
             var plan = await Task.Run(ask.Find);
-            if (montage != before || closing) { Note("Muzyka została bez zmian."); return; }
+            if (montage != before || closing) { Note(Tr("Muzyka została bez zmian.")); return; }
             var next = montage.Fit(id, plan, out var first);
             (layer, title) = (first, null);
             Edit(next);
-            Note(plan.Pieces.Count == 1 ? "Muzyka już pasuje do długości filmu." : $"Muzyka dopasowana, miejsc połączenia: {plan.Pieces.Count - 1}. Posłuchaj ich.");
+            Note(plan.Pieces.Count == 1 ? Tr("Muzyka już pasuje do długości filmu.") : Tr($"Muzyka dopasowana, miejsc połączenia: {plan.Pieces.Count - 1}. Posłuchaj ich."));
         }
-        catch (Exception e) when (e is Failure or IOException or UnauthorizedAccessException) { Tell(e.Message, InfoBarSeverity.Informational); Note("Muzyka została bez zmian."); }
+        catch (Exception e) when (e is Failure or IOException or UnauthorizedAccessException) { Tell(e.Message, InfoBarSeverity.Informational); Note(Tr("Muzyka została bez zmian.")); }
         finally { fitting = false; }
     }
 }

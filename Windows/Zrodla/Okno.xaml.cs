@@ -45,6 +45,7 @@ public sealed partial class Okno : Window
     public Okno()
     {
         InitializeComponent();
+        StartLanguage();
         var icon = Path.Combine(AppContext.BaseDirectory, "Zmora.ico");
         AppWindow.SetIcon(icon);
         Icon.Source = new BitmapImage(new(icon)) { DecodePixelWidth = 64 };
@@ -70,22 +71,20 @@ public sealed partial class Okno : Window
         }
         catch (Exception e)
         {
-            Tell("Nie można uruchomić podglądu na karcie graficznej. " + e.Message, InfoBarSeverity.Error);
+            Tell(Tr("Nie można uruchomić podglądu na karcie graficznej. ") + e.Message, InfoBarSeverity.Error);
             ImportButton.IsEnabled = HintButton.IsEnabled = ProjectButton.IsEnabled = false;
         }
-        Version.Text = "Zmora 1.0 na Windows" + (player == null ? "" : "  •  " + player.Karta.Name);
+        Translate(English);
         timer.Tick += (_, _) => Refresh();
         timer.Start();
-        AppWindow.Closing += async (_, e) =>
-        {
-            if (montage == saved) return;
-            e.Cancel = true;
-            if (await Leave()) { saved = montage; Close(); }
-        };
         Closed += (_, _) =>
         {
             closing = true;
+            manual?.Close();
             timer.Stop();
+            KeepNow();
+            // Another window owns the working copy, so this montage would not come back by itself.
+            if (alone == null) KeepCopy();
             export?.Cancel();
             // Lets the broken export tidy up after itself.
             Task.WhenAny(exportWork, Task.Delay(5000)).Wait();
@@ -97,10 +96,15 @@ public sealed partial class Okno : Window
         };
         Zyroskop.Folder = System.IO.Path.Combine(Store, "zyroskop");
         Zyroskop.Ready += GyroTold;
-        Closed += (_, _) => { Zyroskop.Ready -= GyroTold; gone = true; chase?.Stop.Cancel(); };
+        Quiet.On = notes["spokojne"] != null;
+        PrepareProxies();
+        Closed += (_, _) => { Zyroskop.Ready -= GyroTold; gone = true; chase?.Stop.Cancel(); desk?.Stop?.Cancel(); paintModel.Fetching?.Cancel(); peopleModel.Fetching?.Cancel(); making?.Stop.Cancel(); copyStop?.Cancel(); };
         Take(Tool.Plain);
         StartAssistant();
         Show();
+        kept = montage;
+        Mutex mine = new(false, @"Local\Zmora.kopia");
+        try { if (mine.WaitOne(0)) alone = mine; } catch (AbandonedMutexException) { alone = mine; }
     }
 
     /// The preview always keeps its place, whatever the panels want.
@@ -131,8 +135,8 @@ public sealed partial class Okno : Window
 
     // MARK: import
 
-    async void ImportFilms(object sender, RoutedEventArgs e) => await Import(await Pick([.. FilmFiles, .. SongFiles], "Importuj"));
-    async void ImportMusic(object sender, RoutedEventArgs e) => await Import(await Pick([.. SongFiles, .. FilmFiles], "Importuj"), true);
+    async void ImportFilms(object sender, RoutedEventArgs e) => await Import(await Pick([.. FilmFiles, .. Still.Files, .. SongFiles], Tr("Importuj")));
+    async void ImportMusic(object sender, RoutedEventArgs e) => await Import(await Pick([.. SongFiles, .. FilmFiles], Tr("Importuj")), true);
 
     async Task<string[]> Pick(string[] kinds, string button)
     {
@@ -153,9 +157,12 @@ public sealed partial class Okno : Window
     /// Films, music or a project given from outside.
     public async Task Add(string[] paths)
     {
-        if (paths.FirstOrDefault(p => Path.GetExtension(p).Equals(".lumora", StringComparison.OrdinalIgnoreCase)) is { } project) { if (await Leave()) await Open(project); }
+        if (paths.FirstOrDefault(p => Path.GetExtension(p).Equals(".lumora", StringComparison.OrdinalIgnoreCase)) is { } project) await Open(project);
         else await Import(paths);
     }
+
+    /// A photo goes to the axis as a film that stands still.
+    static string Ready(string path) => Still.Photo(path) ? Still.Make(path, Path.Combine(Store, "Obrazy")) : path;
 
     /// Gives what could be read. Files only fill the library, nothing jumps onto the axis.
     async Task<List<Media>> Import(string[] paths, bool music = false)
@@ -168,8 +175,8 @@ public sealed partial class Okno : Window
         {
             try
             {
-                var m = await Task.Run(() => Nagranie.Probe(path));
-                if (music && !m.HasAudio) throw new Failure("Ten plik nie ma dźwięku.");
+                var m = await Task.Run(() => Nagranie.Probe(Ready(path)));
+                if (music && !m.HasAudio) throw new Failure(Tr("Ten plik nie ma dźwięku."));
                 found.Add(m);
             }
             catch (Failure e) { bad.Add($"{Path.GetFileName(path)}: {e.Message}"); }
@@ -178,7 +185,7 @@ public sealed partial class Okno : Window
         if (bad.Count > 0) Tell(string.Join("\n", bad), InfoBarSeverity.Warning);
         if (found.Count == 0) return found;
         Edit(montage.Import(found, music));
-        Note($"Dodano do biblioteki: {found.Count}");
+        Note(Tr($"Dodano do biblioteki: {found.Count}"));
         return found;
     }
 
@@ -235,6 +242,11 @@ public sealed partial class Okno : Window
         montage = m;
         if (m.LayerOf(layer) == null) layer = null;
         if (m.Titles.All(t => t.Id != title) && m.Bars.All(b => b.Id != title)) title = null;
+        if (picked.Count > 0)
+        {
+            picked.RemoveWhere(id => m.Index(id) < 0 && m.LayerOf(id) == null && m.Titles.All(t => t.Id != id) && m.Bars.All(b => b.Id != id));
+            if (picked.Count < 2) picked = [];
+        }
         needle = Math.Clamp(at, 0, Math.Max(0, m.Length));
         if (Source == null && player != null)
         {
@@ -249,8 +261,9 @@ public sealed partial class Okno : Window
 
     async void NewProject(object sender, RoutedEventArgs e)
     {
-        if (player == null || !await Leave()) return;
-        if (await Settings(true) is { } m) Begin(m, null, null);
+        if (player == null || await Settings(true) is not { } m) return;
+        KeepCopy();
+        Begin(m, null, null);
     }
 
     async void ProjectSettings(object sender, RoutedEventArgs e)
@@ -263,18 +276,20 @@ public sealed partial class Okno : Window
     async Task<Montage?> Settings(bool fresh)
     {
         var was = fresh ? Montage.Empty : montage;
-        var name = new TextBox { Header = "Nazwa", Text = was.Name ?? "", PlaceholderText = "Nowy montaż", MaxLength = 120 };
-        var suit = new ToggleSwitch { Header = "Dopasuj do pierwszych filmów", OnContent = "Tak", OffContent = "Nie", IsOn = true, Visibility = fresh ? Visibility.Visible : Visibility.Collapsed };
-        var shape = new RadioButtons { Header = "Kształt", ItemsSource = new[] { "16:9  poziomy", "9:16  pionowy, na telefon", "4:5  portret", "1:1  kwadrat" }, SelectedIndex = (int)was.Shape, MaxColumns = 2 };
-        var fps = new RadioButtons { Header = "Klatki", ItemsSource = new[] { "30 kl./s", "60 kl./s" }, SelectedIndex = was.Fps == 60 ? 1 : 0, MaxColumns = 2 };
-        var four = new RadioButtons { Header = "Jakość", ItemsSource = new[] { "1080p", "4K" }, SelectedIndex = was.Four ? 1 : 0, MaxColumns = 2 };
+        var name = new TextBox { Header = Tr("Nazwa"), Text = was.Name ?? "", PlaceholderText = Tr("Nowy montaż"), MaxLength = 120 };
+        var suit = new ToggleSwitch { Header = Tr("Dopasuj do pierwszych filmów"), OnContent = Tr("Tak"), OffContent = Tr("Nie"), IsOn = true, Visibility = fresh ? Visibility.Visible : Visibility.Collapsed };
+        var shape = new RadioButtons { Header = Tr("Kształt"), ItemsSource = new[] { Tr("16:9  poziomy"), Tr("9:16  pionowy, na telefon"), Tr("4:5  portret"), Tr("1:1  kwadrat") }, SelectedIndex = (int)was.Shape, MaxColumns = 2 };
+        var fps = new RadioButtons { Header = Tr("Klatki"), ItemsSource = new[] { Tr("30 kl./s"), Tr("60 kl./s") }, SelectedIndex = was.Fps == 60 ? 1 : 0, MaxColumns = 2 };
+        var four = new RadioButtons { Header = Tr("Jakość"), ItemsSource = new[] { "1080p", "4K" }, SelectedIndex = was.Four ? 1 : 0, MaxColumns = 2 };
+        var about = Look.Small(Tr("Podgląd zawsze działa w 1080p. Jakość wybrana tutaj będzie ustawiona przy eksporcie.") + (fresh ? Tr(" Obecny montaż znajdziesz w Projekt → Przywróć kopię roboczą.") : ""));
+        about.TextWrapping = TextWrapping.Wrap;
         void Lock() => shape.IsEnabled = fps.IsEnabled = four.IsEnabled = !fresh || !suit.IsOn;
         suit.Toggled += (_, _) => Lock();
         Lock();
         var answer = await Ask(new ContentDialog
         {
-            Title = fresh ? "Nowy montaż" : "Ustawienia projektu", PrimaryButtonText = fresh ? "Utwórz" : "Zmień", CloseButtonText = "Anuluj", DefaultButton = ContentDialogButton.Primary,
-            Content = new ScrollViewer { Content = new StackPanel { Spacing = 12, Children = { name, suit, shape, fps, four } } }
+            Title = fresh ? Tr("Nowy montaż") : Tr("Ustawienia projektu"), PrimaryButtonText = fresh ? Tr("Utwórz") : Tr("Zmień"), CloseButtonText = Tr("Anuluj"), DefaultButton = ContentDialogButton.Primary,
+            Content = new ScrollViewer { Content = new StackPanel { Spacing = 12, Children = { name, suit, shape, fps, four, about } } }
         });
         if (answer != ContentDialogResult.Primary) return null;
         var text = name.Text.Trim();
@@ -294,7 +309,7 @@ public sealed partial class Okno : Window
 
     internal async Task<bool> Confirm(string title, string about, string yes) => await Ask(new ContentDialog
     {
-        Title = title, Content = new TextBlock { Text = about, TextWrapping = TextWrapping.Wrap }, PrimaryButtonText = yes, CloseButtonText = "Anuluj", DefaultButton = ContentDialogButton.Close
+        Title = title, Content = new TextBlock { Text = about, TextWrapping = TextWrapping.Wrap }, PrimaryButtonText = yes, CloseButtonText = Tr("Anuluj"), DefaultButton = ContentDialogButton.Close
     }) == ContentDialogResult.Primary;
 
     void Begin(Montage m, string? path, string? hidden)
@@ -304,22 +319,11 @@ public sealed partial class Okno : Window
         past.Clear();
         future.Clear();
         parts.Clear();
+        picked = [];
         (lastChange, layer, title) = (null, null, null);
         (saved, file, unseen) = (m, path, hidden);
         Info.IsOpen = false;
         Cut(m, 0);
-    }
-
-    /// False when the user would rather stay with the unsaved montage.
-    async Task<bool> Leave()
-    {
-        if (montage == saved) return true;
-        var answer = await Ask(new ContentDialog
-        {
-            Title = "Zapisać zmiany w montażu?", Content = "Bez zapisu zmiany przepadną.",
-            PrimaryButtonText = "Zapisz", SecondaryButtonText = "Nie zapisuj", CloseButtonText = "Wróć", DefaultButton = ContentDialogButton.Primary
-        });
-        return answer == ContentDialogResult.Secondary || answer == ContentDialogResult.Primary && await Save(file);
     }
 
     async void SaveProject(object sender, RoutedEventArgs e) => await Save(file);
@@ -331,7 +335,7 @@ public sealed partial class Okno : Window
         if (path == null)
         {
             var picker = new FileSavePicker(AppWindow.Id) { SuggestedStartLocation = PickerLocationId.VideosLibrary, SuggestedFileName = FileName };
-            picker.FileTypeChoices.Add("Projekt Zmory", [".lumora"]);
+            picker.FileTypeChoices.Add(Tr("Projekt Zmory"), [".lumora"]);
             if (await picker.PickSaveFileAsync() is not { } picked) return false;
             path = picked.Path;
         }
@@ -342,18 +346,19 @@ public sealed partial class Okno : Window
             var (old, now) = (montage.Name, Path.GetFileNameWithoutExtension(path));
             Name(old, now);
             (saved, file) = (montage, path);
+            Remember(path, montage);
             Show();
-            Note($"Zapisano {Path.GetFileName(path)}");
+            Note(Tr($"Zapisano {Path.GetFileName(path)}"));
             return true;
         }
-        catch (Exception x) when (x is Failure or IOException or UnauthorizedAccessException) { Tell("Projekt nie został zapisany. " + x.Message, InfoBarSeverity.Error); return false; }
+        catch (Exception x) when (x is Failure or IOException or UnauthorizedAccessException) { Tell(Tr("Projekt nie został zapisany. ") + x.Message, InfoBarSeverity.Error); return false; }
     }
 
     string FileName
     {
         get
         {
-            var name = montage.Name ?? (montage.Clips.Count > 0 ? Path.GetFileNameWithoutExtension(montage.Clips[0].Media.Name) : "Montaż");
+            var name = montage.Name ?? (montage.Clips.Count > 0 ? Path.GetFileNameWithoutExtension(montage.Clips[0].Media.Name) : Tr("Montaż"));
             return string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c));
         }
     }
@@ -393,37 +398,45 @@ public sealed partial class Okno : Window
 
     async void OpenProject(object sender, RoutedEventArgs e)
     {
-        if (player == null || !await Leave()) return;
+        if (player == null) return;
         var picker = new FileOpenPicker(AppWindow.Id) { SuggestedStartLocation = PickerLocationId.VideosLibrary, FileTypeFilter = { ".lumora" } };
         if (await picker.PickSingleFileAsync() is { } picked) await Open(picked.Path);
     }
 
-    async Task Open(string path)
+    /// draft: a working copy. It knows its own project file, and the films are looked for next to that one.
+    async Task<bool> Open(string path, bool draft = false)
     {
         ProjectButton.IsEnabled = ImportButton.IsEnabled = false;
         try
         {
             var doc = await Task.Run(() => Projekt.Read(path));
+            var home = draft ? Projekt.Home(doc) : path;
+            path = home ?? path;
             foreach (var film in Projekt.Films(doc))
             {
                 if (Projekt.Locate(film, path) != null) continue;
-                var name = film[(film.LastIndexOf('/') + 1)..];
+                var still = Still.Made(film);
+                var name = Still.Name(film[(film.LastIndexOf('/') + 1)..]);
                 var answer = await Ask(new ContentDialog
                 {
-                    Title = "Gdzie jest ten plik?", PrimaryButtonText = "Wskaż plik…", CloseButtonText = "Anuluj", DefaultButton = ContentDialogButton.Primary,
-                    Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = $"Projekt używa pliku {name}, a nie ma go na tym komputerze w zapisanym miejscu ani obok projektu." }
+                    Title = Tr("Gdzie jest ten plik?"), PrimaryButtonText = still ? Tr("Wskaż zdjęcie…") : Tr("Wskaż plik…"), CloseButtonText = Tr("Anuluj"), DefaultButton = ContentDialogButton.Primary,
+                    Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = Tr($"Projekt używa {(still ? Tr("zdjęcia") : Tr("pliku"))} {name}, a nie ma go na tym komputerze w zapisanym miejscu ani obok projektu.") }
                 });
-                if (answer != ContentDialogResult.Primary) return;
-                var picker = new FileOpenPicker(AppWindow.Id) { SuggestedStartLocation = PickerLocationId.VideosLibrary, CommitButtonText = "Wskaż" };
-                foreach (var f in FilmFiles.Concat(SongFiles)) picker.FileTypeFilter.Add(f);
-                if (await picker.PickSingleFileAsync() is not { } picked) return;
-                Projekt.Relink(doc, film, picked.Path);
+                if (answer != ContentDialogResult.Primary) return false;
+                var picker = new FileOpenPicker(AppWindow.Id) { SuggestedStartLocation = PickerLocationId.VideosLibrary, CommitButtonText = Tr("Wskaż") };
+                foreach (var f in (still ? Still.Files : []).Concat(FilmFiles).Concat(SongFiles)) picker.FileTypeFilter.Add(f);
+                if (await picker.PickSingleFileAsync() is not { } picked) return false;
+                Projekt.Relink(doc, film, await Task.Run(() => Ready(picked.Path)));
             }
             var (m, hidden) = await Task.Run(() => Projekt.Build(doc, path));
-            Begin(m, path, hidden.Length > 0 ? string.Join(", ", hidden) : null);
-            if (unseen != null) Tell($"Tego z projektu nie widać jeszcze na Windows: {unseen}. Zapis tu niczego z tego nie usunie.", InfoBarSeverity.Warning);
+            KeepCopy();
+            if (!draft) { m = m with { Name = Path.GetFileNameWithoutExtension(path) }; Remember(path, m); }
+            Begin(m, home != null && Directory.Exists(Path.GetDirectoryName(home)) ? home : null, hidden.Length > 0 ? string.Join(", ", hidden) : null);
+            if (draft && !await Task.Run(() => Clean(doc, home))) saved = Montage.Empty;
+            if (unseen != null) Tell(Tr($"Tego z projektu nie widać jeszcze na Windows: {unseen}. Zapis tu niczego z tego nie usunie."), InfoBarSeverity.Warning);
+            return true;
         }
-        catch (Exception x) when (x is Failure or IOException or UnauthorizedAccessException or COMException) { Tell("Projekt nie został otwarty. " + x.Message, InfoBarSeverity.Error); }
+        catch (Exception x) when (x is Failure or IOException or UnauthorizedAccessException or COMException) { Tell(Tr("Projekt nie został otwarty. ") + x.Message, InfoBarSeverity.Error); return false; }
         finally { ProjectButton.IsEnabled = ImportButton.IsEnabled = true; }
     }
 
@@ -446,6 +459,7 @@ public sealed partial class Okno : Window
 
     void RemoveChosen() => Try(m =>
     {
+        if (picked.Count > 1) return (m.Remove(picked), Position);
         if (title != null) return (m with { Titles = [.. m.Titles.Where(t => t.Id != title)], Bars = [.. m.Bars.Where(b => b.Id != title)] }, Position);
         if (layer is { } l) return (m.RemoveLayer(l), Position);
         if (chosen < 0) return (m, Position);
@@ -456,8 +470,8 @@ public sealed partial class Okno : Window
 
     void Select(Guid? layer, Guid? title)
     {
-        if (this.layer == layer && this.title == title) return;
-        (this.layer, this.title) = (layer, title);
+        if (this.layer == layer && this.title == title && picked.Count == 0) return;
+        (this.layer, this.title, picked) = (layer, title, []);
         DrawAxis();
         ShowInspector();
     }
@@ -472,7 +486,7 @@ public sealed partial class Okno : Window
         UndoButton.IsEnabled = past.Count > 0;
         RedoButton.IsEnabled = future.Count > 0;
         ExportButton.IsEnabled = any && export == null;
-        FpsButton.Content = $"{montage.Fps} kl./s";
+        FpsButton.Content = Tr($"{montage.Fps} kl./s");
         ShapeButton.Content = ShapeNames[(int)montage.Shape];
         Whole.Text = Clock(montage.Length);
         ShowLibrary();
@@ -481,8 +495,8 @@ public sealed partial class Okno : Window
         ShowRhythm();
         DrawAxis();
         ShowInspector();
-        if (!any) Note(montage.Layers.Count > 0 ? "Muzyka czeka na osi. Dodaj ujęcia z biblioteki." : montage.Library.Count > 0 ? "Oś jest pusta. Wybierz fragment w bibliotece." : "");
-        else if (Source == null) Note($"{ShapeNames[(int)montage.Shape]}  •  1080p  •  {montage.Fps} kl./s  •  Oryginały");
+        if (!any) Note(montage.Layers.Count > 0 ? Tr("Muzyka czeka na osi. Dodaj ujęcia z biblioteki.") : montage.Library.Count > 0 ? Tr("Oś jest pusta. Wybierz fragment w bibliotece.") : "");
+        else if (Source == null) Note(OnScreen());
         Fit();
         Refresh();
     }
@@ -490,7 +504,7 @@ public sealed partial class Okno : Window
     void ShowHint()
     {
         Hint.Visibility = montage.Clips.Count > 0 || Source != null ? Visibility.Collapsed : Visibility.Visible;
-        HintTitle.Text = montage.Library.Count > 0 ? "Oś jest pusta" : "Twój pierwszy montaż";
+        HintTitle.Text = montage.Library.Count > 0 ? Tr("Oś jest pusta") : Tr("Twój pierwszy montaż");
         HintButton.Visibility = montage.Library.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -512,12 +526,14 @@ public sealed partial class Okno : Window
 
     void Refresh()
     {
-        var name = (montage.Name ?? "Nowy montaż") + (montage == saved ? "" : "  •");
+        var name = (montage.Name ?? Tr("Nowy montaż")) + (montage == saved ? "" : "  •");
         if (NameText.Text != name) (NameText.Text, Title) = (name, name + " – Zmora");
+        if (!ReferenceEquals(montage, kept) && Environment.TickCount64 - keptAt > 1000) KeepNow();
         CheckProposal();
         if (player == null) return;
         CheckTapping();
         CheckListening();
+        CheckFiles();
         Loudness.Show(player.Playing || song != null, song?.Peak ?? player.Peak);
         RefreshLibrary();
         var playing = player.Playing;
@@ -529,7 +545,7 @@ public sealed partial class Okno : Window
         PlaceNeedle(t);
         DrawHands();
         ShowSamples();
-        Sign(PlayIcon, PlayButton, playing && Source == null, "Odtwórz");
+        Sign(PlayIcon, PlayButton, playing && Source == null, Tr("Odtwórz"));
         if (montage.Clips.Count == 0 || grab != null) return;
         var i = montage.Find(t).Index;
         if (i == chosen) return;
@@ -545,7 +561,7 @@ public sealed partial class Okno : Window
         var glyph = playing ? "\uE769" : "\uE768";
         if (icon.Glyph == glyph) return;
         icon.Glyph = glyph;
-        AutomationProperties.SetName(button, playing ? "Zatrzymaj" : name);
+        AutomationProperties.SetName(button, playing ? Tr("Zatrzymaj") : name);
     }
 
     void PlaceMoved(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
@@ -587,6 +603,8 @@ public sealed partial class Okno : Window
         var source = held != null;
         switch (e.Key)
         {
+            case (VirtualKey)188 when ctrl: OpenSettings(this, new()); break; // the comma
+            case VirtualKey.F1: OpenManual(this, new()); break;
             case VirtualKey.N when ctrl: NewProject(this, new()); break;
             case VirtualKey.O when ctrl && ProjectButton.IsEnabled: OpenProject(this, new()); break;
             case VirtualKey.S when ctrl: _ = Save(shift ? null : file); break;
@@ -606,9 +624,15 @@ public sealed partial class Okno : Window
             case VirtualKey.I when free && source: MarkFrom(this, new()); break;
             case VirtualKey.O when free && source: MarkTo(this, new()); break;
             case VirtualKey.E when free && source: AppendPart(this, new()); break;
+            case VirtualKey.Q when free && source: OverPart(this, new()); break;
             case VirtualKey.I or VirtualKey.Q when free && any && !source: CutBefore(this, new()); break;
             case VirtualKey.O or VirtualKey.W when free && any && !source: CutAfter(this, new()); break;
             case VirtualKey.M when free && any && !source: ToggleMark(this, new()); break;
+            case VirtualKey.X when ctrl && !typing && !source: CutItems(); break;
+            case VirtualKey.C when ctrl && !typing && !source: CopyItems(); break;
+            case VirtualKey.V when ctrl && !typing && !source: PasteItems(); break;
+            case VirtualKey.D when ctrl && !typing && !source: Duplicate(); break;
+            case VirtualKey.A when ctrl && !typing && !source: PickAll(); break;
             case VirtualKey.Delete or VirtualKey.Back when free && !source: RemoveChosen(); break;
             case VirtualKey.Space or VirtualKey.L when free && (e.Key == VirtualKey.Space || player?.Playing == false): Toggle(); break;
             case VirtualKey.K when free: player?.Pause(); break;
@@ -626,63 +650,4 @@ public sealed partial class Okno : Window
         if (Source != null) { player.Pause(); player.Seek(player.Position + (double)frames / montage.Fps); }
         else Go(Position + (double)frames / montage.Fps);
     }
-
-    // MARK: export
-
-    async void Export(object sender, RoutedEventArgs e)
-    {
-        CloseSource();
-        player!.Pause();
-        var size = new RadioButtons { Header = "Wielkość", ItemsSource = new[] { "1080p", "4K" }, SelectedIndex = montage.Four ? 1 : 0 };
-        var codec = new RadioButtons { Header = "Kodek", ItemsSource = new[] { "H.264 – otworzy się wszędzie", "HEVC 10 bitów – lepsza jakość" }, SelectedIndex = 0 };
-        var about = Look.Small("");
-        Delivery Now() => new(size.SelectedIndex == 1, codec.SelectedIndex == 1);
-        void Describe()
-        {
-            var (w, h) = montage.Size(Now().Large);
-            about.Text = $"{w} × {h}  •  {montage.Fps} kl./s  •  ok. {Now().Bytes(montage.Length, montage.Fps) / 1e6:0} MB";
-        }
-        size.SelectionChanged += (_, _) => Describe();
-        codec.SelectionChanged += (_, _) => Describe();
-        Describe();
-        var guide = montage.Layers.Any(l => l.Sound && l.Guide);
-        string[] missing = [.. new[] { unseen == null ? null : "W pliku nie będzie: " + unseen, guide ? "Dźwięk oznaczony „Tylko do montażu” nie trafi do pliku." : null }.OfType<string>()];
-        var answer = await Ask(new ContentDialog
-        {
-            Title = "Eksport", PrimaryButtonText = "Zapisz jako…", CloseButtonText = "Anuluj", DefaultButton = ContentDialogButton.Primary,
-            Content = new StackPanel { Spacing = 14, Children = { size, codec, about, new TextBlock { Text = string.Join("\n", missing), TextWrapping = TextWrapping.Wrap, Visibility = missing.Length == 0 ? Visibility.Collapsed : Visibility.Visible } } }
-        });
-        if (answer != ContentDialogResult.Primary) return;
-        var picker = new FileSavePicker(AppWindow.Id) { SuggestedStartLocation = PickerLocationId.VideosLibrary, SuggestedFileName = montage.Name == null ? FileName + " – Zmora" : FileName };
-        picker.FileTypeChoices.Add("Film MP4", [".mp4"]);
-        picker.FileTypeChoices.Add("Film MOV", [".mov"]);
-        if (await picker.PickSaveFileAsync() is not { } target) return;
-
-        var (cut, delivery) = (montage, Now());
-        using var stop = export = new();
-        Info.IsOpen = false;
-        Exporting.Visibility = Visibility.Visible;
-        ExportButton.IsEnabled = false;
-        var begun = DateTime.Now;
-        try
-        {
-            var progress = new Progress<double>(v =>
-            {
-                ExportBar.Value = v;
-                var left = v > 0.02 ? (DateTime.Now - begun) * ((1 - v) / v) : TimeSpan.Zero;
-                ExportText.Text = $"Eksport {v:P0}" + (left > TimeSpan.Zero ? $", zostało {left:mm\\:ss}" : "");
-            });
-            var work = Task.Run(() => Eksport.Run(cut, target.Path, delivery, ((IProgress<double>)progress).Report, stop.Token));
-            exportWork = work;
-            var encoder = await work;
-            Tell($"Zapisano {Path.GetFileName(target.Path)} w {DateTime.Now - begun:mm\\:ss} (koder: {encoder}).", InfoBarSeverity.Success);
-        }
-        catch (OperationCanceledException) { Tell("Eksport przerwany. Nic nie zostało zapisane.", InfoBarSeverity.Informational); }
-        catch (Exception x) { Tell("Eksport się nie udał. " + x.Message, InfoBarSeverity.Error); }
-        export = null;
-        Exporting.Visibility = Visibility.Collapsed;
-        ExportButton.IsEnabled = montage.Clips.Count > 0;
-    }
-
-    void StopExport(object sender, RoutedEventArgs e) => export?.Cancel();
 }

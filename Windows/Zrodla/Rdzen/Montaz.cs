@@ -6,7 +6,9 @@ namespace Zmora.Rdzen;
 /// What is known about a film or a song before it is played. Width and height are those of the upright picture, zero for sound alone.
 public sealed record Media(string Path, int Width, int Height, double Duration, double Fps, int Turn, Transfer Transfer, bool HasAudio, string Codec, double Start)
 {
-    public string Name => System.IO.Path.GetFileName(Path);
+    public string Name => Rdzen.Still.Name(System.IO.Path.GetFileName(Path));
+    /// Made of a photo.
+    public bool Still => Rdzen.Still.Made(Path);
     public bool HasPicture => Width > 0;
     /// A file named in the project that is not on this computer.
     public bool Missing => Codec == "";
@@ -42,7 +44,11 @@ public sealed partial record Clip(Media Media, Grade Grade)
     public double RushEnd { get; init; }
     public double RushX { get; init; } = 0.5;
     public double RushY { get; init; } = 0.5;
+    /// Missing frames of slow motion are made, not repeated.
+    public bool Smooth { get; init; }
     public double Steady { get; init; }
+    /// How much wind is taken out of its sound.
+    public double Wind { get; init; }
     public Gyro? Gyro { get; init; }
     /// The clip as it stands in the project file, with everything only the Mac understands. Never changed in place.
     public JsonObject? Rest { get; init; }
@@ -82,6 +88,7 @@ public sealed partial record Clip(Media Media, Grade Grade)
     }
     public double Span => End - Start;
     public double Length => Plain ? Span : Stretches.Sum(s => s.Length);
+    public double Slowest => Inner.Select(k => k.Speed).Append(Speed).Append(SpeedEnd).Min();
     public double Fastest => Inner.Select(k => k.Speed).Append(Speed).Append(SpeedEnd).Max();
 
     /// The moment of the film shown at a time of the clip. Beyond its edges it goes on at their speed.
@@ -139,7 +146,7 @@ public sealed partial record Clip(Media Media, Grade Grade)
     public Placing Place(Slot s) => Spots.GetValueOrDefault(s.Key) ?? new();
     public Clip With(Slot s, Placing p) => this with { Spots = p == new Placing() ? Spots.Remove(s.Key) : Spots.SetItem(s.Key, p) };
     /// Only its film, time and sound.
-    internal Clip Bare => this with { Grade = new(), GradeEnd = null, Worn = null, Tricks = [], Looks = [], Rest = null, Join = null, Frames = Frames.Clear(), Ends = Ends.Clear(), Spots = Spots.Clear(), Steady = 0, Gyro = null, Blend = 0, Rush = 0, RushEnd = 0, RushX = 0.5, RushY = 0.5, Trail = null, FrameFollows = false, SpotFollows = false };
+    internal Clip Bare => this with { Grade = new(), GradeEnd = null, Worn = null, Tricks = [], Looks = [], Rest = null, Join = null, Frames = Frames.Clear(), Ends = Ends.Clear(), Spots = Spots.Clear(), Smooth = false, Steady = 0, Gyro = null, Blend = 0, Rush = 0, RushEnd = 0, RushX = 0.5, RushY = 0.5, Trail = null, FrameFollows = false, SpotFollows = false, Erased = [] };
     /// A placed picture leaves what is below it visible.
     public bool Covers(Slot s) => !Spots.ContainsKey(s.Key);
 }
@@ -158,6 +165,8 @@ public sealed record Layer(bool Sound, Clip Clip)
     public Pane? Pane { get; init; }
     /// Heard while editing, left out of the finished film.
     public bool Guide { get; init; }
+    /// How much quieter this sound gets under speech.
+    public double Duck { get; init; }
     public JsonObject? Rest { get; init; }
 }
 
@@ -189,12 +198,22 @@ public sealed record Marker(string Name, Pin Pin)
     public JsonObject? Rest { get; init; }
 }
 
+/// Seconds of the axis.
+public sealed record Fragment(double From, double To)
+{
+    public bool Valid => double.IsFinite(From) && double.IsFinite(To) && From >= 0 && To - From >= 0.1;
+}
+
 public enum Shape { Wide, Tall, Portrait, Square }
 public enum Cut { First, Last, Split }
 
 /// Clips one after another, sounds under them and titles over them. The rules are those of Edycja, Przesuwanie, Zamiana and Napisy.swift.
 public sealed partial record Montage(IReadOnlyList<Clip> Clips)
 {
+    /// The part of the axis that is exported alone.
+    public Fragment? Chosen { get; init; }
+    /// The fragment as far as the film reaches now. Nothing when cutting left too little of it.
+    public Fragment? Part => Chosen is { } f && Math.Min(f.To, Length) is var b && b - f.From >= 0.1 && (f.From > 0 || b < Length) ? new(f.From, b) : null;
     const double Least = 0.1;       // the shortest clip left by trimming, as on the Mac
     /// A new montage takes its shape from the first films.
     public static readonly Montage Empty = new([]) { Suit = true };
@@ -252,8 +271,10 @@ public sealed partial record Montage(IReadOnlyList<Clip> Clips)
         var next = this with { Library = films, Music = songs };
         var known = films.Where(f => !f.Missing).ToList();
         if (!Suit || known.Count == 0) return next;
+        // Photos do not decide while there are films, and never about 4K.
+        if (known.Any(f => !f.Still)) known.RemoveAll(f => f.Still);
         bool Most(Func<Media, bool> f) => known.Count(f) * 2 > known.Count;
-        return next with { Suit = false, Shape = Most(m => m.Height > m.Width * 1.1) ? Shape.Tall : Shape.Wide, Fps = Most(m => m.Fps >= 49) ? 60 : 30, Four = Most(m => Math.Min(m.Width, m.Height) >= 2000) };
+        return next with { Suit = false, Shape = Most(m => m.Height > m.Width * 1.1) ? Shape.Tall : Shape.Wide, Fps = Most(m => m.Fps >= 49) ? 60 : 30, Four = Most(m => !m.Still && Math.Min(m.Width, m.Height) >= 2000) };
     }
 
     public bool Uses(Media m) => Clips.Any(c => c.Media.Path == m.Path) || Layers.Any(l => l.Clip.Media.Path == m.Path);
@@ -261,7 +282,7 @@ public sealed partial record Montage(IReadOnlyList<Clip> Clips)
     /// Only the entry goes. The file on the disk is never touched.
     public Montage Forget(Media m)
     {
-        if (Uses(m)) throw new Failure("Ten plik jest na osi. Najpierw usuń go z montażu.");
+        if (Uses(m)) throw new Failure(Tr("Ten plik jest na osi. Najpierw usuń go z montażu."));
         return this with { Library = [.. Library.Where(x => x.Path != m.Path)], Music = [.. Music.Where(x => x.Path != m.Path)] };
     }
 
@@ -272,7 +293,7 @@ public sealed partial record Montage(IReadOnlyList<Clip> Clips)
     /// Puts a part of a film before the clip of this number.
     public Montage Insert(Media m, double from, double to, int at)
     {
-        if (!(from >= 0) || to > m.Duration + 0.001 || !(to - from >= 0.001)) throw new Failure("Wybierz prawidłowy fragment filmu.");
+        if (!(from >= 0) || to > m.Duration + 0.001 || !(to - from >= 0.001)) throw new Failure(Tr("Wybierz prawidłowy fragment filmu."));
         var clip = new Clip(m, new()) { Start = from, End = to };
         at = Math.Clamp(at, 0, Clips.Count);
         return this with { Library = Library.Any(x => x.Path == m.Path) ? Library : [.. Library, m], Clips = [.. Clips.Take(at), clip, .. Clips.Skip(at)] };
@@ -311,7 +332,7 @@ public sealed partial record Montage(IReadOnlyList<Clip> Clips)
         Titles = [.. Titles.Select(x => x with { Pin = to(x.Pin) })], Marks = [.. Marks.Select(x => x with { Pin = to(x.Pin) })], Bars = [.. Bars.Select(x => x with { Pin = to(x.Pin) })]
     };
 
-    internal static Failure Edge() => new("Ustaw głowicę wewnątrz wybranego ujęcia, co najmniej 0,05 s od brzegu.");
+    internal static Failure Edge() => new(Tr("Ustaw głowicę wewnątrz wybranego ujęcia, co najmniej 0,05 s od brzegu."));
 
     /// Moves an edge of a clip to a moment of its film. Later clips follow, so no gap appears.
     public Montage Trim(int i, bool start, double source) => Shorten(i, start, Clips[i].Moment(source) - (start ? 0 : Clips[i].Length), false);
@@ -402,7 +423,7 @@ public sealed partial record Montage(IReadOnlyList<Clip> Clips)
     {
         Free(i);
         var old = Clips[i];
-        if (!(to - from >= 0.1)) throw new Failure("Ten film jest za krótki.");
+        if (!(to - from >= 0.1)) throw new Failure(Tr("Ten film jest za krótki."));
         enough = to - from >= old.Span - 0.001;
         var span = Math.Min(old.Span, to - from);
         double Place(double source) => from + (source - old.Start) * span / old.Span;
@@ -431,7 +452,7 @@ public sealed partial record Montage(IReadOnlyList<Clip> Clips)
     {
         if (Locked) throw new Failure(Shut);
         var id = Clips[i].Id;
-        if (Rest != null && Projekt.Tied(Rest, id)) throw new Failure("Z tym ujęciem wiąże się coś, co zna tylko wersja na Maca. Tu można je przesunąć i zmienić mu kolor, ale przyciąć i usunąć tylko na Macu.");
+        if (Rest != null && Projekt.Tied(Rest, id)) throw new Failure(Tr("Z tym ujęciem wiąże się coś, co zna tylko wersja na Maca. Tu można je przesunąć i zmienić mu kolor, ale przyciąć i usunąć tylko na Macu."));
     }
 
     // MARK: sounds and other layers
@@ -470,7 +491,7 @@ public sealed partial record Montage(IReadOnlyList<Clip> Clips)
 
     public Montage AddMusic(Media m, double t, out Guid id)
     {
-        if (!m.HasAudio) throw new Failure("Ten plik nie ma dźwięku.");
+        if (!m.HasAudio) throw new Failure(Tr("Ten plik nie ma dźwięku."));
         var l = new Layer(true, new(m, new())) { At = Math.Max(0, Math.Min(t, Length - 0.05)) };
         id = l.Id;
         return this with { Layers = [.. Layers, l] };
@@ -480,8 +501,8 @@ public sealed partial record Montage(IReadOnlyList<Clip> Clips)
     {
         Free(i);
         var c = Clips[i];
-        if (c.Muted) throw new Failure("To ujęcie jest wyciszone.");
-        if (!c.Media.HasAudio) throw new Failure("To ujęcie nie ma dźwięku.");
+        if (c.Muted) throw new Failure(Tr("To ujęcie jest wyciszone."));
+        if (!c.Media.HasAudio) throw new Failure(Tr("To ujęcie nie ma dźwięku."));
         var l = new Layer(true, c.Bare with { Id = Guid.NewGuid() }) { Anchor = c.Id };
         id = l.Id;
         return With(i, c with { Muted = true }) with { Layers = [.. Layers, l] };
@@ -553,13 +574,13 @@ public sealed partial record Montage(IReadOnlyList<Clip> Clips)
         return this with { Layers = [.. Layers.Select(l => l.Sound != sound ? l : (rows[l.Id] == row ? change(l) : l) with { Row = rows[l.Id] })] };
     }
 
-    public const string Shut = "Ta ścieżka jest zablokowana. Kliknij kłódkę przy ścieżce, żeby ją odblokować.";
+    public static string Shut => Tr("Ta ścieżka jest zablokowana. Kliknij kłódkę przy ścieżce, żeby ją odblokować.");
 
     /// Did an edit touch something that the user locked?
     public bool Breaks(Montage old)
     {
         if (old.Locked && !Clips.SequenceEqual(old.Clips)) return true;
-        return old.Layers.Where(l => l.Locked).Any(l => LayerOf(l.Id) is not { } n || n.Clip != l.Clip || n.Guide != l.Guide || n.Pane != l.Pane
+        return old.Layers.Where(l => l.Locked).Any(l => LayerOf(l.Id) is not { } n || n.Clip != l.Clip || n.Guide != l.Guide || n.Duck != l.Duck || n.Pane != l.Pane
             || Math.Abs(Origin(n) - old.Origin(l)) > 0.001 && (n.Anchor != l.Anchor || Math.Abs(n.At - l.At) > 0.001));
     }
 
@@ -588,8 +609,8 @@ public sealed partial record Montage(IReadOnlyList<Clip> Clips)
 
     public Montage AddTitle(string text, double t, double length, out Guid id)
     {
-        if (Length < 0.2) throw new Failure("Najpierw dodaj ujęcie, nad którym ma być napis.");
-        if (Titles.Count >= 2000) throw new Failure("Ten montaż ma już 2000 napisów.");
+        if (Length < 0.2) throw new Failure(Tr("Najpierw dodaj ujęcie, nad którym ma być napis."));
+        if (Titles.Count >= 2000) throw new Failure(Tr("Ten montaż ma już 2000 napisów."));
         var at = Math.Clamp(t, 0, Length - 0.2);
         var n = new Title(text, PinAt(at)) { Length = Math.Clamp(length, 0.2, Math.Min(3600, Math.Max(0.2, Length - at))) };
         id = n.Id;
@@ -633,7 +654,7 @@ public sealed partial record Montage(IReadOnlyList<Clip> Clips)
         if (Marks.FirstOrDefault(m => Moment(m.Pin) is { } x && Math.Abs(x - t) < 0.04) is { } there) return this with { Marks = [.. Marks.Where(m => m != there)] };
         if (Marks.Count >= 2000) return this;
         var k = Marks.Count + 1;
-        while (Marks.Any(m => m.Name == $"Znacznik {k}")) k++;
-        return this with { Marks = [.. Marks, new($"Znacznik {k}", PinAt(t))] };
+        while (Marks.Any(m => m.Name == Tr($"Znacznik {k}"))) k++;
+        return this with { Marks = [.. Marks, new(Tr($"Znacznik {k}"), PinAt(t))] };
     }
 }

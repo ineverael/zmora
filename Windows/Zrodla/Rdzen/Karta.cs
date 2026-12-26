@@ -31,6 +31,23 @@ public sealed class Picture(Karta karta, ID3D11Texture2D texture, ID3D11ShaderRe
     internal void Free() { Luma.Dispose(); Chroma.Dispose(); Texture.Dispose(); }
 }
 
+/// A picture in half floats, to draw on and to look at.
+sealed class Sheet : IDisposable
+{
+    readonly ID3D11Texture2D texture;
+    public readonly ID3D11RenderTargetView Target;
+    public readonly ID3D11ShaderResourceView View;
+    public readonly int Width, Height;
+    public Sheet(Karta karta, int width, int height)
+    {
+        (Width, Height) = (width, height);
+        texture = karta.Device.CreateTexture2D(new Texture2DDescription(Format.R16G16B16A16_Float, (uint)width, (uint)height, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource));
+        Target = karta.Device.CreateRenderTargetView(texture);
+        View = karta.Device.CreateShaderResourceView(texture);
+    }
+    public void Dispose() { View.Dispose(); Target.Dispose(); texture.Dispose(); }
+}
+
 /// One graphics card: its decoder, textures and shaders. Preview and export draw with the same shader.
 public sealed unsafe class Karta : IDisposable
 {
@@ -38,6 +55,9 @@ public sealed unsafe class Karta : IDisposable
     public ID3D11DeviceContext Context { get; }
     public string Name { get; }
     public int Vendor { get; }
+    /// It draws an HDR film: HLG in Rec.2020, where ordinary white is not the brightest.
+    internal bool Hdr;
+    internal float White => Hdr ? (float)Light.White : 1;
     /// The same card as FFmpeg sees it.
     internal AVBufferRef* Hardware;
 
@@ -88,7 +108,7 @@ public sealed unsafe class Karta : IDisposable
         var d3d = (AVD3D11VADeviceContext*)((AVHWDeviceContext*)Hardware->data)->hwctx;
         Device.AddRef();    // FFmpeg releases it by itself
         d3d->device = (FFmpeg.AutoGen.ID3D11Device*)Device.NativePointer;
-        Av.Check(ffmpeg.av_hwdevice_ctx_init(Hardware), "Karta graficzna nie przyjęła dekodera.");
+        Av.Check(ffmpeg.av_hwdevice_ctx_init(Hardware), Tr("Karta graficzna nie przyjęła dekodera."));
 
         vertex = Device.CreateVertexShader(Compile("Corner", "vs_5_0"));
         draw = Device.CreatePixelShader(Compile("Draw", "ps_5_0"));
@@ -106,7 +126,11 @@ public sealed unsafe class Karta : IDisposable
     /// Shaders of transitions and finishing are made when they are first needed.
     ID3D11PixelShader Shader(string entry) => more.TryGetValue(entry, out var s) ? s : more[entry] = Device.CreatePixelShader(Compile(entry, "ps_5_0"));
 
-    static byte[] Compile(string entry, string profile) => Compiler.Compile(Source + Pokaz.Source + Pokaz.TrickSource, entry, "Zmora.hlsl", profile).ToArray();
+    /// One text, so every function in it needs a name of its own.
+    internal static string Shaders => Source + Pokaz.Source + Pokaz.TrickSource + Between.Source + Proxy.Source;
+    // Many short works open a card of their own, and the compiler is slow.
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> compiled = [];
+    static byte[] Compile(string entry, string profile) => compiled.GetOrAdd(entry, _ => Compiler.Compile(Shaders, entry, "Zmora.hlsl", profile).ToArray());
 
     // MARK: textures
 
@@ -154,6 +178,7 @@ public sealed unsafe class Karta : IDisposable
         public Float4 More;                 // cube on (or how visible a stamp is), half a chroma sample, one pixel of the finished film
         public Float4 Edge;                 // nothing around the picture, soft edges, how visible, steadied
         public Float4 A, B;                 // numbers of a transition or of finishing
+        public Float4 Level;                // white, the matrix of the film
         public Dozen Extra;                 // and more of them
     }
     [System.Runtime.CompilerServices.InlineArray(12)] internal struct Dozen { Float4 first; }
@@ -231,11 +256,12 @@ public sealed unsafe class Karta : IDisposable
     }
 
     /// A finished picture over what is already drawn.
-    internal void Stamp(ID3D11ShaderResourceView picture, Box place, float strength, ID3D11RenderTargetView target, int width, int height)
+    /// letters: made for an ordinary screen, so its white is ordinary white.
+    internal void Stamp(ID3D11ShaderResourceView picture, Box place, float strength, ID3D11RenderTargetView target, int width, int height, bool letters = false)
     {
         var (wide, high) = Lay(place, width, height);
         Context.OMSetBlendState(over);
-        Pass(stamp, new Constants { Wide = wide, High = high, Across = AcrossAll, Down = DownAll, More = new(strength, 0, 0, 0) }, target, width, height, picture);
+        Pass(letters && Hdr ? Shader("Lettered") : stamp, new Constants { Wide = wide, High = high, Across = AcrossAll, Down = DownAll, More = new(strength, White, 0, 0) }, target, width, height, picture);
         Context.OMSetBlendState(null);
     }
 
@@ -301,7 +327,7 @@ public sealed unsafe class Karta : IDisposable
         }
     }
 
-    /// The finished picture as numbers for the encoder, Rec.709 in the video range.
+    /// The finished picture as numbers for the encoder, in the video range.
     internal void Encode(ID3D11ShaderResourceView picture, ID3D11RenderTargetView luma, ID3D11RenderTargetView chroma, int width, int height, bool ten)
     {
         // From 8-bit numbers to 0...1. Ten bits are four times larger and lie in the upper part of sixteen.
@@ -315,6 +341,7 @@ public sealed unsafe class Karta : IDisposable
     bool first = true;
     void Pass(ID3D11PixelShader shader, Constants c, ID3D11RenderTargetView target, int width, int height, params ID3D11ShaderResourceView?[] inputs)
     {
+        c.Level = Hdr ? new(White, 0.2627f, 0.0593f, 0) : new(1, 0.2126f, 0.0722f, 0);
         Context.UpdateSubresource(c, constants);
         Context.OMSetRenderTargets(target);
         Context.RSSetViewport(0, 0, width, height);
@@ -336,7 +363,7 @@ public sealed unsafe class Karta : IDisposable
     }
 
     const string Source = """
-        cbuffer C : register(b0) { float4 red, green, blue, wide, high, across, down, more, edge, a, b, extra[12]; };
+        cbuffer C : register(b0) { float4 red, green, blue, wide, high, across, down, more, edge, a, b, level, extra[12]; };
         Texture2D<float> luma : register(t0);
         Texture2D<float2> chroma : register(t1);
         Texture3D<float4> cube : register(t2);
@@ -357,7 +384,8 @@ public sealed unsafe class Karta : IDisposable
             return p;
         }
         float4 Stamp(P p) : SV_Target { return done.SampleLevel(soft, p.uv, 0) * more.x; }
-        float4 Plain(P p) : SV_Target { return float4(a.rgb * a.a, a.a); }
+        float4 Lettered(P p) : SV_Target { return done.SampleLevel(soft, p.uv, 0) * more.x * float4(more.yyy, 1); }
+        float4 Plain(P p) : SV_Target { return float4(a.rgb * a.a * level.x, a.a); }
         float Seen(P p) {
             float2 far = min(p.c, 1 - p.c) / max(fwidth(p.c), 1e-6);
             return edge.z * (edge.y > 0 ? saturate(min(far.x, far.y) + 0.5) : 1);
@@ -394,15 +422,14 @@ public sealed unsafe class Karta : IDisposable
             if (!inside) return edge.x > 0 ? 0 : float4(0, 0, 0, 1);
             return float4(c, 1) * k;
         }
-        static const float3 k = float3(0.2126, 0.7152, 0.0722);
         float ToLuma(P p) : SV_Target {
-            return (16 + 219 * dot(k, done.SampleLevel(soft, p.uv, 0).rgb)) * more.y;
+            return (16 + 219 * dot(float3(level.y, 1 - level.y - level.z, level.z), done.SampleLevel(soft, p.uv, 0).rgb)) * more.y;
         }
         float2 ToChroma(P p) : SV_Target {
             float2 at = p.uv - float2(more.z * 0.5, 0), side = float2(more.z * 0.5, 0);
             float3 c = (done.SampleLevel(soft, at - side, 0).rgb + done.SampleLevel(soft, at + side, 0).rgb) / 2;
-            float y = dot(k, c);
-            return (128 + 224 * float2((c.b - y) / 1.8556, (c.r - y) / 1.5748)) * more.y;
+            float y = dot(float3(level.y, 1 - level.y - level.z, level.z), c);
+            return (128 + 224 * float2((c.b - y) / (1 - level.z), (c.r - y) / (1 - level.y)) / 2) * more.y;
         }
         """;
 

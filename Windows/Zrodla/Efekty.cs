@@ -101,7 +101,7 @@ public sealed partial class Okno
         var name = new TextBlock { Text = title, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Look.Brush(on ? "Ink" : "Faint") };
         var b = new Button { Style = Look.Style("Sample"), Content = new StackPanel { Spacing = 3, Children = { frame, name } } };
         AutomationProperties.SetName(b, title);
-        if (on) AutomationProperties.SetItemStatus(b, "wybrane");
+        if (on) AutomationProperties.SetItemStatus(b, Tr("wybrane"));
         ToolTipService.SetToolTip(b, title);
         b.Click += (_, _) => act();
         return b;
@@ -148,24 +148,24 @@ public sealed partial class Okno
     void ShowEffects()
     {
         sampled.Clear();
-        if (Painted is not { } c) { Add(Look.Small("Wybierz ujęcie na osi.")); return; }
+        if (Painted is not { } c) { Add(Look.Small(Tr("Wybierz ujęcie na osi."))); return; }
         var id = c.Id;
-        var more = c.Tricks.Count == 0 ? null : Menu("⋯", ("Te same efekty wszędzie", () =>
+        var more = c.Tricks.Count == 0 ? null : Menu("⋯", (Tr("Te same efekty wszędzie"), () =>
         {
             // Moments belong to one recording, so other clips get the effect without them.
             Many<Trick> plain = [.. c.Tricks.Select(t => t with { Hits = [] })];
             Paint(m => m with { Clips = [.. m.Clips.Select(x => x.Id == id ? x : x with { Tricks = plain })], Layers = [.. m.Layers.Select(l => l.Sound || l.Clip.Id == id ? l : l with { Clip = l.Clip with { Tricks = plain } })] });
-        }), ("Usuń wszystkie efekty", () => Paint(m => m.Change(id, x => x with { Tricks = [] }))));
-        if (more != null) AutomationProperties.SetName(more, "Więcej");
-        Add(Sides(Look.Heading("Efekty ujęcia"), more), new TextBlock { Text = c.Media.Name, Style = Look.Style("Small"), TextTrimming = TextTrimming.CharacterEllipsis });
-        if (c.Tricks.Count == 0) Add(Look.Small("Kliknij efekt, aby go dodać. Możesz też napisać do AI, np. „dodaj śnieg za osobą”."));
+        }), (Tr("Usuń wszystkie efekty"), () => Paint(m => m.Change(id, x => x with { Tricks = [] }))));
+        if (more != null) AutomationProperties.SetName(more, Tr("Więcej"));
+        Add(Sides(Look.Heading(Tr("Efekty ujęcia")), more), new TextBlock { Text = c.Media.Name, Style = Look.Style("Small"), TextTrimming = TextTrimming.CharacterEllipsis });
+        if (c.Tricks.Count == 0) Add(Look.Small(Tr("Kliknij efekt, aby go dodać. Możesz też napisać do AI, np. „dodaj śnieg za osobą”.")));
         foreach (var t in c.Tricks) Add(TrickCard(c, t));
         foreach (var (name, kinds) in Trick.Groups)
         {
-            Add(Look.Rule(), Look.Heading(name), Samples(kinds.Select(k =>
+            Add(Look.Rule(), Look.Heading(Tr(name)), Samples(kinds.Select(k =>
             {
                 var on = c.Find(k) != null;
-                var b = Sample(k, Trick.Titles[(int)k], on, () => Paint(m => m.Change(id, x => on ? x.Without(k) : x.With(Trick.Fresh(k)))));
+                var b = Sample(k, Tr(Trick.Titles[(int)k]), on, () => Paint(m => m.Change(id, x => on ? x.Without(k) : x.With(Trick.Fresh(k)))));
                 b.IsEnabled = on || c.Tricks.Count < Trick.Most;
                 b.Opacity = b.IsEnabled ? 1 : 0.45;
                 b.PointerEntered += (_, _) => PlaySample(k);
@@ -173,7 +173,7 @@ public sealed partial class Okno
                 return b;
             })));
         }
-        if (c.Tricks.Count >= Trick.Most) Add(Warned($"Jedno ujęcie ma najwyżej {Trick.Most} efektów."));
+        if (c.Tricks.Count >= Trick.Most) Add(Warned(Tr($"Jedno ujęcie ma najwyżej {Trick.Most} efektów.")));
     }
 
     Border TrickCard(Clip c, Trick t)
@@ -182,33 +182,34 @@ public sealed partial class Okno
         void Set(Func<Trick, Trick> f) => Paint(m => m.Change(id, x => x.Find(k) is { } now ? x.With(f(now)) : x));
         void Moving(Func<Trick, Trick> f) => Live(id, x => x.Find(k) is { } now ? x.With(f(now)) : x);
         var close = new Button { Style = Look.Style("Lamp"), Padding = new(5), Content = new FontIcon { Glyph = "\uE711", FontSize = 10 } };
-        AutomationProperties.SetName(close, "Usuń efekt " + t.Title);
-        ToolTipService.SetToolTip(close, "Usuń efekt");
+        AutomationProperties.SetName(close, Tr("Usuń efekt ") + Tr(t.Title));
+        ToolTipService.SetToolTip(close, Tr("Usuń efekt"));
         close.Click += (_, _) => Paint(m => m.Change(id, x => x.Without(k)));
-        var all = new StackPanel { Spacing = 8, Children = { Sides(new TextBlock { Text = t.Title, FontSize = 13 }, close) } };
-        List<UIElement> knobs = [new Dial { Title = "Siła", Value = t.Power, Low = 0.05, High = 1, Standard = Trick.Usual(k), Times = 100, Format = Percent, Live = v => Moving(x => x with { Power = v }), Commit = v => Set(x => x with { Power = v }) }];
-        if (Trick.Sided(k)) knobs.Add(new Dial { Title = k == Trik.Rays ? "Skąd światło" : "Wiatr", Value = t.Side, Low = -1, High = 1, Times = 100, Format = v => Math.Abs(v) < 0.005 ? "0" : Percent(Math.Abs(v)) + (v < 0 ? " ←" : " →"), Live = v => Moving(x => x with { Side = v }), Commit = v => Set(x => x with { Side = v }) });
+        var all = new StackPanel { Spacing = 8, Children = { Sides(new TextBlock { Text = Tr(t.Title), FontSize = 13 }, close) } };
+        List<UIElement> knobs = [new Dial { Title = Tr("Siła"), Value = t.Power, Low = 0.05, High = 1, Standard = Trick.Usual(k), Times = 100, Format = Percent, Live = v => Moving(x => x with { Power = v }), Commit = v => Set(x => x with { Power = v }) }];
+        if (Trick.Sided(k)) knobs.Add(new Dial { Title = k == Trik.Rays ? Tr("Skąd światło") : Tr("Wiatr"), Value = t.Side, Low = -1, High = 1, Times = 100, Format = v => Math.Abs(v) < 0.005 ? "0" : Percent(Math.Abs(v)) + (v < 0 ? " ←" : " →"), Live = v => Moving(x => x with { Side = v }), Commit = v => Set(x => x with { Side = v }) });
         all.Children.Add(Look.Knobs(3, [.. knobs]));
         if (Trick.Airy(k))
         {
-            all.Children.Add(Look.Switch("Za osobą", t.Behind, on => Set(x => x with { Behind = on }), "Człowiek w kadrze zasłania efekt. Kilka płatków zostaje przed nim."));
+            all.Children.Add(Look.Switch(Tr("Za osobą"), t.Behind, on => Set(x => x with { Behind = on }), Tr("Człowiek w kadrze zasłania efekt. Kilka płatków zostaje przed nim.")));
         }
+        if ((t.Behind || Trick.Personal(k)) && !peopleModel.Ready) all.Children.Add(ModelLine(peopleModel, PeopleAbout));
         if (Trick.Timed(k))
         {
-            all.Children.Add(Look.Small(t.Hits.Count > 0 ? $"W wybranych chwilach: {c.Hits(t).Count}" : Trick.Short(k) ? "Raz, na początku ujęcia" : "Przez całe ujęcie"));
-            all.Children.Add(Look.Row(Look.Key("Dodaj tutaj", () =>
+            all.Children.Add(Look.Small(t.Hits.Count > 0 ? Tr($"W wybranych chwilach: {c.Hits(t).Count}") : Trick.Short(k) ? Tr("Raz, na początku ujęcia") : Tr("Przez całe ujęcie")));
+            all.Children.Add(Look.Row(Look.Key(Tr("Dodaj tutaj"), () =>
             {
                 if (Reach(id) is { } r && Position - r.From is var at && at >= 0 && Position < r.To) Paint(m => m.Change(id, x => x.Find(k) is { } now ? x.With(now with { Hits = x.Pinned(x.Hits(now).Append(at)) }) : x));
-                else Tell("Ustaw głowicę na tym ujęciu.", InfoBarSeverity.Informational);
-            }, "Efekt zdarzy się tam, gdzie stoi głowica", t.Hits.Count < Trick.MostHits), Look.Key("W rytm", () =>
+                else Tell(Tr("Ustaw głowicę na tym ujęciu."), InfoBarSeverity.Informational);
+            }, Tr("Efekt zdarzy się tam, gdzie stoi głowica"), t.Hits.Count < Trick.MostHits), Look.Key(Tr("W rytm"), () =>
             {
                 var hits = Reach(id) is { } r ? BeatsIn(r.From, r.To) : [];
                 if (hits.Count > 0) { Set(x => x with { Hits = c.Pinned(hits) }); return; }
                 ShowBeats(true);
-                Note("Nie ma jeszcze uderzeń w tym ujęciu. Zmora mierzy rytm muzyki, spróbuj za chwilę. Możesz też wystukać rytm.");
-            }, "Efekt zdarzy się na uderzeniach muzyki, najwyżej trzy razy na sekundę"), Look.Key("Wyczyść", () => Set(x => x with { Hits = [] }), enabled: t.Hits.Count > 0)));
+                Note(Tr("Nie ma jeszcze uderzeń w tym ujęciu. Zmora mierzy rytm muzyki, spróbuj za chwilę. Możesz też wystukać rytm."));
+            }, Tr("Efekt zdarzy się na uderzeniach muzyki, najwyżej trzy razy na sekundę")), Look.Key(Tr("Wyczyść"), () => Set(x => x with { Hits = [] }), enabled: t.Hits.Count > 0)));
         }
-        if (k == Trik.Strobe) all.Children.Add(Look.Small("Najwyżej trzy błyski na sekundę. Szybsze mogą wywołać atak u osób z padaczką światłoczułą."));
+        if (k == Trik.Strobe) all.Children.Add(Look.Small(Tr("Najwyżej trzy błyski na sekundę. Szybsze mogą wywołać atak u osób z padaczką światłoczułą.")));
         return new() { Background = Look.Brush("Panel"), BorderBrush = Look.Brush("Line"), BorderThickness = new(1), CornerRadius = new(6), Padding = new(10, 7, 10, 9), Child = all };
     }
 }

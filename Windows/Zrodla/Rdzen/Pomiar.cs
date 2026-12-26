@@ -92,11 +92,11 @@ public sealed class Oko : IDisposable
         foreach (var p in Piece.Tracks(m).SelectMany(x => x).Where(p => t >= p.From - 1e-6 && t < p.To - 1e-6))
         {
             var id = p.Clip.Id;
-            if (open.TryGetValue(id, out var there) && there.Path != p.Clip.Media.Path) { there.Tor.Dispose(); open.Remove(id); }
+            if (open.TryGetValue(id, out var there) && there.Path != p.File.Path) { there.Tor.Dispose(); open.Remove(id); }
             if (!open.TryGetValue(id, out there))
             {
                 if (open.Count >= 6) Release(now);
-                open[id] = there = (p.Clip.Media.Path, new(karta, rate));
+                open[id] = there = (p.File.Path, new(karta, rate));
             }
             var x = there.Tor;
             while (x.Queue.TryDequeue(out var old)) old.Dispose();
@@ -116,6 +116,27 @@ public sealed class Oko : IDisposable
     /// Films are open only while something is being drawn.
     T Work<T>(Func<T> work) { lock (gate) try { return work(); } finally { Release(); } }
     static (int, int) Size(Shape s, double most) => Montage.Size(s) is var (w, h) && most / Math.Max(w, h) is var k ? ((int)(w * k / 2) * 2, (int)(h * k / 2) * 2) : default;
+
+    /// Moments of the finished film that are black, though nobody wanted them so.
+    public List<(double From, double To)> Black(Montage m, IReadOnlyList<double> moments, CancellationToken stop, Action<double> progress) => Work(() =>
+    {
+        List<(double From, double To)> all = [];
+        var last = false;
+        var (w, h) = Size(m.Shape, 160);
+        for (var n = 0; n < moments.Count; n++)
+        {
+            stop.ThrowIfCancellationRequested();
+            var t = moments[n];
+            var p = Frame(m, t, w, h, true);
+            var lit = 0;
+            for (var i = 0; i < p.Length; i += 4) if (Math.Max(p[i], Math.Max(p[i + 1], p[i + 2])) > 14) lit++;
+            var black = lit < 0.002 * w * h && !Checkup.Meant(t, m);
+            if (black) { if (last) all[^1] = (all[^1].From, t); else all.Add((t, t)); }
+            last = black;
+            progress((n + 1.0) / moments.Count);
+        }
+        return all;
+    });
 
     // MARK: moments
 
@@ -150,7 +171,7 @@ public sealed class Oko : IDisposable
     static Montage Calm(Montage m) => Each(m, c => c with
     {
         Grade = c.Grade with { Grain = 0, Sharp = 0 }, GradeEnd = c.GradeEnd == null ? null : c.GradeEnd with { Grain = 0, Sharp = 0 }, Worn = c.Worn == null ? null : c.Worn with { Style = c.Worn.Style with { Grade = c.Worn.Style.Grade with { Grain = 0 }, Effects = new() } },
-        Join = null, Steady = 0, Gyro = null, Ends = c.Ends.Clear(), Tricks = [], Blend = 0, Rush = 0, RushEnd = 0
+        Join = null, Smooth = false, Steady = 0, Gyro = null, Ends = c.Ends.Clear(), Tricks = [], Blend = 0, Rush = 0, RushEnd = 0
     }) with { Titles = [], Bars = [] };
     /// One item where it was recorded, not where it lies, and without what only partly covers it.
     static Montage Alone(Montage m, Guid id)
@@ -349,7 +370,7 @@ public sealed class Oko : IDisposable
 
     static List<Take> Look(Media m)
     {
-        if (!m.HasPicture) throw new Failure("Brak obrazu.");
+        if (!m.HasPicture) throw new Failure(Tr("Brak obrazu."));
         using var karta = new Karta();
         using var film = new Nagranie(karta, m.Path);
         var k = Math.Min(1, 640.0 / Math.Max(m.Width, m.Height));

@@ -59,6 +59,17 @@ static class ProjektTest
         var srt = Srt.Read("\ufeff1\r\n00:00:01,000 --> 00:00:02,500\r\n<i>Dzień</i>\r\ndobry\r\n\r\n2\r\n00:00:13.950 --> 00:00:15.000\r\nza późno\r\n\r\nzły --> wiersz\r\n");
         var (read, lost) = m.AddSubtitles(srt);
         Check.That(srt.Count == 2 && lost == 1 && read.Titles.Single() is { Text: "Dzień\ndobry", Length: 1.5 }, "napisy z pliku");
+        // Several at once: order, layers over their clips, new numbers.
+        var three = new Montage([new(Film("a", 10), new()) { End = 4 }, new(Film("b", 10), new()) { Start = 2, End = 4 }, new(Film("c", 10), new()) { End = 6 }]).AddOverlay(Film("b", 10), 0, 1, 7, out var over);
+        var ids = three.Clips.Select(c => c.Id).ToArray();
+        Check.That(three.Copy(new HashSet<Guid> { ids[2], ids[0] }) is { Layers.Count: 0 } some && some.Clips.Select(c => c.Id).SequenceEqual([ids[0], ids[2]]), "kopia bez przebitki");
+        var more = three.Copy(new HashSet<Guid> { ids[0], ids[2], over });
+        x = three.Paste(more, 6, out var added);
+        Check.That(more.Count == 3 && Math.Abs(more.Layers[0].At - 5) < 1e-9 && added.Count == 3 && Plan(x) == "a:0-4 b:2-4 a:0-4 c:0-6 c:0-6" && Math.Abs(x.Origin(x.Layers[1]) - 11) < 1e-9 && x.Clips.Select(c => c.Id).Distinct().Count() == 5, "wklejenie: " + Plan(x) + " " + Sounds(x));
+        var lone = x.Paste(three.Copy(new HashSet<Guid> { over }), 1, out _);
+        Check.That(lone.Layers.Count == 3 && Math.Abs(lone.Origin(lone.Layers[2]) - 1) < 1e-9 && lone.Layers[2].Anchor == x.Clips[0].Id, "wklejona przebitka");
+        Check.That(x.Remove(added) is { Layers.Count: 1 } gone && Plan(gone) == Plan(three) && Refused(() => Montage.Empty.Paste(three.Copy(new HashSet<Guid> { over }), 0, out _)) != null, "usunięcie wielu");
+        Check.That(Sounds(h.Paste(h.Copy(new HashSet<Guid> { h.Clips[0].Id }), 14, out _)) == "a@0:0-10 piosenka@2:0-30 a@14:0-10", "kopia z odłączonym dźwiękiem");
         Console.WriteLine("OK • dźwięk, napisy i znaczniki idą za ujęciami, blokada ścieżek, SRT");
     }
 
@@ -148,15 +159,15 @@ static class ProjektTest
 
         // Everything new at once, there and back.
         var full = (Montage.Empty with { Name = "x", Suit = false, Shape = Shape.Square }).Import([media]).Insert(media, 0, 2, 0).AddTitle("Dwa\nwiersze", 0.5, 1, out _).ToggleMark(1).DetachSound(0, out var own).ChangeRow(true, 0, l => l with { Off = true });
-        full = full.Change(full.Titles[0] with { Look = TitleLook.Big, Place = TitlePlace.Top, Gold = true, Soft = false, Size = 1.5 }).Import([media], true).AddMusic(media, 0.25, out var mine) with { Silent = true };
-        full = full.Change(mine, l => l with { Guide = true, Clip = l.Clip with { Volume = 0.3, FadeIn = 0.5, FadeOut = 0.25 } });
+        full = full.Change(full.Titles[0] with { Look = TitleLook.Big, Place = TitlePlace.Top, Gold = true, Soft = false, Size = 1.5 }).Import([media], true).AddMusic(media, 0.25, out var mine) with { Silent = true, Chosen = new(0.5, 1.5) };
+        full = full.Change(mine, l => l with { Guide = true, Duck = 0.6, Clip = l.Clip with { Volume = 0.3, Wind = 0.4, FadeIn = 0.5, FadeOut = 0.25 } });
         file = At(@"projekty\pełny.lumora");
         Projekt.Save(full, file);
         (back, unseen) = Projekt.Build(Projekt.Read(file), file);
-        Check.That(unseen.Length == 0 && back is { Silent: true, Hidden: false, Four: false, Suit: false, Shape: Shape.Square, Name: "pełny" } && back.Library.SequenceEqual(full.Library) && back.Music.SequenceEqual(full.Music)
+        Check.That(unseen.Length == 0 && back.Chosen == new Fragment(0.5, 1.5) && back is { Silent: true, Hidden: false, Four: false, Suit: false, Shape: Shape.Square, Name: "pełny" } && back.Library.SequenceEqual(full.Library) && back.Music.SequenceEqual(full.Music)
             && back.Titles.Select(t => t with { Rest = null }).SequenceEqual(full.Titles) && back.Marks.Select(k => k with { Rest = null }).SequenceEqual(full.Marks)
-            && back.Layers.Zip(full.Layers).All(p => (p.First.Id, p.First.Anchor, p.First.At, p.First.Limit, p.First.Row, p.First.Off, p.First.Guide) == (p.Second.Id, p.Second.Anchor, p.Second.At, p.Second.Limit, p.Second.Row, p.Second.Off, p.Second.Guide)
-                && p.First.Clip is var y && p.Second.Clip is var z && (y.Id, y.Volume, y.FadeIn, y.FadeOut, y.Start, y.End, y.Muted) == (z.Id, z.Volume, z.FadeIn, z.FadeOut, z.Start, z.End, z.Muted))
+            && back.Layers.Zip(full.Layers).All(p => (p.First.Id, p.First.Anchor, p.First.At, p.First.Limit, p.First.Row, p.First.Off, p.First.Guide, p.First.Duck) == (p.Second.Id, p.Second.Anchor, p.Second.At, p.Second.Limit, p.Second.Row, p.Second.Off, p.Second.Guide, p.Second.Duck)
+                && p.First.Clip is var y && p.Second.Clip is var z && (y.Id, y.Volume, y.FadeIn, y.FadeOut, y.Start, y.End, y.Muted, y.Wind) == (z.Id, z.Volume, z.FadeIn, z.FadeOut, z.Start, z.End, z.Muted, z.Wind))
             && (int)Projekt.Read(file)["version"]! == 16, "pełny projekt po odczycie: " + File.ReadAllText(file));
 
         // Every kind of colour, style and effect.
@@ -191,11 +202,40 @@ static class ProjektTest
         var text = File.ReadAllText(file);
         Check.That(Plan(Projekt.Build(Projekt.Read(file), file).Montage) == Plan(back) && !text.Contains("/Users/ja/Filmy") && Projekt.Films(Projekt.Read(file))[0] == Projekt.Stored(film), "wskazany film: " + text);
 
+        Copies(dir, back);
+
         foreach (var bad in new[] { "", "[]", "{}", "{\"version\":19,\"clips\":[]}", "{\"version\":1,\"clips\":[{}]}", "{\"version\":1,\"clips\":[7]}", Mac(there + name).Replace("\"start\":0.5", "\"start\":-1"), Mac(there + name).Replace("\"end\":1.5", "\"end\":\"x\""), Mac(there + name).Replace("\"end\":1.5", "\"end\":50") })
         {
             File.WriteAllText(At(@"projekty\zły.lumora"), bad);
             Check.That(Refused(() => Projekt.Build(Projekt.Read(At(@"projekty\zły.lumora")), At(@"projekty\zły.lumora"))) != null, "przyjęty zły projekt: " + bad);
         }
         Console.WriteLine("OK • projekt: zapis i odczyt, projekt z Maca bez strat, brakujący film, złe pliki");
+    }
+
+    /// Working copies: how often, how many, and what they say about the project.
+    static void Copies(string dir, Montage m)
+    {
+        var folder = Path.Combine(dir, "Kopie");
+        var b = new Backups(folder) { Keep = 3 };
+        var start = new DateTime(2027, 1, 15, 8, 0, 0);
+        var n = m with { Fps = m.Fps == 30 ? 60 : 30, Name = "Inny" };
+        Check.That(b.Store(m, null, now: start) && !b.Store(n, null, now: start.AddSeconds(10)) && b.Store(n, null, true, start.AddSeconds(20)), "kopie: odstęp");
+        Check.That(!b.Store(n, null, true, start.AddSeconds(30)) && !b.Store(Montage.Empty, null, true, start.AddSeconds(300)), "kopia bez zmian");
+        var foreign = Path.Combine(folder, "moj-film.lumora");
+        Projekt.Save(m, foreign);
+        for (var i = 1; i <= 5; i++) b.Store(n = n with { Silent = !n.Silent }, null, now: start.AddSeconds(i * 200));
+        Check.That(b.List().Count == 3 && File.Exists(foreign), "kopie: limit");
+        var newest = b.List()[0].Path;
+        Check.That(b.Name(newest) == "Inny" && Projekt.Home(Projekt.Read(newest)) == null && Projekt.Build(Projekt.Read(newest), newest).Montage is var back && back.Silent == n.Silent && Plan(back) == Plan(n), "kopie: odczyt");
+        // The last state knows its project, and whether anything has changed since it was saved.
+        var home = Path.Combine(dir, "zapisany.lumora");
+        var last = Path.Combine(dir, "Ostatni.lumora");
+        Projekt.Save(m, home);
+        m = m with { Name = "zapisany" };
+        Projekt.SaveDraft(m, home, last);
+        Check.That(Projekt.Home(Projekt.Read(last)) == home && Projekt.Alike(Projekt.Read(last), Projekt.Read(home)), "ostatni stan po zapisie");
+        Projekt.SaveDraft(m with { Silent = !m.Silent }, home, last);
+        Check.That(!Projekt.Alike(Projekt.Read(last), Projekt.Read(home)), "ostatni stan po zmianie");
+        Console.WriteLine("OK • kopie robocze");
     }
 }

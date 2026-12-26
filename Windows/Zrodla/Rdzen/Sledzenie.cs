@@ -117,7 +117,7 @@ sealed class Follow
     // MARK: the steadied picture. It lies as it was recorded, the trail as it is shown.
 
     static (double, double) Raw(int turn, double x, double y) => turn switch { 90 => (y, 1 - x), 180 => (1 - x, 1 - y), 270 => (1 - y, x), _ => (x, y) };
-    static (double, double) Upright(int turn, double u, double v) => turn switch { 90 => (1 - v, u), 180 => (1 - u, 1 - v), 270 => (v, 1 - u), _ => (u, v) };
+    internal static (double, double) Upright(int turn, double u, double v) => turn switch { 90 => (1 - v, u), 180 => (1 - u, 1 - v), 270 => (v, 1 - u), _ => (u, v) };
 
     /// The place in the recording that a net gives, and how it changes to the right and down.
     static (double U, double V, double Ux, double Uy, double Vx, double Vy) Under(float[] net, double x, double y)
@@ -168,7 +168,11 @@ sealed class Follow
     Seen Point(int i) => seen[i] ??= Through(trail.Xs[i], trail.Ys[i], trail.Times[i]);
 
     /// A frame that shook with every step of the object would be hard to watch.
-    (double X, double Y) Calm(double t, double width, Func<int, (double X, double Y)> at)
+    (double X, double Y) Calm(double t, double width, Func<int, (double X, double Y)> at) => Calm(trail, t, width, at);
+    /// The whole way, made calmer.
+    internal static Trail Calmed(Trail t, double width) => t.Times.Select(x => (At: Calm(t, x, width, i => (t.Xs[i], t.Ys[i])), Size: Calm(t, x, width, i => (t.Sizes[i], 0)).X)).ToList() is var all
+        ? t with { Xs = [.. all.Select(p => p.At.X)], Ys = [.. all.Select(p => p.At.Y)], Sizes = [.. all.Select(p => p.Size)] } : t;
+    static (double X, double Y) Calm(Trail trail, double t, double width, Func<int, (double X, double Y)> at)
     {
         var (n, k) = trail.Find(t);
         var a = One(n);
@@ -253,11 +257,11 @@ public static class Tracker
     /// box: parts of the upright picture.
     public static Trail Follow(Media m, double from, double to, double start, Box box, Action<double>? progress = null, CancellationToken stop = default)
     {
-        if (!m.HasPicture) throw new Failure("Ten plik nie ma obrazu.");
+        if (!m.HasPicture) throw new Failure(Tr("Ten plik nie ma obrazu."));
         double x0 = Math.Max(0, box.X), y0 = Math.Max(0, box.Y), x1 = Math.Min(1, box.Right), y1 = Math.Min(1, box.Bottom);
         (from, to) = (Math.Max(0, from), Math.Min(m.Duration, to));
-        if (!(x1 - x0 >= 0.01 && y1 - y0 >= 0.01 && start >= from && start <= to)) throw new Failure("Zaznacz obiekt w widocznej części kadru.");
-        if (to - from > 600) throw new Failure("Śledzenie działa w ujęciach do 10 minut nagrania.");
+        if (!(x1 - x0 >= 0.01 && y1 - y0 >= 0.01 && start >= from && start <= to)) throw new Failure(Tr("Zaznacz obiekt w widocznej części kadru."));
+        if (to - from > 600) throw new Failure(Tr("Śledzenie działa w ujęciach do 10 minut nagrania."));
         box = new(x0, y0, x1 - x0, y1 - y0);
         var (w, h) = Small(m);
         using var karta = new Karta();
@@ -303,7 +307,7 @@ public static class Tracker
                 Told(t - start);
             }
         }
-        if (first == null) throw new Failure("Nie można odczytać klatki, na której zaznaczono obiekt.");
+        if (first == null) throw new Failure(Tr("Nie można odczytać klatki, na której zaznaczono obiekt."));
         {
             // Backwards in pieces, because films are read only forwards.
             var weak = 0;
@@ -340,16 +344,28 @@ public static class Tracker
     }
 
     /// The largest person at a moment, in parts of the upright picture.
-    public static Box? Person(Media m, double t)
+    public static Box? Person(Media m, double t) => People(m, [t])[0];
+    static List<Box?> People(Media m, IEnumerable<double> times)
     {
         using var karta = new Karta();
         using var film = new Nagranie(karta, m.Path);
         using var people = new Osoby(karta, true, null);
-        film.Seek(t);
-        using var picture = film.Next();
-        if (picture == null) return null;
         var (w, h) = Small(m);
-        return people.Largest(karta, target => karta.Draw(picture, m, null, target, w, h), w, h);
+        return [.. times.Select(t =>
+        {
+            film.Seek(t);
+            using var picture = film.Next();
+            return picture == null ? null : people.Largest(karta, target => karta.Draw(picture, m, null, target, w, h), w, h);
+        })];
+    }
+
+    /// Where the person is in most of a clip, in parts of the upright picture. Nothing when nobody is seen.
+    /// shortcut: the Mac also finds the main object when there are no people. Add it when a small model for that is allowed.
+    public static (double X, double Y)? Middle(Clip c)
+    {
+        var all = People(c.Media, Enumerable.Range(0, 5).Select(k => c.Start + c.Span * (k + 0.5) / 5)).OfType<Box>().ToList();
+        double Mid(Func<Box, double> of) => all.Select(of).Order().ElementAt(all.Count / 2);
+        return all.Count == 0 ? null : (Mid(b => b.X + b.Width / 2), Mid(b => b.Y + b.Height / 2));
     }
 }
 

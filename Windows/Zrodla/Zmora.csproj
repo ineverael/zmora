@@ -8,6 +8,7 @@
     <PlatformTarget>x64</PlatformTarget>
     <RootNamespace>Zmora</RootNamespace>
     <AssemblyName>Zmora</AssemblyName>
+    <Version>2.0</Version>
     <UseWinUI>true</UseWinUI>
     <WindowsPackageType>None</WindowsPackageType>
     <!-- Without it "publish" leaves out the window descriptions (.pri) and the program does not start. -->
@@ -24,8 +25,12 @@
     <SatelliteResourceLanguages>pl;en-US</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <!-- Only the windows. The whole SDK also brings its own AI, search and widgets, which Zmora does not use. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="2.7.2" />
     <Content Include="Zmora.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Opis\**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Opis\w-*.jpg;..\..\Opis\obrazy\ikona.png" Link="Opis\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="..\Rdzen.props" />
 </Project>

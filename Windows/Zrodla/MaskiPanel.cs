@@ -34,14 +34,14 @@ public sealed partial class Okno
             maskOn = (id, n.Count);
             Recolour(id, g => g with { Masks = g.Masks.Add(Mask.Fresh(oval)) }, true);
         }
-        Add(Look.Rule(), Sides(Look.Heading("Gdzie"), Look.Row(Look.Key("+ Gradient", () => New(false), "Przejście przez kadr, np. samo niebo", n.Count < Mask.Most), Look.Key("+ Owal", () => New(true), "Miejsce w kadrze, np. twarz", n.Count < Mask.Most))));
+        Add(Look.Rule(), Sides(Look.Heading(Tr("Gdzie")), Look.Row(Look.Key(Tr("+ Gradient"), () => New(false), Tr("Przejście przez kadr, np. samo niebo"), n.Count < Mask.Most), Look.Key(Tr("+ Owal"), () => New(true), Tr("Miejsce w kadrze, np. twarz"), n.Count < Mask.Most))));
         Button Place(string text, int? k, string name)
         {
             var b = Named(Look.Key(text, () => { maskOn = k is { } i ? (id, i) : null; ShowInspector(); DrawHands(); }, name), name);
-            if (on == k) { (b.Background, b.Foreground) = (Look.Brush("SteelFace"), Look.Brush("Dark")); AutomationProperties.SetItemStatus(b, "wybrane"); }
+            if (on == k) { (b.Background, b.Foreground) = (Look.Brush("SteelFace"), Look.Brush("Dark")); AutomationProperties.SetItemStatus(b, Tr("wybrane")); }
             return b;
         }
-        Add(Look.Row([Place("Cały kadr", null, "Cały kadr"), .. n.Select((m, k) => Place($"{(m.Oval ? "⬭" : "◨")} {k + 1}", k, $"Maska {k + 1}, {m.Title}"))]));
+        Add(Look.Row([Place(Tr("Cały kadr"), null, Tr("Cały kadr")), .. n.Select((m, k) => Place($"{(m.Oval ? "⬭" : "◨")} {k + 1}", k, Tr($"Maska {k + 1}, {Tr(m.Title)}")))]));
         if (on is not { } i) return;
         var mask = n[i];
         var fresh = Mask.Fresh(mask.Oval);
@@ -50,12 +50,12 @@ public sealed partial class Okno
             Title = title, Value = get(mask), Low = low, High = high, Standard = get(fresh), Times = degrees ? 1 : 100, Format = degrees ? v => $"{Math.Round(v)}°" : Percent,
             Live = v => TryMask(id, i, set(mask, v)), Commit = v => SetMask(id, i, x => set(x, v))
         };
-        List<UIElement> knobs = [Knob("Poziomo", m => m.X, (m, v) => m with { X = v }), Knob("Pionowo", m => m.Y, (m, v) => m with { Y = v }), Knob("Miękkość", m => m.Soft, (m, v) => m with { Soft = v }), Knob("Kąt", m => m.Angle, (m, v) => m with { Angle = v }, -180, 180, true)];
-        if (mask.Oval) knobs.AddRange([Knob("Szerokość", m => m.Width, (m, v) => m with { Width = v }, 0.05, 2), Knob("Wysokość", m => m.Height, (m, v) => m with { Height = v }, 0.05, 2)]);
+        List<UIElement> knobs = [Knob(Tr("Poziomo"), m => m.X, (m, v) => m with { X = v }), Knob(Tr("Pionowo"), m => m.Y, (m, v) => m with { Y = v }), Knob(Tr("Miękkość"), m => m.Soft, (m, v) => m with { Soft = v }), Knob(Tr("Kąt"), m => m.Angle, (m, v) => m with { Angle = v }, -180, 180, true)];
+        if (mask.Oval) knobs.AddRange([Knob(Tr("Szerokość"), m => m.Width, (m, v) => m with { Width = v }, 0.05, 2), Knob(Tr("Wysokość"), m => m.Height, (m, v) => m with { Height = v }, 0.05, 2)]);
         Add(Look.Knobs(3, [.. knobs]));
-        Add(Look.Row(Look.Switch("Odwróć", mask.Invert, v => SetMask(id, i, x => x with { Invert = v })), Look.Key("Usuń", () => { maskOn = null; Recolour(id, g => g with { Masks = g.Masks.Without(i) }, true); }, $"Usuń maskę {i + 1} razem z jej korekcją")));
+        Add(Look.Row(Look.Switch(Tr("Odwróć"), mask.Invert, v => SetMask(id, i, x => x with { Invert = v })), Look.Key(Tr("Usuń"), () => { maskOn = null; Recolour(id, g => g with { Masks = g.Masks.Without(i) }, true); }, Tr($"Usuń maskę {i + 1} razem z jej korekcją"))));
         ShowMaskTrack(clip, mask, i);
-        Add(Look.Small((clip.GradeEnd == null ? "" : "Maska może mieć inne miejsce na początku i na końcu ujęcia. ") + "Ustaw maskę kółkami na podglądzie. Pokrętła poniżej zmieniają tylko to miejsce."));
+        Add(Look.Small((clip.GradeEnd == null ? "" : Tr("Maska może mieć inne miejsce na początku i na końcu ujęcia. ")) + Tr("Ustaw maskę kółkami na podglądzie. Pokrętła poniżej zmieniają tylko to miejsce.")));
     }
 
     // MARK: outline on the preview

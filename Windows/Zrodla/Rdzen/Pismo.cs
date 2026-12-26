@@ -41,7 +41,7 @@ public sealed class Pismo(Karta karta) : IDisposable
                 // The text stands still, away from bars that come in at any time while it is seen.
                 var clear = m.Bars.Select(m.VeilOf).OfType<Veil>().Where(v => v.From < at.To - 0.001 && v.To > at.From + 0.001).Select(v => v.Share).DefaultIfEmpty(0).Max();
                 var made = Take(t, width, height, clear);
-                karta.Stamp(made.View, new(made.Place.X, made.Place.Y, made.Place.Width, made.Place.Height), (float)k, target, width, height);
+                karta.Stamp(made.View, new(made.Place.X, made.Place.Y, made.Place.Width, made.Place.Height), (float)k, target, width, height, true);
             }
     }
 
@@ -152,13 +152,13 @@ public static class Srt
 {
     public static List<(double From, double To, string Text)> Open(string path)
     {
-        if (new FileInfo(path).Length > 5_000_000) throw new Failure("Nie można odczytać napisów.");
+        if (new FileInfo(path).Length > 5_000_000) throw new Failure(Tr("Nie można odczytać napisów."));
         var data = File.ReadAllBytes(path);
         string text;
         try { text = new UTF8Encoding(false, true).GetString(data); }
         catch (DecoderFallbackException) { text = CodePagesEncodingProvider.Instance.GetEncoding(1250)!.GetString(data); }
         var all = Read(text);
-        return all.Count > 0 ? all : throw new Failure("W pliku nie ma napisów SRT.");
+        return all.Count > 0 ? all : throw new Failure(Tr("W pliku nie ma napisów SRT."));
     }
 
     internal static List<(double From, double To, string Text)> Read(string raw)

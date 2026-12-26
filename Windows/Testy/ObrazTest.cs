@@ -84,14 +84,14 @@ static class ObrazTest
     }
 
     /// One frame of a montage, drawn as in the export.
-    internal static Rgb[,] Frame(Karta karta, Montage m, double t, int w = 640, int h = 360)
+    internal static Rgb[,] Frame(Karta karta, Montage m, double t, int w = 640, int h = 360, bool preview = false)
     {
         using var texture = karta.Device.CreateTexture2D(new Texture2DDescription(Format.R32G32B32A32_Float, (uint)w, (uint)h, 1, 1, BindFlags.RenderTarget));
         using var view = karta.Device.CreateRenderTargetView(texture);
         using var back = karta.Device.CreateTexture2D(new Texture2DDescription(Format.R32G32B32A32_Float, (uint)w, (uint)h, 1, 1, BindFlags.None, ResourceUsage.Staging, CpuAccessFlags.Read));
         using var show = new Pokaz(karta, true);
         List<Tor> tracks = [];
-        foreach (var p in Piece.Tracks(m))
+        foreach (var p in Piece.Tracks(m, preview))
         {
             var x = new Tor(karta, m.Fps);
             tracks.Add(x);
@@ -173,6 +173,8 @@ static class ObrazTest
             if (k != Trik.Push) Check.That(Far(Frame(karta, q, 1.2), now) == 0, "powtarzalne: " + x.Title);
             if (Environment.GetEnvironmentVariable("ZMORA_OBRAZY") is { } shots) Write(Path.Combine(shots, Trick.Keys[(int)k] + ".ppm"), now);
         }
+        var twice = System.Text.RegularExpressions.Regex.Matches(Karta.Shaders, @"^\s*(?:static )?(?:void|bool|float\d?(?:x\d)?) (\w+)\(", System.Text.RegularExpressions.RegexOptions.Multiline).GroupBy(f => f.Groups[1].Value).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+        Check.That(twice.Count == 0, "dwa shadery o jednej nazwie: " + string.Join(", ", twice));
         // Small pictures of every effect and style on offer, and the numbers of the scopes.
         using (var small = new Miniatury())
         {

@@ -33,12 +33,14 @@ public sealed partial class Okno
     string? awaited;
 
     Media? Source => hover ?? held;
-    (double From, double To) PartOf(Media m) => parts.TryGetValue(m.Path, out var p) ? p : (0, m.Duration);
+    (double From, double To) PartOf(Media m) => parts.TryGetValue(m.Path, out var p) ? p : Still.Range(m);
 
     /// A picture of a film. It comes when it is ready.
     void Frame(Image to, Media m, double time, int high)
     {
         if (m.Missing || !m.HasPicture) return;
+        // A photo looks the same all the time.
+        if (m.Still) time = Still.Middle;
         var key = (m.Path, Math.Round(time, 1), high);
         to.Tag = key;
         if (frames.TryGetValue(key, out var known)) { if (known != null) { to.Source = known; return; } }
@@ -72,7 +74,7 @@ public sealed partial class Okno
         tiles.Clear();
         if (montage.Library.Count == 0)
         {
-            var b = new Button { Content = "Importuj filmy…", HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new(10, 18, 10, 18) };
+            var b = new Button { Content = Tr("Importuj filmy…"), HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new(10, 18, 10, 18) };
             b.Click += ImportFilms;
             Films.Children.Add(b);
         }
@@ -121,7 +123,7 @@ public sealed partial class Okno
         var picture = new Border { Width = w, Height = h, CornerRadius = new(4), Background = new SolidColorBrush(Microsoft.UI.Colors.Black), Child = new Grid { Children = { image, over } } };
         if (m.Missing) ((Grid)picture.Child).Children.Add(new FontIcon { Glyph = "\uE7BA", Foreground = Look.Brush("Warn"), FontSize = 14 });
         var name = new TextBlock { Text = m.Name, FontSize = look == 0 ? 12 : 11, TextTrimming = TextTrimming.CharacterEllipsis };
-        var length = new TextBlock { Text = m.Missing ? "brak pliku" : TimeSpan.FromSeconds(m.Duration).ToString(@"m\:ss"), FontSize = 11, Foreground = Look.Brush("Faint") };
+        var length = new TextBlock { Text = m.Missing ? Tr("brak pliku") : m.Still ? Tr("zdjęcie") : TimeSpan.FromSeconds(m.Duration).ToString(@"m\:ss"), FontSize = 11, Foreground = Look.Brush("Faint") };
         var words = new StackPanel { Children = { name, length }, VerticalAlignment = VerticalAlignment.Center };
         var tile = new Border
         {
@@ -129,14 +131,15 @@ public sealed partial class Okno
             Child = new StackPanel { Spacing = list ? 8 : 4, Orientation = list ? Orientation.Horizontal : Orientation.Vertical, Children = { picture, words } }
         };
         AutomationProperties.SetName(tile, m.Name);
-        ToolTipService.SetToolTip(tile, m.Missing ? m.Path : $"{m.Name}\n{m.Width} × {m.Height}  •  {m.Fps:0.##} kl./s  •  {m.Codec.ToUpperInvariant()}");
-        tile.ContextFlyout = Menu(("Usuń z biblioteki", () => Forget(m)));
+        ToolTipService.SetToolTip(tile, m.Missing ? m.Path : $"{m.Name}\n{m.Width} × {m.Height}" + (m.Still ? "" : Tr($"  •  {m.Fps:0.##} kl./s  •  {m.Codec.ToUpperInvariant()}")));
+        tile.ContextFlyout = Menu((Tr("Usuń z biblioteki"), () => Forget(m)));
         if (m.Missing) return tile;
-        double At(PointerRoutedEventArgs e) => Math.Clamp(e.GetCurrentPoint(picture).Position.X / w, 0, 1) * m.Duration;
+        double Place(double x) => m.Still ? Still.Middle : Math.Clamp(x / w, 0, 1) * m.Duration;
+        double At(PointerRoutedEventArgs e) => Place(e.GetCurrentPoint(picture).Position.X);
         tile.PointerEntered += (_, e) => HoverSource(m, At(e));
         tile.PointerMoved += (_, e) => HoverSource(m, At(e));
         tile.PointerExited += (_, _) => LeaveSource();
-        tile.Tapped += (_, e) => { OpenSource(m, Math.Clamp(e.GetPosition(picture).X / w, 0, 1) * m.Duration); clicked = m.Path; };
+        tile.Tapped += (_, e) => { OpenSource(m, Place(e.GetPosition(picture).X)); clicked = m.Path; };
         tile.DragStarting += (_, e) =>
         {
             LeaveSource();
@@ -151,11 +154,11 @@ public sealed partial class Okno
     Border SongRow(Media m)
     {
         var play = new Button { Style = Look.Style("Key"), Content = new FontIcon { Glyph = playedSong == m ? "\uE71A" : "\uE768", FontSize = 11 }, IsEnabled = !m.Missing };
-        AutomationProperties.SetName(play, (playedSong == m ? "Zatrzymaj " : "Odtwórz ") + m.Name);
+        AutomationProperties.SetName(play, (playedSong == m ? Tr("Zatrzymaj ") : Tr("Odtwórz ")) + m.Name);
         play.Click += (_, _) => { if (playedSong == m) StopSong(); else PlaySong(m); };
         var wave = new Canvas { Height = 16 };
         wave.SizeChanged += (_, _) => Wave(wave, new(m, new()), wave.ActualWidth, 16);
-        var length = new TextBlock { Text = m.Missing ? "brak pliku" : TimeSpan.FromSeconds(m.Duration).ToString(@"m\:ss"), FontSize = 11, Foreground = Look.Brush("Faint"), HorizontalAlignment = HorizontalAlignment.Right };
+        var length = new TextBlock { Text = m.Missing ? Tr("brak pliku") : TimeSpan.FromSeconds(m.Duration).ToString(@"m\:ss"), FontSize = 11, Foreground = Look.Brush("Faint"), HorizontalAlignment = HorizontalAlignment.Right };
         var name = new TextBlock { Text = m.Name, FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new(0, 0, 40, 0) };
         var words = new StackPanel { Children = { new Grid { Children = { name, length } }, wave } };
         Grid.SetColumn(words, 1);
@@ -165,8 +168,8 @@ public sealed partial class Okno
             Child = new Grid { ColumnSpacing = 7, ColumnDefinitions = { new() { Width = GridLength.Auto }, new() { Width = new(1, GridUnitType.Star) } }, Children = { play, words } }
         };
         AutomationProperties.SetName(row, m.Name);
-        ToolTipService.SetToolTip(row, m.Name + "\nPrzeciągnij na oś albo kliknij prawym przyciskiem.");
-        row.ContextFlyout = m.Missing ? Menu(("Usuń z biblioteki", () => Forget(m))) : Menu(("Dodaj na oś przy głowicy", () => PutMusic(m, Position)), ("Usuń z biblioteki", () => Forget(m)));
+        ToolTipService.SetToolTip(row, m.Name + Tr("\nPrzeciągnij na oś albo kliknij prawym przyciskiem."));
+        row.ContextFlyout = m.Missing ? Menu((Tr("Usuń z biblioteki"), () => Forget(m))) : Menu((Tr("Dodaj na oś przy głowicy"), () => PutMusic(m, Position)), (Tr("Usuń z biblioteki"), () => Forget(m)));
         row.DragStarting += (_, e) => { carried = m; e.Data.SetText(m.Path); e.Data.RequestedOperation = DataPackageOperation.Copy; };
         row.DropCompleted += (_, _) => carried = null;
         return row;
@@ -192,7 +195,7 @@ public sealed partial class Okno
         player?.Pause();
         // A broken song is silent; a missing sound card tells why.
         try { song = new(new([new(m, new())]), 0); playedSong = m; }
-        catch (Exception e) when (e is Failure or System.Runtime.InteropServices.COMException) { Tell("Nie można odtworzyć dźwięku. " + e.Message, InfoBarSeverity.Error); }
+        catch (Exception e) when (e is Failure or System.Runtime.InteropServices.COMException) { Tell(Tr("Nie można odtworzyć dźwięku. ") + e.Message, InfoBarSeverity.Error); }
         ShowLibrary();
     }
 
@@ -202,6 +205,7 @@ public sealed partial class Okno
         song.Dispose();
         (song, playedSong) = (null, null);
         ShowLibrary();
+        if (Heeded != null) { Heeded = null; ShowAssistant(); }
     }
 
     // MARK: clips on the axis
@@ -329,10 +333,12 @@ public sealed partial class Okno
         {
             SourceName.Text = m.Name;
             SourceWhole.Text = Clock(m.Duration);
+            SourceRun.Visibility = SourceMarks.Visibility = m.Still ? Visibility.Collapsed : Visibility.Visible;
+            StillRow.Visibility = m.Still ? Visibility.Visible : Visibility.Collapsed;
             ShowPart();
-            Note("I   Początek     O   Koniec     E   Dodaj     Spacja   Odtwarzaj");
+            Note(m.Still ? Tr("E   Dodaj na oś     Q   Jako przebitkę") : Tr("I   Początek     O   Koniec     E   Dodaj     Q   Jako przebitkę     Spacja   Odtwarzaj"));
         }
-        else if (montage.Clips.Count > 0) Note($"{ShapeNames[(int)montage.Shape]}  •  1080p  •  {montage.Fps} kl./s  •  Oryginały");
+        else if (montage.Clips.Count > 0) Note(OnScreen());
         Fit();
         Refresh();
     }
@@ -341,8 +347,9 @@ public sealed partial class Okno
     {
         if (held is not { } m) return;
         var (a, b) = PartOf(m);
-        FromButton.Content = "I   Od  " + Clock(a);
-        ToButton.Content = "O   Do  " + Clock(b);
+        if (m.Still) StillTime.Child = new Segments([.. Still.Lengths.Select(k => $"{k} s")], Array.IndexOf(Still.Lengths, Math.Round(b - a, 3)), k => { parts[m.Path] = (Still.Middle, Math.Min(m.Duration, Still.Middle + Still.Lengths[k])); ShowPart(); });
+        FromButton.Content = Tr("I   Od  ") + Clock(a);
+        ToButton.Content = Tr("O   Do  ") + Clock(b);
         PartLength.Text = Clock(b - a);
         Canvas.SetLeft(Part, a / m.Duration * PartBar.ActualWidth);
         Part.Width = Math.Max(2, (b - a) / m.Duration * PartBar.ActualWidth);
@@ -362,10 +369,10 @@ public sealed partial class Okno
                 var m = montage.Library.First(x => x.Path == path);
                 var wide = ((FrameworkElement)((StackPanel)t.Child).Children[0]).Width;
                 var (a, b) = PartOf(m);
-                part.Visibility = parts.ContainsKey(path) ? Visibility.Visible : Visibility.Collapsed;
+                part.Visibility = parts.ContainsKey(path) && !m.Still ? Visibility.Visible : Visibility.Collapsed;
                 Canvas.SetLeft(part, a / m.Duration * wide);
                 part.Width = Math.Max(2, (b - a) / m.Duration * wide);
-                head.Visibility = Source?.Path == path ? Visibility.Visible : Visibility.Collapsed;
+                head.Visibility = Source?.Path == path && !m.Still ? Visibility.Visible : Visibility.Collapsed;
             }
     }
 
@@ -382,7 +389,7 @@ public sealed partial class Okno
         filling = true;
         SourcePlace.Value = t / m.Duration;
         filling = false;
-        Sign(SourceIcon, SourcePlay, player.Playing, "Odtwórz film");
+        Sign(SourceIcon, SourcePlay, player.Playing, Tr("Odtwórz film"));
     }
 
     void SourceMoved(object sender, RangeBaseValueChangedEventArgs e)
@@ -398,7 +405,7 @@ public sealed partial class Okno
     void MarkAll(object sender, RoutedEventArgs e) { if (held != null) { parts.Remove(held.Path); ShowPart(); } }
     void Mark(Func<(double From, double To), double, (double From, double To)> set)
     {
-        if (held is not { } m || player == null) return;
+        if (held is not { Still: false } m || player == null) return;
         var p = set(PartOf(m), Math.Clamp(player.Position, 0, m.Duration));
         if (p.To - p.From < 0.05) return;
         parts[m.Path] = p;
@@ -420,6 +427,9 @@ public sealed partial class Okno
         if (held is not { } m) return;
         var (a, b) = PartOf(m);
         Try(x => (x.Insert(m, a, b, x.Clips.Count), needle));
-        Note($"Dodano do osi: {m.Name}, {Clock(b - a)}");
+        Note(Tr($"Dodano do osi: {m.Name}, {Clock(b - a)}"));
     }
+
+    /// Over the montage, from where the needle was left.
+    void OverPart(object sender, RoutedEventArgs e) { if (held is { } m) PutOver(m, needle); }
 }

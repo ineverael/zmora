@@ -175,7 +175,7 @@ public static class LutShelf
     }
     public sealed record Item(string Label, string Name, string Path, Lut? Lut)
     {
-        public Lut Load() => Lut ?? throw new Failure($"Brakuje pliku LUT {Label}.");
+        public Lut Load() => Lut ?? throw new Failure(Tr($"Brakuje pliku LUT {Label}."));
     }
     /// known: every table seen since the program was opened, so a label never changes its meaning.
     public static List<Item> Of(Montage m, IEnumerable<Lut> opened, List<string> known)
@@ -219,9 +219,9 @@ public sealed class StyleShelf
 
     public void Save(Style s)
     {
-        if (!s.Valid || Style.Built.Any(b => b.Id == s.Id)) throw new Failure("Nie można zapisać tego stylu.");
+        if (!s.Valid || Style.Built.Any(b => b.Id == s.Id)) throw new Failure(Tr("Nie można zapisać tego stylu."));
         var known = files.TryGetValue(s.Id, out var target);
-        if (!known && Own.Count >= Most) throw new Failure($"Możesz mieć najwyżej {Most} własnych stylów. Usuń któryś.");
+        if (!known && Own.Count >= Most) throw new Failure(Tr($"Możesz mieć najwyżej {Most} własnych stylów. Usuń któryś."));
         target ??= System.IO.Path.Combine(folder, $"styl-{Guid.NewGuid()}.json");
         Directory.CreateDirectory(folder);
         File.WriteAllText(target + ".tmp", Projekt.Write(s).ToJsonString());
@@ -243,16 +243,16 @@ public sealed partial record Clip
     public Style Styled(string raw, string? id = null)
     {
         var name = raw.Trim() is var n && n.Length > 60 ? n[..60] : n;
-        if (name == "") throw new Failure("Wpisz nazwę stylu.");
+        if (name == "") throw new Failure(Tr("Wpisz nazwę stylu."));
         id ??= "u-" + Guid.NewGuid();
         if (Worn != null) return Worn.Style with { Id = id, Name = name };
-        if (Grade.Looking == new Grade()) throw new Failure("To ujęcie ma tylko wyrównanie koloru. Najpierw ustaw wygląd, na przykład kontrast, koła albo krzywe.");
+        if (Grade.Looking == new Grade()) throw new Failure(Tr("To ujęcie ma tylko wyrównanie koloru. Najpierw ustaw wygląd, na przykład kontrast, koła albo krzywe."));
         return new(id, name, Grade.Looking);
     }
     /// The same picture, but its look becomes a style.
     public Clip Moved(string name) => Unmovable is { } why ? throw new Failure(why) : this with { Grade = Grade.Level, Worn = new(Styled(name)) };
     /// Why the look cannot move to a style without changing the picture.
-    public string? Unmovable => Worn != null ? "Ujęcie ma już styl." : Grade.Masks.Count > 0 ? "Ujęcie ma maski, które działają przed stylem." : GradeEnd != null ? "Kolor zmienia się w czasie, a styl jest stały." : Grade.Looking == new Grade() ? "Ujęcie ma samo wyrównanie, bez wyglądu." : null;
+    public string? Unmovable => Worn != null ? Tr("Ujęcie ma już styl.") : Grade.Masks.Count > 0 ? Tr("Ujęcie ma maski, które działają przed stylem.") : GradeEnd != null ? Tr("Kolor zmienia się w czasie, a styl jest stały.") : Grade.Looking == new Grade() ? Tr("Ujęcie ma samo wyrównanie, bez wyglądu.") : null;
 }
 
 /// Another version of a clip's colour, kept under a name.
@@ -271,10 +271,10 @@ public sealed partial record Clip
     public Clip KeepLook(string raw)
     {
         var name = raw.Trim() is var n && n.Length > 60 ? n[..60] : n;
-        if (name == "") throw new Failure("Wpisz nazwę wersji.");
+        if (name == "") throw new Failure(Tr("Wpisz nazwę wersji."));
         var now = new SavedLook(name, Grade, GradeEnd, Worn);
         for (var i = 0; i < Looks.Count; i++) if (Looks[i].Name.Equals(name, StringComparison.CurrentCultureIgnoreCase)) return this with { Looks = Looks.With(i, now) };
-        return Looks.Count < SavedLook.Most ? this with { Looks = Looks.Add(now) } : throw new Failure($"Ujęcie może mieć najwyżej {SavedLook.Most} wersji koloru. Usuń którąś.");
+        return Looks.Count < SavedLook.Most ? this with { Looks = Looks.Add(now) } : throw new Failure(Tr($"Ujęcie może mieć najwyżej {SavedLook.Most} wersji koloru. Usuń którąś."));
     }
     /// Colour that is saved nowhere would be lost, so it is kept first.
     public Clip Wear(int i)
