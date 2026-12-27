@@ -9,6 +9,7 @@ Okno ma ten sam układ co na Macu: biblioteka z lewej, podgląd w środku, panel
 - Biblioteka: filmy i muzyka, przeglądanie filmu przez najechanie myszą, zaznaczanie fragmentu (I, O) i dodawanie go do osi (E albo przeciągnięcie).
 - Zdjęcia na osi: importuj je jak filmy, wybierz czas (3, 4, 6 lub 10 s) i kliknij „Dodaj do osi”. Zdjęcie samo lekko się rusza; w zakładce Ujęcie zmienisz czas, kierunek i siłę ruchu. Live Photo z iPhone'a (zdjęcie i film `.MOV` o tej samej nazwie) dodasz jako zdjęcie albo jako film. Zmora robi ze zdjęcia nieruchomy film w `%APPDATA%\Zmora\Obrazy`, a samego zdjęcia nie zmienia. Najdłuższy bok to 4096 pikseli. Zdjęcia HEIC z iPhone'a wymagają rozszerzeń HEIF i HEVC ze sklepu Microsoft Store.
 - Oś: dzielenie, przycinanie, przestawianie, zamiana i podmiana ujęć, znaczniki, przyciąganie do krawędzi, powiększenie, blokowanie i wyłączanie ścieżek. Narzędzia: zwykłe, żyletka, zawartość ujęcia, cięcie między ujęciami.
+- Presety: 19 gotowych i własne. Zmora ocenia nagrania na komputerze, wybiera najlepsze miejsca, tnie je do muzyki i dodaje wygląd. Długość od 5 sekund do 10 minut, przesuwane wejście w presecie „Drop”, „Inne ujęcia” jednym przyciskiem.
 - Przebitki na kilku ścieżkach, mały obraz w rogu, obrót, krycie, odbicie, uchwyty na podglądzie, podział ekranu na 2 albo 3 pola.
 - Kadrowanie osobne dla każdego formatu, ruch kadru, powolny najazd i odjazd.
 - Osiem przejść, pasy kinowe, rozmycie ruchu i pęd.

@@ -1,7 +1,7 @@
 <img src="Opis/w-okno-en.jpg" alt="The Zmora window on Windows: library, preview, tools and timeline">
 
 <p align="center">
-<a href="https://github.com/ineverael/zmora/releases/tag/windows-2.0"><b>Download</b></a> &nbsp;•&nbsp;
+<a href="https://github.com/ineverael/zmora/releases/tag/windows-2.2"><b>Download</b></a> &nbsp;•&nbsp;
 <a href="../README-en.md"><b>Mac version</b></a> &nbsp;•&nbsp;
 <a href="README.md"><b>Polski</b></a>
 </p>
@@ -10,7 +10,7 @@
 
 The same window layout and the same `.lumora` projects as on the Mac. Edit by hand, or tell the AI assistant what to do. Editing works without the internet, and your original films stay untouched.
 
-Version 2.0 speaks English and Polish and has almost everything the Mac version has. [See what is missing](#what-is-still-missing).
+Version 2.2 speaks English and Polish and has almost everything the Mac version has. [What is new](#history) • [What is missing](#what-is-still-missing)
 
 <br>
 
@@ -24,6 +24,14 @@ Use your Claude or ChatGPT subscription, or your own API key. The AI sees frames
 
 <br>
 
+## A finished film in one click
+
+Choose a preset and Zmora finds the best parts of your recordings, cuts them to the music and adds a look. You can then change every clip by hand. Save an edit you like as your own preset with the star.
+
+<img src="Opis/w-presety-en.jpg" alt="The presets window: a list on the left, the film preview, settings on the right and the strip of cuts below">
+
+<br>
+
 ## Edit your way
 
 <img src="Opis/w-efekty-en.jpg" alt="The Effects tab with thumbnails on a frame of the film">
@@ -31,6 +39,8 @@ Use your Claude or ChatGPT subscription, or your own API key. The AI sees frames
 | | |
 |---|---|
 | **Editing** | Dragging, overlays, split screen, transitions, a blade, titles and SRT files |
+| **Presets** | 19 ready ones and your own, from films and photos, from 5 seconds to 10 minutes long, with an entry on the strong moment of the music |
+| **Photos** | Movement in the direction and strength you choose, Live Photos as a photo or a film |
 | **Motion** | Variable speed, smooth slow motion, stabilization from the picture and from the DJI gyroscope, object tracking, motion blur |
 | **Color** | Styles, color wheels, curves, masks, LUTs, Apple Log and D-Log |
 | **Effects** | 20 effects, including snow, rain, glitch, old film and a blurred background behind a person |
@@ -62,7 +72,7 @@ Zmora looks for black frames, cut-off sound and titles hidden under the Instagra
 
 ## Run it yourself
 
-**[Download Zmora for Windows](https://github.com/ineverael/zmora/releases/tag/windows-2.0)**. You need 64-bit Windows 11, or Windows 10 version 2004 or newer, a graphics card with DirectX 11 and about 500 MB of space.
+**[Download Zmora for Windows](https://github.com/ineverael/zmora/releases/tag/windows-2.2)**. You need 64-bit Windows 11, or Windows 10 version 2004 or newer, a graphics card with DirectX 11 and about 500 MB of space.
 
 1. Run the downloaded `Zmora-instalator.exe`.
 2. The program is not signed, so Windows may show “Windows protected your PC”. Click “More info”, then “Run anyway”.
@@ -90,6 +100,14 @@ Compared with version 2.1 for the Mac, these are missing:
 - **Finding people:** at the first use Zmora asks to download a small model, 15 MB
 
 Not tried yet: Windows 10, AMD and Intel graphics, rhythm from a real microphone, a real conversation with the AI assistant in the program.
+
+<br>
+
+## History
+
+- **2.2** (December 27, 2026) Presets: 19 ready ones build a film from recordings and photos, in time with the music, also with several photos on the screen and “Before and after”. Zmora rates the recordings on your computer and picks the best parts. Your own presets under the star, a movable entry in the “Drop” preset, any length from 5 seconds to 10 minutes. iPhone Live Photos as a photo or a film. Photo movement to choose: direction and strength. A chapter on presets in the guide.
+- **2.0** (December 26, 2026) Object removal, smooth slow motion, framing on a person, photos on the timeline, copying several clips, automatic drafts. Music ducking, wind removal, even loudness, free ambient sounds. HDR export and a check for mistakes. English and a guide inside the program. FFmpeg under the LGPL license.
+- **1.0** (December 25, 2026) The first version for Windows.
 
 <br>
 

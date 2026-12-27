@@ -24,7 +24,7 @@ public sealed partial class Okno
     {
         Speak(english);
         foreach (var l in labels) l();
-        Version.Text = Tr("Zmora 2.0 na Windows") + (player == null ? "" : "  •  " + player.Karta.Name);
+        Version.Text = Tr("Zmora 2.2 na Windows") + (player == null ? "" : "  •  " + player.Karta.Name);
     }
 
     void Label(object? x)
