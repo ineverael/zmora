@@ -13,7 +13,7 @@ namespace Zmora.Rdzen;
 /// Finished pictures of titles, the same drawing for every size of the film. Sizes are those of TitleArt in Napisy.swift.
 public sealed class Pismo(Karta karta) : IDisposable
 {
-    sealed record Key(string Text, TitleLook Look, TitlePlace Place, double Size, bool Gold, int W, int H, double Clear);
+    sealed record Key(string Text, TitleLook Look, TitlePlace Place, (double, double)? Spot, double Size, bool Gold, int W, int H, double Clear);
     /// Place: of the whole picture in the frame, in its pixels from the top left corner.
     internal sealed record Made(ID3D11ShaderResourceView View, Rect Place);
 
@@ -47,7 +47,7 @@ public sealed class Pismo(Karta karta) : IDisposable
 
     Made Take(Title t, int w, int h, double clear)
     {
-        var key = new Key(t.Text, t.Look, t.Place, t.Size, t.Gold, w, h, clear);
+        var key = new Key(t.Text, t.Look, t.Place, t.Spot, t.Size, t.Gold, w, h, clear);
         if (made.Find(x => x.Key == key).Made is { } known) return known;
         if (made.Count >= 24) { made[0].Made.View.Dispose(); made.RemoveAt(0); }
         var fresh = Make(t, w, h, clear);
@@ -74,7 +74,10 @@ public sealed class Pismo(Karta karta) : IDisposable
             {
                 double high = Math.Ceiling(s.Height), low = Math.Max(edge, h * (tall ? 0.2 : 0.08)), top = Math.Max(edge, h * (tall ? 0.14 : 0.08));
                 var y = t.Place switch { TitlePlace.Top => top, TitlePlace.Middle => (h - high) / 2, _ => h - low - high };
-                return (layout, new((float)(Math.Round((w - wide) / 2) + s.Left), (float)Math.Round(y), s.Width, (float)high), points);
+                var x = Math.Round((w - wide) / 2) + s.Left;
+                // The whole text stays in the frame.
+                if (t.Spot is { } spot) (x, y) = (Math.Round(Math.Clamp(spot.X * w - s.Width / 2, 0, Math.Max(0, w - s.Width))), Math.Clamp(spot.Y * h - high / 2, 0, Math.Max(0, h - high)));
+                return (layout, new((float)x, (float)Math.Round(y), s.Width, (float)high), points);
             }
             layout.Dispose();
             points *= 0.92;

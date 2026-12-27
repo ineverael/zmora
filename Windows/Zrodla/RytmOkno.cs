@@ -35,30 +35,28 @@ public sealed partial class Okno
     }
     void MeasureBeats()
     {
-        foreach (var m in montage.Layers.Where(montage.IsMusic).Select(l => l.Clip.Media).Where(m => !m.Missing).DistinctBy(m => m.Path).ToList())
+        foreach (var m in montage.Layers.Where(montage.IsMusic).Select(l => l.Clip.Media).Where(m => !m.Missing).DistinctBy(m => m.Path).ToList()) _ = Measure(m);
+    }
+    async Task Measure(Media m)
+    {
+        if (beats.ContainsKey(m.Path) || !measuring.Add(m.Path)) return;
+        try
         {
-            if (beats.ContainsKey(m.Path) || !measuring.Add(m.Path)) continue;
-            _ = Measure(m);
+            var f = await Task.Run(() => Beats.Whole(new(m, new())));
+            beats[m.Path] = f;
+            if (f.Reason != null) Note(Tr("Nie wykryto równego rytmu: ") + m.Name);
         }
-        async Task Measure(Media m)
+        catch (Exception e) when (e is Failure or IOException or UnauthorizedAccessException)
         {
-            try
-            {
-                var f = await Task.Run(() => Beats.Whole(new(m, new())));
-                beats[m.Path] = f;
-                if (f.Reason != null) Note(Tr("Nie wykryto równego rytmu: ") + m.Name);
-            }
-            catch (Exception e) when (e is Failure or IOException or UnauthorizedAccessException)
-            {
-                // Not tried again and again.
-                beats[m.Path] = new("nie zmierzono");
-                Note(Tr("Nie zmierzono rytmu. ") + e.Message);
-            }
-            measuring.Remove(m.Path);
-            if (closing) return;
-            ShowRhythm();
-            DrawAxis();
+            // Not tried again and again.
+            beats[m.Path] = new("nie zmierzono");
+            Note(Tr("Nie zmierzono rytmu. ") + e.Message);
         }
+        measuring.Remove(m.Path);
+        if (closing) return;
+        ShowRhythm();
+        DrawAxis();
+        if (Cooking) Recook();
     }
 
     /// The switch, the small wheel and the panel, after any change.

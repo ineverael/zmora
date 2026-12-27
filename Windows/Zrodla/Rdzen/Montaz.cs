@@ -182,13 +182,15 @@ public sealed record Title(string Text, Pin Pin)
     public double Length { get; init; } = 3;
     public TitleLook Look { get; init; }
     public TitlePlace Place { get; init; } = TitlePlace.Bottom;
+    /// The middle of the text in parts of the frame, when it lies elsewhere than the three usual places.
+    public (double X, double Y)? Spot { get; init; }
     public double Size { get; init; } = 1;
     public bool Gold { get; init; }
     public bool Soft { get; init; } = true;
     /// A person in the picture covers it.
     public bool Behind { get; init; }
     public JsonObject? Rest { get; init; }
-    public bool Valid => !string.IsNullOrWhiteSpace(Text) && Text.Length <= Most && double.IsFinite(Pin.Source) && Length is >= 0.2 and <= 3600 && Size is >= 0.5 and <= 2;
+    public bool Valid => !string.IsNullOrWhiteSpace(Text) && Text.Length <= Most && double.IsFinite(Pin.Source) && Length is >= 0.2 and <= 3600 && Size is >= 0.5 and <= 2 && (Spot is null or { X: >= 0 and <= 1, Y: >= 0 and <= 1 });
     public string Line => string.Join(" ", Text.Split(['\n', '\r'], StringSplitOptions.RemoveEmptyEntries));
 }
 
@@ -589,6 +591,8 @@ public sealed partial record Montage(IReadOnlyList<Clip> Clips)
     public Pin PinAt(double t)
     {
         var (i, local) = Find(t);
+        // The very end of a clip shows nothing, so a moment on a cut belongs to the next one.
+        if (i + 1 < Clips.Count && Clips[i].Length - local < 0.001) (i, local) = (i + 1, 0);
         return new(Clips[i].Id, Math.Clamp(Clips[i].Source(local), Clips[i].Start, Clips[i].End));
     }
 

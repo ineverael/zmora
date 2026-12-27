@@ -43,6 +43,29 @@ public static partial class Still
         var target = Path.Combine(folder, $"{(title == "" || title.StartsWith('.') ? Tr("zdjęcie") : title)}.zdjecie-{tag}.mov");
         if (File.Exists(target)) return target;
         var (pixels, w, h) = Read(data, name).GetAwaiter().GetResult();
+        return Keep(pixels, w, h, target, free);
+    }
+
+    /// One picture of a film as a photo. Its place in the name keeps pictures of one film apart.
+    public static string Freeze(Media film, double t, string folder)
+    {
+        var tag = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(FormattableString.Invariant($"{Zyroskop.Stamp(film.Path)}|{t:0.00}"))))[..8];
+        var title = Path.GetFileNameWithoutExtension(film.Name);
+        var target = Path.Combine(folder, $"{(title.Length > 80 ? title[..80] : title)}.zdjecie-{tag}.mov");
+        if (File.Exists(target)) return target;
+        var (w, h) = Size(film.Width, film.Height);
+        using var karta = new Karta();
+        using var reader = new Nagranie(karta, film.Path);
+        var g = new Grader(new(), film.Transfer);
+        using var cube = g.Empty ? null : karta.Cube(g.Cube());
+        reader.Seek(t);
+        using var picture = reader.Next() ?? throw new Failure(Tr("Nie udało się zatrzymać filmu."));
+        return Keep(Miniatury.Read(karta, w, h, view => karta.Draw(picture, film, cube, view, w, h)), w, h, target, null);
+    }
+
+    static string Keep(byte[] pixels, int w, int h, string target, long? free)
+    {
+        var folder = Path.GetDirectoryName(target)!;
         Directory.CreateDirectory(folder);
         if (free is { } f ? f < Room : Path.GetPathRoot(Path.GetFullPath(folder)) is { Length: 3 } root && new DriveInfo(root).AvailableFreeSpace < Room) throw new Failure(Tr("Za mało miejsca na dysku, żeby dodać zdjęcie."));
         var work = Path.Combine(folder, $"niepelne-{Guid.NewGuid()}.mov");

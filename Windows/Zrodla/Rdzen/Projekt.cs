@@ -145,7 +145,8 @@ public static class Projekt
                 if (look < 0 || place < 0) throw new FormatException();
                 titles.Add(new(Text(t["text"])!, ReadPin(t["pin"]))
                 {
-                    Id = Guid.Parse(Text(t["id"])!), Length = Number(t["length"])!.Value, Look = (TitleLook)look, Place = (TitlePlace)place, Size = Number(t["size"]) ?? 1, Gold = Yes(t["gold"]), Behind = Yes(t["behind"]), Soft = t["soft"] == null || Yes(t["soft"]), Rest = t
+                    Id = Guid.Parse(Text(t["id"])!), Length = Number(t["length"])!.Value, Look = (TitleLook)look, Place = (TitlePlace)place, Size = Number(t["size"]) ?? 1, Gold = Yes(t["gold"]), Behind = Yes(t["behind"]), Soft = t["soft"] == null || Yes(t["soft"]), Rest = t,
+                    Spot = Number(t["spotX"]) is { } right && Number(t["spotY"]) is { } down ? (right, down) : null
                 });
                 if (!titles[^1].Valid) throw new FormatException();
             }
@@ -443,6 +444,9 @@ public static class Projekt
             var o = Copy(t.Rest);
             (o["id"], o["text"], o["pin"], o["length"]) = (Id(t.Id), t.Text, WritePin(t.Pin), t.Length);
             (o["look"], o["place"], o["size"], o["gold"], o["soft"], o["behind"]) = (Looks[(int)t.Look], Places[(int)t.Place], t.Size, t.Gold, t.Soft, t.Behind);
+            o.Remove("spotX");
+            o.Remove("spotY");
+            if (t.Spot is { } spot) (o["spotX"], o["spotY"]) = spot;
             return o;
         })]);
         doc["marks"] = new JsonArray([.. m.Marks.Select(k =>

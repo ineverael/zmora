@@ -172,7 +172,7 @@ public sealed partial class Okno
         if (montage.Shown(t) is { } s) Add(Look.Small(Tr($"Od {Clock(s.From)} do {Clock(s.To)}")));
         Add(Look.Row(Look.Key(Tr("Usuń napis"), RemoveChosen, "Delete")));
         Add(Look.Rule(), Look.Heading(Tr("Wygląd napisu")));
-        Add(new Segments([Tr("Góra"), Tr("Środek"), Tr("Dół")], (int)t.Place, k => Set(x => x with { Place = (TitlePlace)k })));
+        Add(new Segments([Tr("Góra"), Tr("Środek"), Tr("Dół")], t.Spot == null ? (int)t.Place : -1, k => Set(x => x with { Place = (TitlePlace)k, Spot = null })));
         Add(new Segments([Tr("Zwykły"), Tr("Na tle"), Tr("Duży")], (int)t.Look, k => Set(x => x with { Look = (TitleLook)k })));
         Add(Look.Knobs(3,
             new Dial { Title = Tr("Wielkość"), Value = t.Size, Low = 0.5, High = 2, Standard = 1, Times = 100, Format = Percent, Live = v => Live(x => x with { Size = v }), Commit = v => Set(x => x with { Size = v }) },
@@ -183,7 +183,7 @@ public sealed partial class Okno
         if (t.Behind && !peopleModel.Ready) Add(ModelLine(peopleModel, PeopleAbout));
         if (montage.Titles.Count > 1) Add(Look.Row(Look.Key(Tr("Taki wygląd we wszystkich napisach"), () =>
         {
-            if (montage.Titles.FirstOrDefault(x => x.Id == id) is { } now) Edit(montage with { Titles = [.. montage.Titles.Select(x => x with { Look = now.Look, Place = now.Place, Size = now.Size, Gold = now.Gold, Soft = now.Soft, Behind = now.Behind })] });
+            if (montage.Titles.FirstOrDefault(x => x.Id == id) is { } now) Edit(montage with { Titles = [.. montage.Titles.Select(x => x with { Look = now.Look, Place = now.Place, Spot = now.Spot, Size = now.Size, Gold = now.Gold, Soft = now.Soft, Behind = now.Behind })] });
         })));
         Add(Look.Small(Tr("Napis idzie razem z obrazem, gdy przycinasz i przesuwasz ujęcia.")));
     }

@@ -40,7 +40,7 @@ public sealed partial class Okno : Window
     Task exportWork = Task.CompletedTask;
 
     /// Where the needle stands.
-    double Position => skimming || Source != null ? needle : player?.Position ?? 0;
+    double Position => skimming || Source != null || Cooking ? needle : player?.Position ?? 0;
 
     public Okno()
     {
@@ -95,6 +95,7 @@ public sealed partial class Okno : Window
             player?.Dispose();
         };
         Zyroskop.Folder = System.IO.Path.Combine(Store, "zyroskop");
+        Oko.Folder = System.IO.Path.Combine(Store, "Oceny");
         Zyroskop.Ready += GyroTold;
         Quiet.On = notes["spokojne"] != null;
         PrepareProxies();
@@ -248,7 +249,7 @@ public sealed partial class Okno : Window
             if (picked.Count < 2) picked = [];
         }
         needle = Math.Clamp(at, 0, Math.Max(0, m.Length));
-        if (Source == null && player != null)
+        if (Source == null && player != null && !Cooking)
         {
             skimming = false;
             if (!same) player.Load(m, at);
@@ -493,6 +494,7 @@ public sealed partial class Okno : Window
         ShowHint();
         if (beatsOn) MeasureBeats();
         ShowRhythm();
+        ShowLaid();
         DrawAxis();
         ShowInspector();
         if (!any) Note(montage.Layers.Count > 0 ? Tr("Muzyka czeka na osi. Dodaj ujęcia z biblioteki.") : montage.Library.Count > 0 ? Tr("Oś jest pusta. Wybierz fragment w bibliotece.") : "");
@@ -503,7 +505,7 @@ public sealed partial class Okno : Window
 
     void ShowHint()
     {
-        Hint.Visibility = montage.Clips.Count > 0 || Source != null ? Visibility.Collapsed : Visibility.Visible;
+        Hint.Visibility = montage.Clips.Count > 0 || Source != null || Cooking ? Visibility.Collapsed : Visibility.Visible;
         HintTitle.Text = montage.Library.Count > 0 ? Tr("Oś jest pusta") : Tr("Twój pierwszy montaż");
         HintButton.Visibility = montage.Library.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -529,6 +531,7 @@ public sealed partial class Okno : Window
         var name = (montage.Name ?? Tr("Nowy montaż")) + (montage == saved ? "" : "  •");
         if (NameText.Text != name) (NameText.Text, Title) = (name, name + " – Zmora");
         if (!ReferenceEquals(montage, kept) && Environment.TickCount64 - keptAt > 1000) KeepNow();
+        if (player != null && Cooking) { FollowPreset(); return; }
         CheckProposal();
         if (player == null) return;
         CheckTapping();
@@ -596,6 +599,7 @@ public sealed partial class Okno : Window
 
     void KeyPressed(object sender, KeyRoutedEventArgs e)
     {
+        if (Cooking) { e.Handled = PresetKey(e.Key); return; }
         if (TapKey(e.Key, e.KeyStatus.WasKeyDown)) { e.Handled = true; return; }
         var focus = FocusManager.GetFocusedElement(Root.XamlRoot);
         bool ctrl = Look.Down(VirtualKey.Control), shift = Look.Down(VirtualKey.Shift), typing = Typing, any = montage.Clips.Count > 0;

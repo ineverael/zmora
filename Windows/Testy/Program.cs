@@ -20,7 +20,9 @@ if (args is ["sledzenie"]) { SledzenieTest.Run(); return; }
 if (args is ["osoba"]) { OsobaTest.Run(); return; }
 if (args is ["stabilizacja"]) { StabilizacjaTest.Run(); return; }
 if (args is ["zyroskop"]) { ZyroskopTest.Run(); return; }
+if (args is ["presety"]) { PresetyTest.Run(); return; }
 KolorTest.Run();
+PresetyTest.Run();
 ProjektTest.Cutting();
 ObrazTest.Rules();
 ObrazTest.Drawn();
