@@ -397,8 +397,30 @@ public sealed partial class Okno
         // Only lengths that the song has.
         var lengths = new double[] { 15, 30, 60 }.Where(s => song == null || s < song.Duration - 0.5).ToList();
         if (song != null) lengths.Add(0);
-        if (!lengths.Contains(wish.Seconds)) wish = wish with { Seconds = song == null ? 30 : 0 };
-        Put("Długość", new Segments([.. lengths.Select(s => s == 0 ? Tr("Cały utwór") : Tr($"{s:0} s"))], lengths.IndexOf(wish.Seconds), k => Ordered(wish with { Seconds = lengths[k], Drop = null, Begin = null })));
+        double Fit(double s) => song != null && s >= song.Duration - 0.5 ? 0 : song == null && s == 0 ? 30 : s;
+        wish = wish with { Seconds = Fit(wish.Seconds) };
+        string Lasts() => TimeSpan.FromSeconds(Math.Round(wish.Seconds > 0 ? wish.Seconds : song!.Duration)).ToString(@"m\:ss");
+        var typed = new TextBox { Text = Lasts(), Width = 76, MaxLength = 7 };
+        Segments? ready = null;
+        void Last(double s)
+        {
+            if (s != wish.Seconds) Ordered(wish with { Seconds = s, Drop = null, Begin = null });
+            ready!.Mark(lengths.IndexOf(s));
+            typed.Text = Lasts();
+        }
+        ready = new([.. lengths.Select(s => s == 0 ? Tr("Cały utwór") : Tr($"{s:0} s"))], lengths.IndexOf(wish.Seconds), k => Last(lengths[k]));
+        // Nothing is built anew here, because a click elsewhere in the panel ends the typing too.
+        void Read() { if (Cooking && typed.IsLoaded && typed.Text != Lasts()) Last(Order.Length(typed.Text) is { } s ? Fit(s) : wish.Seconds); }
+        AutomationProperties.SetName(typed, Tr("Długość filmu"));
+        ToolTipService.SetToolTip(typed, Tr("Wpisz sekundy albo minuty i sekundy, np. 90 lub 1:30. Od 5 sekund do 10 minut."));
+        typed.LostFocus += (_, _) => Read();
+        typed.KeyDown += (_, e) =>
+        {
+            if (e.Key is not (Windows.System.VirtualKey.Enter or Windows.System.VirtualKey.Escape)) return;
+            e.Handled = true;
+            if (e.Key == Windows.System.VirtualKey.Escape) typed.Text = Lasts(); else Read();
+        };
+        Put("Długość", ready, Look.Row(typed, Look.Small(Tr("własna, np. 1:30"))));
 
         void Sing(string? path)
         {

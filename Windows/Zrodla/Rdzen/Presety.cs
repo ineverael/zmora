@@ -129,6 +129,14 @@ public sealed record Order
 {
     public string Preset { get; init; } = "fpv";
     public double Seconds { get; init; } = 30;      // 0 is the whole song
+    public const double Least = 5, Most = 600;
+    /// Accepts "90", "90 s" and "1:30". Nothing means that it is not a length.
+    public static double? Length(string text)
+    {
+        var parts = text.Trim().TrimEnd('s', ' ').Split(':');
+        if (parts.Length > 2 || !parts.All(p => p.Length is > 0 and < 5 && p.All(char.IsAsciiDigit))) return null;
+        return Math.Clamp(parts.Aggregate(0, (sum, p) => sum * 60 + int.Parse(p)), Least, Most);
+    }
     public string? Song { get; init; }
     public int Tempo { get; init; } = 1;            // calmer, usual, quicker
     public string? Look { get; init; }              // nothing means the preset's own

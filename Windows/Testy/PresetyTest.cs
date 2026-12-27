@@ -100,6 +100,7 @@ static class PresetyTest
         string[] files = [@"C:\ą\IMG_1.HEIC", @"C:\ą\img_1.MOV", @"C:\ą\IMG_2.jpg", @"C:\ą\IMG_3.JPG", @"C:\ą\film.mov"];
         var pairs = Still.Living(files, f => !f.Contains("IMG_3"));
         Check.That(pairs.Count == 2 && Still.Settle(files, pairs, false).SequenceEqual([files[0], files[2], files[3], files[4]]) && Still.Settle(files, pairs, true) is [var one, var two, _, _] && one.EndsWith("IMG_1.mov") && two.EndsWith("IMG_2.mov"), "Live Photos");
+        Check.That(Order.Length("90") == 90 && Order.Length(" 1:30 ") == 90 && Order.Length("45 s") == 45 && Order.Length("2") == 5 && Order.Length("99:00") == 600 && new[] { "", "abc", "1:", "1:2:3", "-5", "1,5", "99999999999" }.All(t => Order.Length(t) == null), "długość z ręki");
         Check.That(Vibe.All.Count == 11 && Formula.Built.All(f => f.Look == null || Vibe.Find(f.Look) != null) && Vibe.All.All(v => v.Worn?.Valid != false && v.Tricks.All(t => t.Valid)), "wyglądy");
     }
 
@@ -110,7 +111,7 @@ static class PresetyTest
         var made = 0;
         foreach (var library in new[] { films, [.. films, .. photos], photos })
         foreach (var preset in Formula.Built)
-        foreach (var seconds in new double[] { 15, 30, 60, 0 })
+        foreach (var seconds in new double[] { 5, 15, 30, 60, 100, 600, 0 })
         foreach (var tempo in new[] { 0, 1, 2 })
         foreach (var found in new[] { null, Pulse(0.5), Pulse(60.0 / 128) })
         {

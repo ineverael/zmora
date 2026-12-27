@@ -1405,6 +1405,9 @@ W lewo = Left
 W górę = Up
 Siła ruchu = Strength
 Różny ruch na wszystkich zdjęciach = A different movement on every photo
+Długość filmu = Film length
+własna, np. 1:30 = your own, e.g. 1:30
+Wpisz sekundy albo minuty i sekundy, np. 90 lub 1:30. Od 5 sekund do 10 minut. = Type seconds, or minutes and seconds, e.g. 90 or 1:30. From 5 seconds to 10 minutes.
 Po kilka zdjęć na ekranie = A few photos on the screen at once
 """;
     /// Pieces of the lines of a proposal.
