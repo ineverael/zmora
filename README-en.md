@@ -65,7 +65,7 @@ For now only through TestFlight. The link will appear when testing opens. **[See
 
 <a href="Windows/README-en.md"><img src="Windows/Opis/w-okno-en.jpg" alt="The Zmora window on Windows: library, preview, tools and timeline"></a>
 
-The same window layout and the same projects as on the Mac. Version 2.0 speaks English and Polish and has almost every feature of the Mac. **[See what works and what is missing](Windows/README-en.md)**
+The same window layout and the same projects as on the Mac. Version 2.2 speaks English and Polish, has almost every feature of the Mac, and adds presets that build a film from your recordings and photos. **[See what works and what is missing](Windows/README-en.md)**
 
 <br>
 
@@ -105,7 +105,7 @@ bash ./Zbuduj.command
 
 ### Windows
 
-**[Download Zmora for Windows](https://github.com/ineverael/zmora/releases/tag/windows-2.0)** for 64-bit Windows 11 or Windows 10 (version 2004 or newer).
+**[Download Zmora for Windows](https://github.com/ineverael/zmora/releases/tag/windows-2.2)** for 64-bit Windows 11 or Windows 10 (version 2004 or newer).
 
 1. Run the downloaded `Zmora-instalator.exe`.
 2. The program is not signed, so if Windows shows a warning, click “More info”, then “Run anyway”.

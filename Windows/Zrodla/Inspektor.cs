@@ -104,7 +104,15 @@ public sealed partial class Okno
         Add(Look.Rule(), Look.Heading(Tr("Zdjęcie na osi")));
         Add(Look.Knobs(3, new Dial { Title = Tr("Czas"), Value = Math.Clamp(c.Length, 0.5, 60), Low = 0.5, High = 60, Standard = Still.Length, Log = true, Format = Seconds, Commit = Last }));
         Add(Look.Row([.. Still.Lengths.Select(k => Look.Key($"{k} s", () => Last(k)))]));
-        Add(Look.Small(Tr("Ożywi je „Powolny najazd” poniżej.")));
+        var s = montage.SlotOf(c.Id);
+        var (now, power) = c.Movement(s);
+        var fit = c.Frame(s).Fills(s.Rect.Width, s.Rect.Height) ? Rdzen.Fit.Fill : Rdzen.Fit.Whole;
+        Clip Go(Clip x, Drift? d, double p) => x.Moved(d, p, MiddleOf(x.Media), s, fit);
+        void Set(Drift? d, double p) { frameEnd = null; Alter(c.Id, x => Go(x, d, p)); }
+        Segments Moves(params (string Name, Drift? Drift)[] all) => new([.. all.Select(x => x.Name)], Array.FindIndex(all, x => x.Drift == now), k => Set(all[k].Drift, power));
+        Add(Look.Heading(Tr("Ruch zdjęcia")), Moves((Tr("Bez ruchu"), null), (Tr("Bliżej"), Drift.Closer), (Tr("Dalej"), Drift.Away)), Moves((Tr("W lewo"), Drift.Left), (Tr("W prawo"), Drift.Right), (Tr("W górę"), Drift.Up), (Tr("W dół"), Drift.Down)));
+        if (now != null) Add(Look.Knobs(3, new Dial { Title = Tr("Siła ruchu"), Value = Math.Min(0.6, power), Low = 0.02, High = 0.6, Standard = Drifting.Usual, Times = 100, Format = Percent, Live = v => Live(c.Id, x => Go(x, now, v)), Commit = v => Set(now, v) }));
+        if (montage.Clips.Count(x => x.Media.Still) > 1) Add(Look.Row(Look.Key(Tr("Różny ruch na wszystkich zdjęciach"), () => { frameEnd = null; Try(m => (m.DriftAll(MiddleOf), Position)); })));
     }
 
     void ShowSound(Clip c, Layer? l)
@@ -172,7 +180,7 @@ public sealed partial class Okno
         if (montage.Shown(t) is { } s) Add(Look.Small(Tr($"Od {Clock(s.From)} do {Clock(s.To)}")));
         Add(Look.Row(Look.Key(Tr("Usuń napis"), RemoveChosen, "Delete")));
         Add(Look.Rule(), Look.Heading(Tr("Wygląd napisu")));
-        Add(new Segments([Tr("Góra"), Tr("Środek"), Tr("Dół")], (int)t.Place, k => Set(x => x with { Place = (TitlePlace)k })));
+        Add(new Segments([Tr("Góra"), Tr("Środek"), Tr("Dół")], t.Spot == null ? (int)t.Place : -1, k => Set(x => x with { Place = (TitlePlace)k, Spot = null })));
         Add(new Segments([Tr("Zwykły"), Tr("Na tle"), Tr("Duży")], (int)t.Look, k => Set(x => x with { Look = (TitleLook)k })));
         Add(Look.Knobs(3,
             new Dial { Title = Tr("Wielkość"), Value = t.Size, Low = 0.5, High = 2, Standard = 1, Times = 100, Format = Percent, Live = v => Live(x => x with { Size = v }), Commit = v => Set(x => x with { Size = v }) },
@@ -183,7 +191,7 @@ public sealed partial class Okno
         if (t.Behind && !peopleModel.Ready) Add(ModelLine(peopleModel, PeopleAbout));
         if (montage.Titles.Count > 1) Add(Look.Row(Look.Key(Tr("Taki wygląd we wszystkich napisach"), () =>
         {
-            if (montage.Titles.FirstOrDefault(x => x.Id == id) is { } now) Edit(montage with { Titles = [.. montage.Titles.Select(x => x with { Look = now.Look, Place = now.Place, Size = now.Size, Gold = now.Gold, Soft = now.Soft, Behind = now.Behind })] });
+            if (montage.Titles.FirstOrDefault(x => x.Id == id) is { } now) Edit(montage with { Titles = [.. montage.Titles.Select(x => x with { Look = now.Look, Place = now.Place, Spot = now.Spot, Size = now.Size, Gold = now.Gold, Soft = now.Soft, Behind = now.Behind })] });
         })));
         Add(Look.Small(Tr("Napis idzie razem z obrazem, gdy przycinasz i przesuwasz ujęcia.")));
     }

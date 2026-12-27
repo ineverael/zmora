@@ -831,7 +831,7 @@ public sealed class Proposal
             if (c.From != null || c.To != null) throw new Failure("Zmiana czasu napisu potrzebuje pola element.");
             who = $"Napis {c.Label.ToUpperInvariant()} • „{Line(t.Text)}”";
         }
-        t = t with { Place = c.Place ?? t.Place, Look = c.Look ?? t.Look, Size = c.Size ?? t.Size, Gold = c.Gold ?? t.Gold, Behind = c.Behind ?? t.Behind };
+        t = t with { Place = c.Place ?? t.Place, Spot = c.Place == null ? t.Spot : null, Look = c.Look ?? t.Look, Size = c.Size ?? t.Size, Gold = c.Gold ?? t.Gold, Behind = c.Behind ?? t.Behind };
         if (!t.Valid) throw new Failure($"Pole tekst: od 1 do {Rdzen.Title.Most} znaków.");
         if (n.Titles.FirstOrDefault(x => x.Id == t.Id) is { } old) { if (old == t) return; n = n.Change(t); }
         else if (n.Titles.Count >= 2000) throw new Failure(Tr("Ten montaż ma już 2000 napisów.")); else n = n with { Titles = [.. n.Titles, t] };

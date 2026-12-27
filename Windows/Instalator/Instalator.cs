@@ -173,7 +173,7 @@ static class Instalator
     {
         readonly Label words = new Label { Left = 96, Top = 58, Width = 380, Height = 62 };
         readonly CheckBox desk = new CheckBox { Left = 98, Top = 122, Width = 360, Height = 24, Text = "Skrót na pulpicie", Checked = true };
-        readonly Label rights = new Label { Left = 24, Top = 206, Width = 440, Height = 18, ForeColor = Color.Gray, Font = new Font("Segoe UI", 8), Text = "Zmora 2.0, licencja GPL 3.0. Używa bibliotek FFmpeg (LGPL 3.0)." };
+        readonly Label rights = new Label { Left = 24, Top = 206, Width = 440, Height = 18, ForeColor = Color.Gray, Font = new Font("Segoe UI", 8), Text = "Zmora 2.2, licencja GPL 3.0. Używa bibliotek FFmpeg (LGPL 3.0)." };
         readonly ProgressBar bar = new ProgressBar { Left = 98, Top = 124, Width = 366, Height = 16, Visible = false };
         readonly Button go = new Button { Left = 266, Top = 166, Width = 96, Height = 30 }, quit = new Button { Left = 368, Top = 166, Width = 96, Height = 30, Text = "Anuluj" };
         readonly bool installs;

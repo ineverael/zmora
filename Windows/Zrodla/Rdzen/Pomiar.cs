@@ -69,7 +69,12 @@ public sealed record Zone(string Name, Box Box)
 public sealed record Measured(Reach.Item Item, Reading? Look, double Move, int Count, IReadOnlyList<(string Name, Reading Look)> Zones);
 
 /// Quality of a source film, piece by piece.
-public sealed record Take(double From, double To, double Sharp, double Shake, double Pan, double Motion, double Light, double Clipped, double Sound, double Score);
+public sealed record Take(double From, double To, double Sharp, double Shake, double Pan, double Motion, double Light, double Clipped, double Sound, double Score)
+{
+    /// How many people are seen, and where they are or whatever else catches the eye, in parts of the picture.
+    public int People { get; init; }
+    public (double X, double Y)? Middle { get; init; }
+}
 
 /// Draws single moments of a montage away from the window, with a card device of its own.
 public sealed class Oko : IDisposable
@@ -319,7 +324,8 @@ public sealed class Oko : IDisposable
     /// Films are looked through one after another. The same film is measured once.
     public static Task<List<Take>> Survey(Media m)
     {
-        var key = new FileInfo(m.Path) is { Exists: true } f ? $"{m.Path}|{f.Length}|{f.LastWriteTimeUtc.Ticks}" : m.Path;
+        // With the model for people there is more to see, so the film is asked again.
+        var key = $"{Zyroskop.Stamp(m.Path)}|{File.Exists(Osoby.Model)}";
         lock (surveys)
         {
             // A failed film may be tried again after the assistant has heard about it.
@@ -327,9 +333,46 @@ public sealed class Oko : IDisposable
             return surveys[key] = Task.Run(async () =>
             {
                 await one.WaitAsync();
-                try { return Look(m); }
+                try { return Rated(m); }
                 finally { one.Release(); }
             });
+        }
+    }
+
+    /// Where what was found stays for the next time. Nothing: only in memory.
+    public static string? Folder { get; set; }
+    sealed record Rating(bool People, List<Take> Takes);
+    static readonly System.Text.Json.JsonSerializerOptions plain = new() { IncludeFields = true };
+
+    internal static List<Take> Rated(Media m)
+    {
+        var file = Folder is { } d ? Path.Combine(d, Podklad.Short("1|" + Zyroskop.Stamp(m.Path)) + ".json") : null;
+        Rating? r = null;
+        // A broken note is simply made again.
+        try { if (File.Exists(file)) r = System.Text.Json.JsonSerializer.Deserialize<Rating>(File.ReadAllText(file), plain); }
+        catch (Exception e) when (e is System.Text.Json.JsonException or IOException or UnauthorizedAccessException) { }
+        if (r?.Takes is not { Count: > 0 }) Keep(r = new(false, m.Still ? [new(0, m.Duration, 1, 0, 0, 0, 0.5, 0, -60, 60)] : Look(m)));
+        if (!r.People && File.Exists(Osoby.Model))
+            try
+            {
+                var all = Tracker.People(m, r.Takes.Select(t => m.Still ? Still.Middle : t.From + (t.To - t.From) * 0.45));
+                // shortcut: only the largest person counts. The Mac takes the middle of all of them.
+                Keep(r = new(true, [.. r.Takes.Zip(all, (t, b) => b is { } p ? t with { People = 1, Middle = (p.X + p.Width / 2, p.Y + p.Height / 2) } : t)]));
+            }
+            // Without people the numbers are still worth having.
+            catch (Exception e) when (e is Failure or Microsoft.ML.OnnxRuntime.OnnxRuntimeException) { }
+        return r.Takes;
+
+        void Keep(Rating now)
+        {
+            if (file == null || now.Takes.Count == 0) return;
+            try
+            {
+                Directory.CreateDirectory(Folder!);
+                File.WriteAllText(file + ".nowe", System.Text.Json.JsonSerializer.Serialize(now, plain));
+                File.Move(file + ".nowe", file, true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }
 

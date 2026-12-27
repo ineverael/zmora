@@ -18,6 +18,7 @@ struct Knob {
     var done:(Double)->Void = {_ in}
     var changed = false,off = false,note:String?,extra:(name:String,act:()->Void)?
     var value:Double? {switch kind {case .dial(let v,_,_,_,_):v;case .list(_,let i,_):Double(i);default:nil}}
+    var usual:Double? {if case .dial(_,_,let u,_,_) = kind {u} else {nil}}
     static func dial(_ n:String,_ icon:String,_ v:Double,_ r:ClosedRange<Double>,_ usual:Double = 0,stops:[Double] = [],text:@escaping (Double)->String,note:String? = nil,live:@escaping (Double)->Void = {_ in},done:@escaping (Double)->Void)->Knob {
         Knob(name:n,icon:icon,kind:.dial(v,r,usual:usual,stops:stops,text:text),live:live,done:done,changed:abs(v-usual)>0.0001,note:note)
     }
@@ -60,14 +61,14 @@ struct ThumbMenu:View {
     @ObservedObject var h:Helper
     @ObservedObject var c:Chat
     let quiet:Bool      // something else needs the place
-    let ai:()->Void,export:()->Void,library:()->Void,shape:()->Void,music:(Bool)->Void,words:()->Void,help:()->Void
+    let acts:Acts,kind:MenuKind
+    @ObservedObject var wheel:WheelHand
+    @AppStorage("wheelSize") private var size = WheelSize.middle
     @AppStorage("menuLeft") private var left = false
     @AppStorage("assistantClear") private var clear = 0.35
     @State private var tucked = false
     @State private var more = false
-    @State private var clearing = false
     @State private var kept = 0.0
-    @State private var now:String?
     @State private var said:String?
     @State private var hush:Task<Void,Never>?
     @State private var news = false
@@ -77,21 +78,41 @@ struct ThumbMenu:View {
             let most = max(5,min(10,Int((g.size.height-2*bend-(left ? cell:0))/cell)))
             ZStack(alignment:.topLeading) {
                 if !quiet {
-                    if tucked {tab(g.size)}
-                    else if clearing {
-                        ThumbScale(knobs:[.dial("Przezroczystość","circle.lefthalf.filled",clear,0...1,0.35,text:percent,live:{clear = $0}) {clear = $0}],now:$now,room:g.size,most:most,left:left,clear:clear,tuck:tuck) {clearing = false}
+                    if kind == .wheel {
+                        if let p = m.panel {if p.scaled {ThumbTool(m:m,panel:p,room:g.size,most:most,left:left,clear:clear,tuck:tuck,say:say,wheel:wheel,size:size).id(p).transition(.opacity)}}
+                        else if wheel.open {WheelDeeds(m:m,head:m.head,wheel:wheel,acts:acts,room:g.size,size:size,left:left,clear:clear,busy:c.busy,news:news || h.proposal != nil,say:say).transition(.scale(scale:0.75).combined(with:.opacity))}
+                        else if !m.playing {opener}
+                        WheelPad(wheel:wheel,on:m.panel.map{$0.scaled} ?? wheel.open,room:g.size)
                     }
+                    else if tucked {tab(g.size)}
                     else if let p = m.panel {if p.scaled {ThumbTool(m:m,panel:p,room:g.size,most:most,left:left,clear:clear,tuck:tuck,say:say).id(p)}}
-                    else {ThumbList(m:m,head:m.head,room:g.size,most:most,left:left,clear:clear,busy:c.busy,news:news || h.proposal != nil,more:$more,kept:$kept,tuck:tuck,say:say,ai:ai,export:export,library:library,shape:shape,music:music,words:words,help:help,veil:{clearing = true},hand:{left.toggle()})}
+                    else {ThumbList(m:m,head:m.head,room:g.size,most:most,left:left,clear:clear,busy:c.busy,news:news || h.proposal != nil,more:$more,kept:$kept,tuck:tuck,say:say,acts:acts)}
                 }
                 if let said {Text(said).font(.footnote).padding(.horizontal,14).padding(.vertical,9).background(.black.opacity(0.8),in:Capsule()).frame(maxWidth:.infinity).padding(.top,12).allowsHitTesting(false).transition(.opacity)}
             }.frame(width:g.size.width,height:g.size.height,alignment:.topLeading)
         }
-        .animation(.easeOut(duration:0.18),value:said).animation(.easeOut(duration:0.18),value:tucked)
+        .animation(.easeOut(duration:0.18),value:said).animation(.easeOut(duration:0.18),value:tucked).animation(.easeOut(duration:0.16),value:wheel.open)
         .onChange(of:c.busy) {was,now in if was,!now {news = true}}
         .onChange(of:quiet) {_,q in if q {news = false}}
-        .onChange(of:m.chosen) {more = false;tucked = false;clearing = false}
-        .onChange(of:m.panel) {more = false;tucked = false;clearing = false}
+        .onChange(of:m.chosen) {_,id in
+            more = false;tucked = false
+            // What was touched on the timeline shows its tools at once.
+            if kind == .wheel,!wheel.own {if id != nil,m.panel==nil {wheel.show(nil)} else {wheel.shut()}}
+        }
+        .onChange(of:m.panel) {more = false;tucked = false}
+        .onChange(of:m.playing) {_,p in if p,m.panel==nil {wheel.shut()}}
+        .onChange(of:quiet) {_,q in if q {wheel.shut()}}
+        .onAppear {m.touched = {[weak wheel,weak m] in if m?.panel==nil {wheel?.shut()}}}
+    }
+    // The wheel opens with a touch of the film. This sign says so, and shows that AI has an answer.
+    // Only a sign: the touch goes to the film under it, so the wheel can be led from here too.
+    private var opener:some View {
+        Image(systemName:"circle.hexagongrid.fill").font(.system(size:19)).foregroundStyle(Shade.copper).frame(width:40,height:40).background(.black.opacity(0.55),in:Circle())
+            .overlay(alignment:.topTrailing) {if news || h.proposal != nil {Circle().fill(Shade.gold).frame(width:11,height:11).overlay(Circle().stroke(.black,lineWidth:2))}}
+            .overlay {if c.busy {ProgressView().controlSize(.small).tint(.white)}}
+            .frame(width:52,height:52)
+            .accessibilityElement().accessibilityLabel("Otwórz menu").accessibilityAddTraits(.isButton).accessibilityAction {m.pause();wheel.show(nil)}
+            .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:left ? .bottomLeading:.bottomTrailing).padding(.horizontal,6).padding(.bottom,2).allowsHitTesting(false)
     }
     private func tuck() {tucked = true}
     private func say(_ t:String) {
@@ -109,9 +130,74 @@ struct ThumbMenu:View {
     }
 }
 
+// What the menus can do outside of the montage.
+struct Acts {let ai:()->Void,export:()->Void,library:()->Void,preset:()->Void,save:()->Void,shape:()->Void,music:(Bool)->Void,record:()->Void,sounds:()->Void,words:()->Void,help:()->Void,settings:()->Void}
+struct Deed {let name:String,icon:String;var off:String?,on = false;let act:()->Void}
+// The same tools for the column and for the wheel.
+@MainActor struct Deeds {
+    let m:Montage,t:Double,acts:Acts
+    private typealias Item = Deed
+    private var empty:Bool {m.project.clips.isEmpty}
+    private var none:String? {empty ? "Najpierw dodaj film":nil}
+    private var cut:String? {m.cuttable(t) == nil ? (empty ? none:"Ustaw kreskę w środku ujęcia"):nil}
+    var more:[Deed] {
+        [
+            Item(name:"Cięcia do rytmu",icon:"metronome",off:none) {m.choose(nil);m.open(.beat)},
+            Item(name:"Zapisz jako preset",icon:"star",off:none,act:acts.save),
+            Item(name:"Pasy kinowe",icon:"rectangle.compress.vertical",off:none) {m.addBars()},
+            Item(name:"Napisy z pliku SRT",icon:"captions.bubble",off:none,act:acts.words),
+            Item(name:"Format i klatki",icon:"rectangle.portrait.on.rectangle.portrait",act:acts.shape),
+            Item(name:"Menu",icon:"slider.horizontal.3",act:acts.settings),
+            Item(name:"Instrukcja",icon:"questionmark.circle",act:acts.help)
+        ]
+    }
+    func now(_ more:@escaping ()->Void)->[Deed] {
+        if let i = m.pick {
+            let c = m.project.clips[i],f = m.project.format
+            func tool(_ n:String,_ icon:String,_ p:Montage.Panel,_ on:Bool = false)->Item {Item(name:n,icon:icon,on:on) {m.open(p)}}
+            let all = [
+                Item(name:"Podziel",icon:"scissors",off:cut) {m.cut(.split)},Item(name:"Usuń",icon:"trash") {m.remove()},
+                tool("Ruch","arrow.up.left.and.down.right.magnifyingglass",.still,c.ends[f.rawValue] != nil),
+                tool("Kadr","crop",.frame,c.framing(f) != Framing() || c.ends[f.rawValue] != nil),
+                tool("Kolor","camera.filters",.colour,c.worn != nil || c.grade != Grade()),
+                tool("Efekty","sparkles",.effects,!c.tricks.isEmpty),
+                tool("Dźwięk","speaker.wave.2",.sound,c.volume != 1 || c.muted || c.fadeIn>0 || c.fadeOut>0 || c.wind>0),
+                tool("Prędkość","gauge.with.needle",.speed,!c.constant || c.speed != 1),
+                tool("Rozmycie","wind",.blur,c.blend>0 || c.rush>0 || c.rushEnd>0),
+                tool("Przejście","square.on.square.dashed",.join,c.join != nil),
+                tool("Stabilizacja","camera.metering.center.weighted",.steady,c.steady>0),
+                tool("Podział ekranu","rectangle.split.1x2",.split,!m.project.panes(over:c).isEmpty),
+                tool("Śledzenie","person.and.background.dotted",.follow,c.trail != nil),
+                tool("Usuń obiekt","eraser",.erase,!c.erased.isEmpty),
+                Item(name:"Początek tutaj",icon:"arrow.right.to.line",off:cut) {m.cut(.first)},Item(name:"Koniec tutaj",icon:"arrow.left.to.line",off:cut) {m.cut(.last)},
+                Item(name:"Powiel",icon:"plus.square.on.square") {m.double()},
+                Item(name:"W lewo",icon:"arrow.left",off:i==0 ? "To ujęcie jest już pierwsze":nil) {m.move(i,to:i-1)},
+                Item(name:"W prawo",icon:"arrow.right",off:i==m.project.clips.count-1 ? "To ujęcie jest już ostatnie":nil) {m.move(i,to:i+1)}
+            ]
+            // A photo has no sound and no speed.
+            let less = c.still ? ["Dźwięk","Prędkość","Rozmycie","Stabilizacja","Śledzenie","Usuń obiekt"]:["Ruch"]
+            return all.filter{!less.contains($0.name)}
+        }
+        if let id = m.chosen {
+            let bin = Item(name:"Usuń",icon:"trash") {m.remove()},kind = m.project.sort(id:id)
+            let out = m.layerCuttable(t) ? nil:kind == .sound ? "Ustaw kreskę w środku utworu":"Ustaw kreskę w środku obrazu"
+            let cuts = [Item(name:"Podziel",icon:"scissors",off:out) {m.cutLayer(.split)},Item(name:"Początek tutaj",icon:"arrow.right.to.line",off:out) {m.cutLayer(.first)},Item(name:"Koniec tutaj",icon:"arrow.left.to.line",off:out) {m.cutLayer(.last)}]
+            if kind == .title {return [Item(name:"Pisz",icon:"pencil") {m.open(.title);m.writing = id},Item(name:"Wygląd",icon:"textformat") {m.open(.title)},bin]}
+            if kind == .bars {return [Item(name:"Ustawienia",icon:"slider.horizontal.3") {m.open(.bars)},bin]}
+            if kind == .sound {return [Item(name:"Ustawienia",icon:"slider.horizontal.3") {m.open(.music)},Item(name:"Rytm",icon:"metronome") {m.open(.beat)}]+cuts+[Item(name:"Zmień utwór",icon:"arrow.triangle.2.circlepath") {acts.music(true)},bin]}
+            return cuts+[bin]
+        }
+        return [
+            Item(name:"Biblioteka",icon:"film.stack",act:acts.library),Item(name:"Preset",icon:"movieclapper",off:m.project.library.isEmpty ? "Najpierw dodaj film":nil,act:acts.preset),Item(name:"Podziel",icon:"scissors",off:cut) {m.cut(.split)},
+            Item(name:"Muzyka",icon:"music.note",off:none) {acts.music(false)},Item(name:"Napis",icon:"textformat",off:none) {m.addTitle()},
+            Item(name:"Kolor",icon:"camera.filters",off:none) {m.open(.colour)},Item(name:"Więcej",icon:"ellipsis",act:more)
+        ]
+    }
+}
+
 // MARK: signs
 private struct ThumbList:View {
-    struct Item {let name:String,icon:String;var off:String?,on = false;let act:()->Void}
+    typealias Item = Deed
     private struct Grip {let id = UUID(),base:Double;var y:Double,moved = false,held = false,edge = 0.0}
     @ObservedObject var m:Montage
     @ObservedObject var head:Playhead
@@ -119,8 +205,7 @@ private struct ThumbList:View {
     @Binding var more:Bool
     @Binding var kept:Double            // where the long list of a shot was left
     let tuck:()->Void,say:(String)->Void
-    let ai:()->Void,export:()->Void,library:()->Void,shape:()->Void,music:(Bool)->Void,words:()->Void,help:()->Void,veil:()->Void,hand:()->Void
-    @AppStorage("menuThumb") private var thumb = true
+    let acts:Acts
     @AppStorage("menuNamesShown") private var shown = 0
     @State private var grip:Grip?
     @State private var gone = false         // this touch has done its work
@@ -131,61 +216,14 @@ private struct ThumbList:View {
     @GestureState private var down = false
     private let wide = 52.0
 
-    private var middle:[Item] {
-        let empty = m.project.clips.isEmpty,none = empty ? "Najpierw dodaj film":nil
-        if more {return [
-            Item(name:"Cięcia do rytmu",icon:"metronome",off:none) {m.choose(nil);m.open(.beat)},
-            Item(name:"Pasy kinowe",icon:"rectangle.compress.vertical",off:none) {m.addBars()},
-            Item(name:"Napisy z pliku SRT",icon:"captions.bubble",off:none,act:words),
-            Item(name:"Format i klatki",icon:"rectangle.portrait.on.rectangle.portrait",act:shape),
-            Item(name:"Przezroczystość",icon:"circle.lefthalf.filled",act:veil),
-            Item(name:left ? "Prawa ręka":"Lewa ręka",icon:left ? "hand.point.right":"hand.point.left",act:hand),
-            Item(name:"Stary układ",icon:"rectangle.bottomthird.inset.filled") {thumb = false},
-            Item(name:"Instrukcja",icon:"questionmark.circle",act:help)
-        ]}
-        let cut = m.cuttable(head.t) == nil ? (empty ? none:"Ustaw kreskę w środku ujęcia"):nil
-        if let i = m.pick {
-            let c = m.project.clips[i],f = m.project.format
-            func t(_ n:String,_ icon:String,_ p:Montage.Panel,_ on:Bool = false)->Item {Item(name:n,icon:icon,on:on) {m.open(p)}}
-            return [
-                Item(name:"Podziel",icon:"scissors",off:cut) {m.cut(.split)},Item(name:"Usuń",icon:"trash") {m.remove()},
-                t("Kadr","crop",.frame,c.framing(f) != Framing() || c.ends[f.rawValue] != nil),
-                t("Kolor","camera.filters",.colour,c.worn != nil || c.grade != Grade()),
-                t("Efekty","sparkles",.effects,!c.tricks.isEmpty),
-                t("Dźwięk","speaker.wave.2",.sound,c.volume != 1 || c.muted || c.fadeIn>0 || c.fadeOut>0 || c.wind>0),
-                t("Prędkość","gauge.with.needle",.speed,!c.constant || c.speed != 1),
-                t("Rozmycie","wind",.blur,c.blend>0 || c.rush>0 || c.rushEnd>0),
-                t("Przejście","square.on.square.dashed",.join,c.join != nil),
-                t("Stabilizacja","camera.metering.center.weighted",.steady,c.steady>0),
-                t("Podział ekranu","rectangle.split.1x2",.split,!m.project.panes(over:c).isEmpty),
-                t("Śledzenie","person.and.background.dotted",.follow,c.trail != nil),
-                t("Usuń obiekt","eraser",.erase,!c.erased.isEmpty),
-                Item(name:"Początek tutaj",icon:"arrow.right.to.line",off:cut) {m.cut(.first)},Item(name:"Koniec tutaj",icon:"arrow.left.to.line",off:cut) {m.cut(.last)},
-                Item(name:"Powiel",icon:"plus.square.on.square") {m.double()},
-                Item(name:"W lewo",icon:"arrow.left",off:i==0 ? "To ujęcie jest już pierwsze":nil) {m.move(i,to:i-1)},
-                Item(name:"W prawo",icon:"arrow.right",off:i==m.project.clips.count-1 ? "To ujęcie jest już ostatnie":nil) {m.move(i,to:i+1)}
-            ]
-        }
-        if let id = m.chosen {
-            let bin = Item(name:"Usuń",icon:"trash") {m.remove()},kind = m.project.sort(id:id)
-            if kind == .title {return [Item(name:"Pisz",icon:"pencil") {m.open(.title);m.writing = id},Item(name:"Wygląd",icon:"textformat") {m.open(.title)},bin]}
-            if kind == .bars {return [Item(name:"Ustawienia",icon:"slider.horizontal.3") {m.open(.bars)},bin]}
-            if kind == .sound {return [Item(name:"Ustawienia",icon:"slider.horizontal.3") {m.open(.music)},Item(name:"Rytm",icon:"metronome") {m.open(.beat)},Item(name:"Zmień utwór",icon:"arrow.triangle.2.circlepath") {music(true)},bin]}
-            return [bin]
-        }
-        return [
-            Item(name:"Biblioteka",icon:"film.stack",act:library),Item(name:"Podziel",icon:"scissors",off:cut) {m.cut(.split)},
-            Item(name:"Muzyka",icon:"music.note",off:none) {music(false)},Item(name:"Napis",icon:"textformat",off:none) {m.addTitle()},
-            Item(name:"Kolor",icon:"camera.filters",off:none) {m.open(.colour)},Item(name:"Więcej",icon:"ellipsis") {more = true}
-        ]
-    }
+    private var middle:[Item] {let d = Deeds(m:m,t:head.t,acts:acts);return more ? d.more:d.now {more = true}}
     private var bottom:[Item] {
         if more {return [Item(name:"Wróć",icon:"chevron.down") {more = false}]}
-        let e = Item(name:"Eksport",icon:"square.and.arrow.up",off:m.project.clips.isEmpty ? "Najpierw dodaj film":nil,act:export)
+        let e = Item(name:"Eksport",icon:"square.and.arrow.up",off:m.project.clips.isEmpty ? "Najpierw dodaj film":nil,act:acts.export)
         return m.chosen==nil ? [e]:[Item(name:"Zamknij",icon:"xmark") {m.choose(nil)},e]
     }
     var body:some View {
-        let mid = middle,low = bottom,all = [Item(name:"Asystent AI",icon:"",act:ai)]+mid+low
+        let mid = middle,low = bottom,all = [Item(name:"Asystent AI",icon:"",act:acts.ai)]+mid+low
         let cells = min(all.count,most),seen = cells-1-low.count,spare = Double(mid.count-seen)*cell,at = min(spare,max(0,scroll))
         let tall = Double(cells)*cell+2*bend,top = room.height-tall+bend
         // The middle of every sign, or nothing when it is scrolled away.
@@ -250,7 +288,7 @@ private struct ThumbList:View {
             }
         }
         .frame(width:room.width,height:room.height,alignment:.topLeading)
-        .sensoryFeedback(.selection,trigger:over) {_,n in n != nil}
+        .onChange(of:over) {if over != nil {Feel.tick()}}
         .onAppear {scroll = m.pick==nil ? 0:kept;if shown<6 {shown += 1;names = true;hide(1800)}}
         .onChange(of:m.chosen) {was,_ in scroll = m.pick==nil ? 0:kept}
         .onChange(of:more) {scroll = 0;if more {names = true;hide(1800)}}
@@ -362,7 +400,7 @@ private struct ThumbScale:View {
             if knobs.count>1 {rail.frame(maxHeight:.infinity,alignment:.bottom)}
         }
         .frame(width:room.width,height:room.height,alignment:.topLeading)
-        .sensoryFeedback(.selection,trigger:tick)
+        .onChange(of:tick) {Feel.tick()}
     }
     private var tick:Int {
         guard let k = knob,let v = held else {return 0}
@@ -486,6 +524,8 @@ private struct ThumbScale:View {
 private struct ThumbTool:View {
     @ObservedObject var m:Montage
     let panel:Montage.Panel,room:CGSize,most:Int,left:Bool,clear:Double,tuck:()->Void,say:(String)->Void
+    var wheel:WheelHand?,size = WheelSize.middle        // or on the column
+    @StateObject private var shots = StyleShots()
     @State private var now:String?
     @State private var spot = Trick.Kind.snow
     @State private var varied = false
@@ -494,12 +534,45 @@ private struct ThumbTool:View {
     @State private var silent = false
     private var clip:Clip? {m.pick.map{m.project.clips[$0]}}
     var body:some View {
-        ThumbScale(knobs:knobs,now:$now,room:room,most:most,left:left,clear:clear,tuck:tuck) {m.closePanel()}
+        Group {
+            if let wheel {
+                WheelTool(wheel:wheel,title:name,knobs:round,now:$now,groups:panel == .effects ? clip.map(groups) ?? []:[],images:panel == .colour ? [shots.shots[""]]+Styles.built.map{shots.shots[$0.id]}:[],clearOf:words,room:room,size:size,left:left,clear:clear,playing:m.playing,still:{m.pause()}) {m.closePanel();wheel.open = true}
+                    .onAppear(perform:look).onChange(of:clip) {look()}
+            } else {ThumbScale(knobs:knobs,now:$now,room:room,most:most,left:left,clear:clear,tuck:tuck) {m.closePanel()}}
+        }
             .onAppear {if let t = clip?.tricks.last(where:{$0.kind.group != .person}) {spot = t.kind};if panel == .effects,m.project.layers.contains(where:{m.project.sort($0) == .muzyka}) {m.listen()}}
             .onChange(of:m.chosen) {varied = false}
             // An effect that was only tried goes away.
             .onChange(of:now) {m.live {_ in}}.onDisappear {m.live {_ in}}
             .task(id:clip?.path) {if let p = clip?.path,let x = try? await MediaCache.shared.get(p) {fps = x.fps;silent = x.audio==nil}}
+    }
+    private var name:String {switch panel {case .frame:"Kadr";case .effects:"Efekty";case .join:"Przejście";case .bars:"Pasy kinowe";default:""}}
+    // Where the chosen title lies, from the top of the film.
+    private var words:ClosedRange<Double>? {
+        guard panel == .title,let i = m.titled else {return nil}
+        let s = m.project.format.size,k = min(room.width/s.width,room.height/s.height),r = TitleArt.layout(m.project.titles[i],s).1,top = (room.height-s.height*k)/2
+        return top+(s.height-r.maxY)*k...top+(s.height-r.minY)*k
+    }
+    private func look() {if panel == .colour,let c = clip,let i = m.pick {shots.show(c,m.head.t-m.project.offset(i))}}
+    // On the column an effect is taken off with the button by its name.
+    private var round:[Knob] {
+        var k = knobs
+        if panel == .effects,let x = spot as Trick.Kind?,clip?.trick(x) != nil,k.count>1 {k.append(.act("Wyłącz") {m.edit {$0.tricks.removeAll{$0.kind==x}};now = nil})}
+        return k
+    }
+    private func groups(_ c:Clip)->[WheelGroup] {
+        let signs:[Trick.Group:String] = [.weather:"cloud.snow",.motion:"waveform.path",.accent:"bolt",.style:"film"]
+        return Trick.Group.allCases.filter{$0 != .person}.map{g in
+            WheelGroup(name:g.title,icon:signs[g] ?? "sparkles",all:Trick.Kind.allCases.filter{$0.group==g}.map{k in
+                Petal(name:k.title,icon:k.icon,on:c.trick(k) != nil,deep:true) {
+                    if c.trick(k)==nil {
+                        if c.tricks.count>=Trick.most {say("Ujęcie ma już \(Trick.most) efektów");return}
+                        m.edit {$0.setTrick(Trick(k))};replay()
+                    }
+                    spot = k;now = "Siła"
+                }
+            })
+        }
     }
     private var alone:Bool {m.project.clips.count<2}
     private func replay() {if let i = m.pick {m.pause();m.go(m.project.offset(i));m.play()}}
@@ -521,6 +594,7 @@ private struct ThumbTool:View {
         case .blur:return blur(c)
         case .join:return join(c)
         case .steady:return steady(c)
+        case .still:return still(c)
         default:return []
         }
     }
@@ -656,11 +730,21 @@ private struct ThumbTool:View {
         return [.list("Stabilizacja","camera.metering.center.weighted",levels,levels.min{abs($0.0-c.steady)<abs($1.0-c.steady)}?.0,note:near) {v in m.edit {$0.steady = v}},
             all("Ta sama stabilizacja") {$0.steady = c.steady}]
     }
+    private func still(_ c:Clip)->[Knob] {
+        let (d,p) = c.drifting(m.project.format)
+        var out:[Knob] = [.list("Ruch","arrow.up.left.and.down.right.magnifyingglass",Drift.allCases.map{($0,$0.rawValue)},d,live:{x in m.liveDrift(x,p)}) {x in m.drift(x,p);if x != .none {replay()}}]
+        if d != .none {out.append(.dial("Siła","chart.bar.fill",p,0.02...0.6,Drift.usual,text:percent,live:{v in m.liveDrift(d,v)}) {v in m.drift(d,v)})}
+        out.append(.dial("Czas","clock",min(15,c.length),0.3...15,Still.length,text:seconds) {v in m.hold(v)})
+        out.append(.act("Pokaż",replay))
+        out.append(.act("Różny na wszystkich",off:m.project.clips.filter{$0.still}.count<2) {m.driftAll();say("Każde zdjęcie rusza się inaczej")})
+        return out
+    }
     private func title(_ t:Title)->[Knob] {
         let id = t.id,faces = TitlePanel.faces
         return [
             .list("Czcionka","textformat",faces,t.font,faces:faces.map{$0.0},live:{f in m.liveTitle(id) {$0.font = f}}) {f in m.editTitle(id) {$0.font = f}},
             .list("Wygląd","a.square",Title.Look.allCases.map{($0,$0.title)},t.look,live:{v in m.liveTitle(id) {$0.look = v}}) {v in m.editTitle(id) {$0.look = v}},
+            .list("Animacja","sparkles",TitlePanel.moves,t.move) {v in m.move(id,v)},
             .dial("Wielkość","textformat.size",t.size,0.5...2,1,text:percent,live:{v in m.liveTitle(id) {$0.size = v}}) {v in m.editTitle(id) {$0.size = v}},
             .dial("Czas","clock",min(t.length,15),0.2...15,3,text:seconds) {v in m.editTitle(id) {$0.length = v}},
             .act("Pisz") {m.pause();m.writing = id},
@@ -677,5 +761,46 @@ private struct ThumbTool:View {
             .act("Pokaż") {if let s = m.project.shown(b) {m.go(max(0,s.from-0.3));m.play()}},
             .act("Na cały film") {m.change {p in p.bars.removeAll{$0.id != b.id};_ = try p.addBars(over:0,p.length,like:b)}}
         ]
+    }
+}
+
+// MARK: tools on the wheel
+private struct WheelDeeds:View {
+    @ObservedObject var m:Montage
+    @ObservedObject var head:Playhead
+    let wheel:WheelHand,acts:Acts,room:CGSize,size:WheelSize,left:Bool,clear:Double,busy:Bool,news:Bool,say:(String)->Void
+    var body:some View {
+        let (t,all) = fields
+        WheelList(wheel:wheel,title:t,slices:all,room:room,size:size,left:left,clear:clear,busy:busy,news:news,say:say) {m.choose(nil)}
+    }
+    // These open another wheel, so a longer touch goes there.
+    private static let deep:Set<String> = ["Kadr","Stabilizacja","Kolor","Efekty","Przejście","Ruch","Prędkość","Rozmycie","Dźwięk"]
+    private var fields:(String,[Petal]) {
+        let d = Deeds(m:m,t:head.t,acts:acts),now = d.now {},more = d.more,ai = Petal(name:"Asystent AI",icon:"",ai:true,act:acts.ai)
+        func one(_ n:String,_ as:String? = nil,_ tint:Petal.Tint = .plain,stay:Bool = false)->Petal? {(now.first{$0.name==n} ?? more.first{$0.name==n}).map{Petal(name:`as` ?? $0.name,icon:$0.icon,tint:tint,off:$0.off,changed:$0.on,stay:stay,deep:Self.deep.contains(n),act:$0.act)}}
+        func fan(_ n:String,_ icon:String,tint:Petal.Tint = .plain,_ s:[Petal?])->Petal? {let s = s.compactMap{$0};return s.isEmpty ? nil:Petal(name:n,icon:icon,tint:tint,changed:s.contains{$0.changed},sub:s)}
+        // Straight to one setting of a tool.
+        func set(_ n:String,_ icon:String,_ p:Montage.Panel,_ tint:Petal.Tint = .plain,_ short:String? = nil)->Petal {Petal(name:short ?? n,icon:icon,tint:tint,deep:true) {wheel.want = n;m.open(p)}}
+        let cuts = fan("Tnij","scissors",[one("Podziel"),one("Początek tutaj"),one("Koniec tutaj")])
+        if let i = m.pick {
+            let still = m.project.clips[i].still
+            return ("Ujęcie \(i+1)",[ai,cuts,fan("Kadr","crop",[one("Kadr"),one("Stabilizacja"),one("Podział ekranu"),one("Śledzenie")]),one("Kolor"),
+                fan("Efekty","sparkles",[one("Efekty"),one("Przejście"),one("Usuń obiekt")]),still ? one("Ruch"):fan("Tempo","gauge.with.needle",[one("Prędkość"),one("Rozmycie")]),one("Dźwięk",nil,.sound),
+                fan("Ujęcie","film",[one("Powiel"),one("W lewo",stay:true),one("W prawo",stay:true),one("Usuń")])].compactMap{$0})
+        }
+        if let id = m.chosen {
+            let bin = one("Usuń")
+            switch m.project.sort(id:id) {
+            case .title:return ("Napis",[ai,one("Pisz",nil,.words),set("Czcionka","textformat",.title,.words),set("Wygląd","a.square",.title,.words),set("Animacja","sparkles",.title,.words),set("Wielkość","textformat.size",.title,.words),set("Czas","clock",.title,.words),bin].compactMap{$0})
+            case .bars:return ("Pasy kinowe",[ai,set("Wysokość","rectangle.compress.vertical",.bars),set("Wsuwanie","arrow.up.right",.bars),set("Wysuwanie","arrow.down.right",.bars),bin].compactMap{$0})
+            case .sound:return ("Muzyka",[ai,set("Głośność","speaker.wave.2",.music,.sound),set("Narastanie","arrow.up.right",.music,.sound),set("Zanikanie","arrow.down.right",.music,.sound),cuts,one("Rytm",nil,.sound),one("Zmień utwór",nil,.sound),bin].compactMap{$0})
+            default:return ("Obraz",[ai,one("Podziel"),one("Początek tutaj"),one("Koniec tutaj"),bin].compactMap{$0})
+            }
+        }
+        let none = m.project.clips.isEmpty ? "Najpierw dodaj film":nil
+        return ("Zmora",[ai,one("Biblioteka"),fan("Preset","movieclapper",[one("Preset","Wybierz"),one("Zapisz jako preset","Zapisz swój")]),one("Podziel"),
+            fan("Muzyka","music.note",tint:.sound,[one("Muzyka","Dodaj utwór",.sound),Petal(name:"Dźwięki",icon:"waveform",tint:.sound,off:none,act:acts.sounds),Petal(name:"Nagraj z aplikacji",icon:"record.circle",tint:.sound,off:none,act:acts.record),one("Cięcia do rytmu",nil,.sound)]),
+            one("Napis",nil,.words),one("Kolor"),fan("Więcej","ellipsis",[one("Pasy kinowe"),one("Napisy z pliku SRT","Napisy SRT"),one("Format i klatki","Format"),one("Menu"),one("Instrukcja")]),
+            Petal(name:"Eksport",icon:"square.and.arrow.up",off:none,act:acts.export)].compactMap{$0})
     }
 }

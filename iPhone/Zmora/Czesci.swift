@@ -63,7 +63,9 @@ extension Project {
     }
     // Every beat known so far. Music keeps its place, so these stay when shots change.
     func pulse(_ found:[String:Beats.Found])->[Mark] {
-        (rhythm+layers.filter{l in sort(l) == .muzyka && !taps.contains{$0.path==l.clip.path}}.flatMap{l->[Mark] in
+        // What the user tapped wins over what was found in the music. Two rhythms at once fit nothing.
+        if !tapped.isEmpty {return rhythm}
+        return (rhythm+layers.filter{l in sort(l) == .muzyka}.flatMap{l->[Mark] in
             guard let f = found[l.clip.path],let (at,c) = visible(l) else {return []}
             return Project.marks(c,f).map{Mark(t:at+$0.t,strong:$0.strong)}
         }).sorted{$0.t<$1.t}
@@ -130,14 +132,13 @@ extension Montage {
     // MARK: rhythm
     var pulse:[Project.Mark] {project.pulse(beats)}
     func listen() {
-        for path in Set(project.layers.filter{project.sort($0) == .muzyka}.map{$0.clip.path}) where beats[path]==nil && !beating.contains(path) {
-            beating.insert(path)
-            Task {
-                do {let c = try await Movie.probeSound(URL(fileURLWithPath:path));beats[path] = try await Task.detached(priority:.userInitiated) {try await Beats.whole(c)}.value}
-                catch {beats[path] = .none(error.localizedDescription)}
-                beating.remove(path)
-            }
-        }
+        for path in Set(project.layers.filter{project.sort($0) == .muzyka}.map{$0.clip.path}) {hear(path)}
+    }
+    // However the tapping ends, what was tapped stays in the project.
+    func endTaps() {
+        guard let mine = tapping else {return}
+        tapping = nil;pause();guard mine.count>=2 else {return}
+        change {p in p.taps = [];for (n,t) in mine.enumerated() {p.tap(t,strong:n%4==0)};_ = p.evenTaps()}
     }
     func toBeat(strong:Bool)->String? {
         let all = pulse,some = all.contains{$0.strong} && strong ? all.filter{$0.strong}:all

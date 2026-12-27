@@ -345,7 +345,7 @@ public static class Tracker
 
     /// The largest person at a moment, in parts of the upright picture.
     public static Box? Person(Media m, double t) => People(m, [t])[0];
-    static List<Box?> People(Media m, IEnumerable<double> times)
+    internal static List<Box?> People(Media m, IEnumerable<double> times)
     {
         using var karta = new Karta();
         using var film = new Nagranie(karta, m.Path);

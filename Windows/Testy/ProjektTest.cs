@@ -182,9 +182,9 @@ static class ProjektTest
             Tricks = [new(Trik.Snow, 0.7) { Side = -0.5, Behind = true }, new(Trik.Flash, 1) { Hits = [0.25, 1] }]
         };
         file = At(@"projekty\barwny.lumora");
-        Projekt.Save(new Montage([clip]) with { Titles = [new Title("za", new(clip.Id, 0)) { Behind = true }] }, file);
+        Projekt.Save(new Montage([clip]) with { Titles = [new Title("za", new(clip.Id, 0)) { Behind = true, Spot = (0.25, 0.09) }] }, file);
         (back, unseen) = Projekt.Build(Projekt.Read(file), file);
-        Check.That(back.Clips[0] is var one && one.Grade == clip.Grade && one.GradeEnd == clip.GradeEnd && one.Worn == clip.Worn && one.Tricks == clip.Tricks && back.Titles.Single().Behind && unseen is [] && (int)Projekt.Read(file)["version"]! == 17, "kolor, styl i efekty po odczycie: " + File.ReadAllText(file));
+        Check.That(back.Clips[0] is var one && one.Grade == clip.Grade && one.GradeEnd == clip.GradeEnd && one.Worn == clip.Worn && one.Tricks == clip.Tricks && back.Titles.Single() is { Behind: true, Spot: (0.25, 0.09) } && unseen is [] && (int)Projekt.Read(file)["version"]! == 17, "kolor, styl i efekty po odczycie: " + File.ReadAllText(file));
         foreach (var bad in new[] { clip with { Tricks = [new(Trik.Snow, 0)] }, clip with { Tricks = [new(Trik.Flash, 1) { Hits = [1, 0.5] }] }, clip with { GradeEnd = new() }, clip with { Grade = look with { Gain = new(2, 0, 0) }, GradeEnd = null } })
         {
             Projekt.Save(new Montage([bad]), file);

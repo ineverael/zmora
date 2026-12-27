@@ -9,7 +9,7 @@ namespace Zmora.Rdzen;
 
 /// The .lumora file of Zmora for Mac. What this program does not know stays in the file untouched.
 /// The rules are those of Zrodla/Rdzen/Projekt.swift. A change there needs the same change here.
-public static class Projekt
+public static partial class Projekt
 {
     const int Newest = 18;
     static readonly string[] Shapes = Slot.Shapes, Fits = ["auto", "fill", "whole"], Passes = ["dissolve", "black", "white", "whip", "zoom", "spin", "glitch", "burn"];
@@ -92,7 +92,7 @@ public static class Projekt
                 if (!(start >= 0) || !(end - start >= 0.001) || volume is not (>= 0 and <= 2) || !(up >= 0) || !(down >= 0)) throw new FormatException();
                 if (main && !media.HasPicture) throw new Failure(Tr($"{media.Name} nie ma obrazu. To inny film."));
                 if (end > media.Duration + 0.05) throw new Failure(Tr($"{media.Name} jest krótszy niż użyte fragmenty. To inny plik."));
-                Join? join = c["join"] is JsonObject j ? new((Pass)Array.IndexOf(Passes, Text(j["kind"])), Number(j["length"])!.Value) : null;
+                Join? join = ReadJoin(c["join"]);
                 double speed = Number(c["speed"]) ?? 1, last = Number(c["speedEnd"]) ?? 1, steady = Number(c["steady"]) ?? 0;
                 ImmutableArray<Knot> knots = [.. Items(c, "knots").Select(k => new Knot(Number(k["at"])!.Value, Number(k["speed"])!.Value))];
                 double Part(string key, double usual = 0) => (Number(c[key]) ?? usual) is >= 0 and <= 1 and var v ? v : throw new FormatException();
@@ -100,10 +100,9 @@ public static class Projekt
                 if (join != null && (join.Kind < 0 || !join.Valid) || !Fast(speed) || !Fast(last) || knots.Length > Knot.Most || knots.Any(k => !Fast(k.Speed)) || knots.Zip(knots.Skip(1)).Any(k => k.First.At >= k.Second.At) || steady is not (>= 0 and <= 1)) throw new FormatException();
                 Grade grade = ReadGrade(c["grade"] as JsonObject, file, main ? unseen : []);
                 Grade? last2 = c["gradeEnd"] is JsonObject e ? ReadGrade(e, file, []) : null;
-                Worn? Dressed(JsonNode? n) => n is JsonObject w ? new(ReadStyle((JsonObject)w["style"]!, file)) { Strength = Number(w["strength"]) ?? 1 } : null;
-                var worn = Dressed(c["worn"]);
-                Many<SavedLook> looks = [.. Items(c, "looks").Select(l => new SavedLook(Text(l["name"])!, ReadGrade(l["from"] as JsonObject, file, []), l["to"] is JsonObject t ? ReadGrade(t, file, []) : null, Dressed(l["worn"])))];
-                Many<Trick> tricks = [.. Items(c, "tricks").Select(t => new Trick((Trik)Array.IndexOf(Trick.Keys, Text(t["kind"])), Number(t["power"])!.Value) { Side = Number(t["side"]) ?? 0, Behind = Yes(t["behind"]), Hits = [.. ((t["hits"] as JsonArray) ?? []).Select(h => Number(h)!.Value)] })];
+                var worn = ReadWorn(c["worn"], file);
+                Many<SavedLook> looks = [.. Items(c, "looks").Select(l => new SavedLook(Text(l["name"])!, ReadGrade(l["from"] as JsonObject, file, []), l["to"] is JsonObject t ? ReadGrade(t, file, []) : null, ReadWorn(l["worn"], file)))];
+                Many<Trick> tricks = [.. Items(c, "tricks").Select(ReadTrick)];
                 Many<Erase> erased = [.. Items(c, "erased").Select(ReadErase)];
                 if (erased.Count > Erase.Most || erased.Select(x => x.Id).Distinct().Count() != erased.Count) throw new FormatException();
                 if (last2 is { Valid: false } || last2?.Matches(grade) == false || worn is { Valid: false } || looks.Any(l => !l.Valid) || tricks.Any(t => t.Kind < 0)) throw new FormatException();
@@ -137,17 +136,10 @@ public static class Projekt
                 if (layers[^1].Duck is not (>= 0 and <= 1)) throw new FormatException();
             }
             if (layers.Select(l => l.Id).Distinct().Count() != layers.Count) throw new FormatException();
-            Pin ReadPin(JsonNode? p) => new(Guid.Parse(Text(p!["clip"])!), Number(p["src"])!.Value);
             List<Title> titles = [];
             foreach (var t in Items(doc, "titles"))
             {
-                int look = Array.IndexOf(Looks, Text(t["look"]) ?? Looks[0]), place = Array.IndexOf(Places, Text(t["place"]) ?? Places[2]);
-                if (look < 0 || place < 0) throw new FormatException();
-                titles.Add(new(Text(t["text"])!, ReadPin(t["pin"]))
-                {
-                    Id = Guid.Parse(Text(t["id"])!), Length = Number(t["length"])!.Value, Look = (TitleLook)look, Place = (TitlePlace)place, Size = Number(t["size"]) ?? 1, Gold = Yes(t["gold"]), Behind = Yes(t["behind"]), Soft = t["soft"] == null || Yes(t["soft"]), Rest = t
-                });
-                if (!titles[^1].Valid) throw new FormatException();
+                titles.Add(ReadTitle(t));
             }
             var marks = Items(doc, "marks").Select(m => new Marker(Text(m["name"])!, ReadPin(m["pin"])) { Id = Guid.Parse(Text(m["id"])!), Rest = m }).ToList();
             var bars = Items(doc, "bars").Select(b => new Bars(ReadPin(b["pin"]))
@@ -281,6 +273,38 @@ public static class Projekt
     {
         ["id"] = s.Id, ["name"] = s.Name, ["grade"] = WriteGrade(s.Grade), ["grey"] = s.Grey, ["effects"] = new JsonObject(Effects.All.Select(x => KeyValuePair.Create(x.Key, (JsonNode?)x.Get(s.Effects))))
     };
+
+    // MARK: parts that presets keep as well
+
+    static Pin ReadPin(JsonNode? p) => new(Guid.Parse(Text(p!["clip"])!), Number(p["src"])!.Value);
+    static JsonObject WritePin(Pin p) => new() { ["clip"] = Id(p.Clip), ["src"] = p.Source };
+    static Join? ReadJoin(JsonNode? n) => n is JsonObject j ? new((Pass)Array.IndexOf(Passes, Text(j["kind"])), Number(j["length"])!.Value) : null;
+    static JsonObject? Write(Join? j) => j is { } x ? new() { ["kind"] = Passes[(int)x.Kind], ["length"] = x.Length } : null;
+    static Worn? ReadWorn(JsonNode? n, string file) => n is JsonObject w ? new(ReadStyle((JsonObject)w["style"]!, file)) { Strength = Number(w["strength"]) ?? 1 } : null;
+    static JsonObject? Write(Worn? w) => w == null ? null : new() { ["style"] = Write(w.Style), ["strength"] = w.Strength };
+    static Trick ReadTrick(JsonObject t) => new Trick((Trik)Array.IndexOf(Trick.Keys, Text(t["kind"])), Number(t["power"])!.Value) { Side = Number(t["side"]) ?? 0, Behind = Yes(t["behind"]), Hits = [.. ((t["hits"] as JsonArray) ?? []).Select(h => Number(h)!.Value)] };
+    static JsonObject Write(Trick k) => new() { ["kind"] = Trick.Keys[(int)k.Kind], ["power"] = k.Power, ["side"] = k.Side, ["behind"] = k.Behind, ["hits"] = new JsonArray([.. k.Hits.Select(h => (JsonNode)h)]) };
+    static Title ReadTitle(JsonObject t)
+    {
+        int look = Array.IndexOf(Looks, Text(t["look"]) ?? Looks[0]), place = Array.IndexOf(Places, Text(t["place"]) ?? Places[2]);
+        if (look < 0 || place < 0) throw new FormatException();
+        var made = new Title(Text(t["text"])!, ReadPin(t["pin"]))
+        {
+            Id = Guid.Parse(Text(t["id"])!), Length = Number(t["length"])!.Value, Look = (TitleLook)look, Place = (TitlePlace)place, Size = Number(t["size"]) ?? 1, Gold = Yes(t["gold"]), Behind = Yes(t["behind"]), Soft = t["soft"] == null || Yes(t["soft"]), Rest = t,
+            Spot = Number(t["spotX"]) is { } right && Number(t["spotY"]) is { } down ? (right, down) : null
+        };
+        return Sound(made, made.Valid);
+    }
+    static JsonObject Write(Title t)
+    {
+        var o = Copy(t.Rest);
+        (o["id"], o["text"], o["pin"], o["length"]) = (Id(t.Id), t.Text, WritePin(t.Pin), t.Length);
+        (o["look"], o["place"], o["size"], o["gold"], o["soft"], o["behind"]) = (Looks[(int)t.Look], Places[(int)t.Place], t.Size, t.Gold, t.Soft, t.Behind);
+        o.Remove("spotX");
+        o.Remove("spotY");
+        if (t.Spot is { } spot) (o["spotX"], o["spotY"]) = spot;
+        return o;
+    }
 
     // MARK: packing
 
@@ -437,14 +461,7 @@ public static class Projekt
             o["duck"] = l.Duck;
             return o;
         })]);
-        JsonObject WritePin(Pin p) => new() { ["clip"] = Id(p.Clip), ["src"] = p.Source };
-        doc["titles"] = new JsonArray([.. m.Titles.Select(t =>
-        {
-            var o = Copy(t.Rest);
-            (o["id"], o["text"], o["pin"], o["length"]) = (Id(t.Id), t.Text, WritePin(t.Pin), t.Length);
-            (o["look"], o["place"], o["size"], o["gold"], o["soft"], o["behind"]) = (Looks[(int)t.Look], Places[(int)t.Place], t.Size, t.Gold, t.Soft, t.Behind);
-            return o;
-        })]);
+        doc["titles"] = new JsonArray([.. m.Titles.Select(Write)]);
         doc["marks"] = new JsonArray([.. m.Marks.Select(k =>
         {
             var o = Copy(k.Rest);
@@ -514,7 +531,7 @@ public static class Projekt
         (o["blend"], o["rush"], o["rushEnd"], o["rushX"], o["rushY"]) = (c.Blend, c.Rush, c.RushEnd, c.RushX, c.RushY);
         o["smooth"] = c.Smooth;
         o["knots"] = new JsonArray([.. c.Knots.Select(k => new JsonObject { ["at"] = k.At, ["speed"] = k.Speed })]);
-        Put(o, "join", c.Join is { } j ? new JsonObject { ["kind"] = Passes[(int)j.Kind], ["length"] = j.Length } : null);
+        Put(o, "join", Write(c.Join));
         o["frames"] = new JsonObject(c.Frames.Select(f => KeyValuePair.Create(f.Key, (JsonNode?)Write(f.Value))));
         o["ends"] = new JsonObject(c.Ends.Select(f => KeyValuePair.Create(f.Key, (JsonNode?)Write(f.Value))));
         o["spots"] = new JsonObject(c.Spots.Select(f => KeyValuePair.Create(f.Key, (JsonNode?)Write(f.Value))));
@@ -525,16 +542,15 @@ public static class Projekt
         o["grade"] = WriteGrade(c.Grade);
         // The Mac takes either a profile or the maker's table, and both ends of a changing colour built alike.
         Put(o, "gradeEnd", c.GradeEnd is { } end ? WriteGrade(end) : null);
-        static JsonObject? Dressed(Worn? w) => w == null ? null : new() { ["style"] = Write(w.Style), ["strength"] = w.Strength };
-        Put(o, "worn", Dressed(c.Worn));
+        Put(o, "worn", Write(c.Worn));
         o["looks"] = new JsonArray([.. c.Looks.Select(l =>
         {
             var x = new JsonObject { ["name"] = l.Name, ["from"] = WriteGrade(l.From) };
             if (l.To != null) x["to"] = WriteGrade(l.To);
-            if (Dressed(l.Worn) is { } w) x["worn"] = w;
+            if (Write(l.Worn) is { } w) x["worn"] = w;
             return x;
         })]);
-        o["tricks"] = new JsonArray([.. c.Tricks.Select(k => new JsonObject { ["kind"] = Trick.Keys[(int)k.Kind], ["power"] = k.Power, ["side"] = k.Side, ["behind"] = k.Behind, ["hits"] = new JsonArray([.. k.Hits.Select(h => (JsonNode)h)]) })]);
+        o["tricks"] = new JsonArray([.. c.Tricks.Select(Write)]);
         return o;
     }
 

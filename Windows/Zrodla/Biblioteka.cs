@@ -69,6 +69,7 @@ public sealed partial class Okno
         var now = (montage.Library, montage.Music, look, wide, playedSong);
         if (now.Equals(drawn)) return;
         drawn = now;
+        MeetPhotos();
         LibraryCount.Text = montage.Library.Count > 0 ? montage.Library.Count.ToString() : "";
         Films.Children.Clear();
         tiles.Clear();
@@ -426,8 +427,20 @@ public sealed partial class Okno
     {
         if (held is not { } m) return;
         var (a, b) = PartOf(m);
-        Try(x => (x.Insert(m, a, b, x.Clips.Count), needle));
+        Try(x => (Placed(x, m, a, b, x.Clips.Count), needle));
         Note(Tr($"Dodano do osi: {m.Name}, {Clock(b - a)}"));
+    }
+
+    /// A photo put on the axis by hand moves a little too, each one differently.
+    Montage Placed(Montage x, Media m, double a, double b, int at) => x.Insert(m, a, b, at).DriftOne(Math.Clamp(at, 0, x.Clips.Count), x.Clips.Count(c => c.Media.Still), MiddleOf);
+
+    /// Where the person is in a photo. Till that is known, a little above the middle.
+    (double, double) MiddleOf(Media m) => takes.GetValueOrDefault(m.Path) is [{ Middle: { } at }, ..] ? at : (0.5, 0.45);
+    async void MeetPhotos()
+    {
+        foreach (var m in montage.Library.Where(m => m.Still && !m.Missing && !takes.ContainsKey(m.Path)).ToList())
+            try { takes[m.Path] = await Oko.Survey(m); }
+            catch (Exception e) when (e is Failure or IOException or UnauthorizedAccessException or SharpGen.Runtime.SharpGenException) { }
     }
 
     /// Over the montage, from where the needle was left.

@@ -1,6 +1,6 @@
 <img src="Obrazy/baner-en.jpg" alt="Zmora for iPhone: the tool menu at the edge of the screen, under your thumb">
 
-<p align="center"><a href="../README-en.md"><b>Zmora for Mac</b></a> &nbsp;•&nbsp; <a href="#build-from-source"><b>Build from source</b></a> &nbsp;•&nbsp; <a href="README.md"><b>Polski</b></a></p>
+<p align="center"><a href="../README-en.md"><b>Zmora for Mac</b></a> &nbsp;•&nbsp; <a href="#build-from-source"><b>Build from source</b></a> &nbsp;•&nbsp; <a href="CHANGES.md"><b>Changes</b></a> &nbsp;•&nbsp; <a href="README.md"><b>Polski</b></a></p>
 
 **Film it, edit it and share it, without sitting down at a computer.** Pick the best pieces, arrange them to music, add a look and a title, and the finished reel lands in Photos. You do it all with one thumb, with the film in the middle of the screen.
 
@@ -16,6 +16,8 @@ Editing works without the internet. Your original videos stay untouched.
 
 The film takes the middle of the screen, and the tools sit at its edge. Hold your thumb to see the names, slide to the one you want and let go. You change values on a scale, with one finger. The menu can also move to the left side.
 
+Prefer a wheel? Turn on the round menu, which opens under your thumb and leads on in one move. You can also keep the ordinary layout.
+
 <br>
 
 ## Say what to change
@@ -27,6 +29,12 @@ The AI assistant lies over your edit, so you always see the film. It shows what 
 > “Match the colors of all clips” &nbsp;•&nbsp; “Make a short reel out of this” &nbsp;•&nbsp; “Speed up the beginning”
 
 You need your own Claude or OpenAI API key. The rest of the app works without it.
+
+<br>
+
+## A reel from a preset
+
+Choose videos and photos, music and a preset, such as FPV, Zjazd (downhill), Drop or Wspomnienia (memories). Zmora arranges the film to the beat, and you change the shots, the pace and the look, or save a preset of your own. It works without AI and without the internet.
 
 <br>
 
@@ -46,12 +54,14 @@ Pick the best pieces in the library, arrange them to music on the timeline and s
 
 | | |
 |---|---|
-| **Editing** | Dragging, overlays, split screen, transitions, titles and SRT files |
+| **Editing** | Videos, photos and Live Photos, overlays, split screen, transitions |
+| **Titles** | Entrance animations, a choice of fonts, typing on the picture, SRT files |
 | **Motion** | Speed, blur, stabilization, object tracking |
 | **Color** | Ready looks, exposure, contrast, color and profiles for LOG footage |
 | **Effects** | Snow, rain, fog, lightning, glitch and more |
 | **Cleaning up the frame** | Remove an object you mark |
-| **Sound** | Music from a file or from a video, cuts on the beat, music that ducks under speech |
+| **Music** | From a file, from a video or recorded from another app, your own song library with the tempo in the name, cuts on the beat, music that ducks under speech |
+| **Sounds** | 25 recordings in the app: whooshes, hits, bike and drone |
 | **Export** | Instagram, 1080p and 4K with a choice of quality, even loudness |
 
 <br>
@@ -70,7 +80,7 @@ You need a Mac with a current Xcode and an Apple account. A free one is enough, 
 
 1. Get the code: `git clone https://github.com/ineverael/zmora.git`
 2. Open `iPhone/Zmora.xcodeproj` in Xcode.
-3. In “Signing & Capabilities”, choose your account and change the “Bundle Identifier” to your own.
+3. In “Signing & Capabilities”, choose your account and keep “App Groups” on. In the “Build Settings” of the project, change `ZMORA_ID` to an identifier of your own.
 4. Connect your iPhone, choose it at the top and press ⌘R.
 
 ---

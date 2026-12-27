@@ -13,7 +13,7 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Grid Padding="14,8" ColumnSpacing="8" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+        <Grid x:Name="TopBar" Padding="14,8" ColumnSpacing="8" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
@@ -75,7 +75,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- Library -->
-            <Grid Padding="12,10,6,10" RowSpacing="8">
+            <Grid x:Name="LibraryPanel" Padding="12,10,6,10" RowSpacing="8">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
@@ -253,8 +253,19 @@
             </Grid>
             <z:Kant x:Name="InspectorEdge" Grid.Column="3"/>
 
+            <!-- Presets, in the place of the library and the inspector -->
+            <Grid x:Name="PresetCards" Padding="12,10,6,10" RowSpacing="8" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <TextBlock Text="PRESETY" Style="{StaticResource Heading}"/>
+                <ScrollViewer Grid.Row="1"><StackPanel x:Name="CardList" Spacing="10" Padding="0,0,10,0"/></ScrollViewer>
+            </Grid>
+            <ScrollViewer x:Name="PresetOptions" Grid.Column="4" Visibility="Collapsed"><StackPanel x:Name="Options" Padding="12,10,14,14" Spacing="8"/></ScrollViewer>
+
             <!-- Inspector -->
-            <Grid Grid.Column="4">
+            <Grid x:Name="InspectorPanel" Grid.Column="4">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
@@ -266,19 +277,21 @@
 
         <z:Kant x:Name="AxisEdge" Grid.Row="3" Upright="False"/>
 
+        <Grid x:Name="PresetFoot" Grid.Row="4" Padding="14,10,14,14" RowSpacing="10" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Visibility="Collapsed"/>
+
         <!-- Axis -->
-        <Grid Grid.Row="4" Padding="14,4,14,10" RowSpacing="9">
+        <Grid x:Name="AxisPanel" Grid.Row="4" Padding="14,4,14,10" RowSpacing="9">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition x:Name="AxisRow" Height="190"/>
             </Grid.RowDefinitions>
-            <Grid>
+            <Grid x:Name="AxisBar" SizeChanged="AxisBarSized">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                    <TextBlock Text="OŚ CZASU" Style="{StaticResource Heading}"/>
+                <StackPanel x:Name="AxisKeys" Orientation="Horizontal" Spacing="10">
+                    <TextBlock x:Name="AxisHeading" Text="OŚ CZASU" Style="{StaticResource Heading}"/>
                     <DropDownButton x:Name="AddButton" Content="Dodaj">
                         <DropDownButton.Flyout>
                             <MenuFlyout Opening="AddOpening">
@@ -291,10 +304,13 @@
                             </MenuFlyout>
                         </DropDownButton.Flyout>
                     </DropDownButton>
+                    <Button x:Name="PresetButton" Content="Presety…" Click="OpenPresets" ToolTipService.ToolTip="Ułóż cały film z biblioteki według gotowego przepisu"/>
+                    <Button x:Name="OthersButton" Content="Inne ujęcia" Click="OthersPressed" Visibility="Collapsed" ToolTipService.ToolTip="Te same cięcia, ale inne miejsca z nagrań"/>
+                    <Button x:Name="StarButton" Click="SavePreset" Visibility="Collapsed" AutomationProperties.Name="Zapisz jako preset" ToolTipService.ToolTip="Zapisz ten montaż jako własny preset"><FontIcon Glyph="&#xE734;" FontSize="13"/></Button>
                     <Button x:Name="RhythmButton" Content="Rytm…" Click="OpenRhythm" ToolTipService.ToolTip="Wystukaj rytm albo włącz metronom"/>
                     <ToggleButton x:Name="BeatsSwitch" Content="Uderzenia" Style="{StaticResource Switch}" Click="BeatsPressed" Visibility="Collapsed" ToolTipService.ToolTip="Zmierz rytm muzyki i pokaż uderzenia. Krawędzie ujęć przyciągają się do kresek."/>
                     <ProgressRing x:Name="BeatsWork" Width="16" Height="16" IsActive="False" Visibility="Collapsed" AutomationProperties.Name="Mierzę rytm"/>
-                    <ToggleButton x:Name="Skimmer" Content="Podgląd pod kursorem" IsChecked="True" Style="{StaticResource Switch}" ToolTipService.ToolTip="Podgląd pokazuje klatkę pod kursorem. Głowica zostaje na miejscu."/>
+                    <ToggleButton x:Name="Skimmer" Content="Podgląd pod kursorem" AutomationProperties.Name="Podgląd pod kursorem" IsChecked="True" Style="{StaticResource Switch}" ToolTipService.ToolTip="Podgląd pokazuje klatkę pod kursorem. Głowica zostaje na miejscu."/>
                     <Button Style="{StaticResource Lamp}" Width="20" Height="24" Click="WholeFilm" AutomationProperties.Name="Pokaż cały film na szerokość osi" ToolTipService.ToolTip="Pokaż cały film na szerokość osi"><FontIcon Glyph="&#xE9A6;" FontSize="12" Foreground="{StaticResource Faint}"/></Button>
                     <Slider x:Name="Zoom" Width="110" Minimum="0" Maximum="1" StepFrequency="0.002" SmallChange="0.02" IsThumbToolTipEnabled="False" VerticalAlignment="Center" Margin="0,-6" ValueChanged="Zoomed" AutomationProperties.Name="Powiększenie osi"/>
                     <StackPanel x:Name="ToolKeys" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
@@ -344,7 +360,7 @@
         <!-- Over the preview, so that a message does not move the window. -->
         <Border Grid.Row="2" Background="#262626" CornerRadius="6" VerticalAlignment="Top" HorizontalAlignment="Center" MaxWidth="760" Margin="20,12"><InfoBar x:Name="Info"/></Border>
 
-        <Grid Grid.Row="5" Padding="14,4" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
+        <Grid x:Name="StatusBar" Grid.Row="5" Padding="14,4" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
             <TextBlock x:Name="About" VerticalAlignment="Center" Style="{StaticResource Small}" FontSize="11"/>
             <StackPanel x:Name="Legend" Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center"/>
             <StackPanel Orientation="Horizontal" Spacing="16" HorizontalAlignment="Right">

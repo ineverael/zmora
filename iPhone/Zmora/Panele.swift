@@ -38,7 +38,7 @@ struct Choice<X:Hashable>:View {
         HStack(spacing:6) {
             ForEach(all,id:\.0) {x,n in
                 let on = x==now
-                Button {pick(x)} label:{Text(n).font(.subheadline.weight(.semibold)).lineLimit(lines).multilineTextAlignment(.center).minimumScaleFactor(0.7).frame(maxWidth:.infinity,minHeight:lines>1 ? 52:38).background(on ? Shade.glow:Shade.card,in:RoundedRectangle(cornerRadius:10)).overlay(RoundedRectangle(cornerRadius:10).stroke(on ? Shade.copper:.clear,lineWidth:1.5)).contentShape(Rectangle())}
+                Button {pick(x)} label:{Text(n).font(.subheadline.weight(.semibold)).lineLimit(lines).multilineTextAlignment(.center).minimumScaleFactor(0.7).padding(.horizontal,4).frame(maxWidth:.infinity,minHeight:lines>1 ? 52:38).background(on ? Shade.glow:Shade.card,in:RoundedRectangle(cornerRadius:10)).overlay(RoundedRectangle(cornerRadius:10).stroke(on ? Shade.copper:.clear,lineWidth:1.5)).contentShape(Rectangle())}
                     .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected:[])
             }
         }
@@ -115,6 +115,7 @@ struct PanelView:View {
                     case .title:if let i = m.titled {TitlePanel(m:m,title:m.project.titles[i]).id(m.project.titles[i].id)}
                     case .bars:if let i = m.barred {BarsPanel(m:m,bars:m.project.bars[i])}
                     case .beat:BeatPanel(m:m,head:m.head)
+                    case .still:if let i = m.pick {StillPanel(m:m,clip:m.project.clips[i])}
                     }
                 }.padding(.horizontal,over ? 10:16).padding(.bottom,6).onGeometryChange(for:Double.self) {$0.size.height} action:{tall = $0}
             // As low as its content, so more of the film is seen.
@@ -135,7 +136,7 @@ struct PanelView:View {
             if over {ForEach(subviews:all()) {$0.padding(.horizontal,6).frame(maxWidth:.infinity,alignment:.leading).background(.black.opacity(under),in:RoundedRectangle(cornerRadius:10))}} else {all()}
         }
     }
-    private var title:String {switch panel {case .frame:"Kadr";case .sound:"Dźwięk ujęcia";case .music:"Muzyka";case .colour:"Kolor";case .effects:"Efekty";case .blur:"Rozmycie ruchu";case .speed:"Prędkość";case .join:"Przejście";case .steady:"Stabilizacja";case .split:"Podział ekranu";case .follow:"Śledzenie";case .erase:"Usuń obiekt";case .title:"Napis";case .bars:"Pasy kinowe";case .beat:"Cięcia do rytmu"}}
+    private var title:String {switch panel {case .still:"Ruch zdjęcia";case .frame:"Kadr";case .sound:"Dźwięk ujęcia";case .music:"Muzyka";case .colour:"Kolor";case .effects:"Efekty";case .blur:"Rozmycie ruchu";case .speed:"Prędkość";case .join:"Przejście";case .steady:"Stabilizacja";case .split:"Podział ekranu";case .follow:"Śledzenie";case .erase:"Usuń obiekt";case .title:"Napis";case .bars:"Pasy kinowe";case .beat:"Cięcia do rytmu"}}
 }
 
 // MARK: frame
@@ -300,7 +301,7 @@ private struct SpeedPanel:View {
         work = Task.detached(priority:.utility) {[weak self] in
             try? await Task.sleep(for:.milliseconds(200))
             guard !Task.isCancelled,let m = try? await MediaCache.shared.get(c.path) else {return}
-            let g = AVAssetImageGenerator(asset:m.asset);g.maximumSize = CGSize(width:150,height:150);g.appliesPreferredTrackTransform = true
+            let g = AVAssetImageGenerator(asset:m.asset);g.maximumSize = CGSize(width:220,height:220);g.appliesPreferredTrackTransform = true
             guard let i = try? await g.image(at:time(at)).image else {return}
             for s in [nil]+Styles.built.map({Optional($0)}) {
                 guard !Task.isCancelled,let made = StyleShots.draw(i,c.grade,s) else {return}
@@ -309,7 +310,7 @@ private struct SpeedPanel:View {
         }
     }
     private func put(_ id:String,_ i:CGImage,_ k:String) {if k==key {shots[id] = UIImage(cgImage:i)}}
-    private nonisolated static func draw(_ i:CGImage,_ grade:Grade,_ s:Style?)->CGImage? {
+    nonisolated static func draw(_ i:CGImage,_ grade:Grade,_ s:Style?)->CGImage? {
         let w = i.width,h = i.height;var p = [UInt8](repeating:0,count:w*h*4)
         return p.withUnsafeMutableBytes {b->CGImage? in
             guard let ctx = CGContext(data:b.baseAddress,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue) else {return nil}

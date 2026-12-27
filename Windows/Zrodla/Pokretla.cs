@@ -81,7 +81,7 @@ sealed partial class Segments : Grid
         }
         Mark(chosen, small);
     }
-    void Mark(int chosen, bool small)
+    public void Mark(int chosen, bool small = true)
     {
         for (var i = 0; i < all.Length; i++)
         {

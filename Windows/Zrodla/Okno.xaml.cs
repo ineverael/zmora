@@ -40,7 +40,7 @@ public sealed partial class Okno : Window
     Task exportWork = Task.CompletedTask;
 
     /// Where the needle stands.
-    double Position => skimming || Source != null ? needle : player?.Position ?? 0;
+    double Position => skimming || Source != null || Cooking ? needle : player?.Position ?? 0;
 
     public Okno()
     {
@@ -95,6 +95,7 @@ public sealed partial class Okno : Window
             player?.Dispose();
         };
         Zyroskop.Folder = System.IO.Path.Combine(Store, "zyroskop");
+        Oko.Folder = System.IO.Path.Combine(Store, "Oceny");
         Zyroskop.Ready += GyroTold;
         Quiet.On = notes["spokojne"] != null;
         PrepareProxies();
@@ -164,6 +165,24 @@ public sealed partial class Okno : Window
     /// A photo goes to the axis as a film that stands still.
     static string Ready(string path) => Still.Photo(path) ? Still.Make(path, Path.Combine(Store, "Obrazy")) : path;
 
+    /// An iPhone gives a Live Photo as two files. The user says which of them to take, and nothing means neither.
+    async Task<string[]?> Living(string[] paths)
+    {
+        static bool Brief(string p)
+        {
+            try { return File.Exists(p) && Nagranie.Probe(p) is { HasPicture: true, Duration: < 6 }; }
+            catch (Failure) { return false; }
+        }
+        var pairs = await Task.Run(() => Still.Living(paths, Brief));
+        if (pairs.Count == 0) return paths;
+        var answer = await Ask(new ContentDialog
+        {
+            Title = "Live Photos", PrimaryButtonText = Tr("Dodaj jako zdjęcia"), SecondaryButtonText = Tr("Dodaj jako filmy"), CloseButtonText = Tr("Anuluj"), DefaultButton = ContentDialogButton.Primary,
+            Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = Tr($"Zdjęcia z krótkim filmem obok: {pairs.Count}. Zdjęcie jest ostrzejsze, a film trwa około 3 sekund i ma dźwięk.") }
+        });
+        return answer == ContentDialogResult.None ? null : Still.Settle(paths, pairs, answer == ContentDialogResult.Secondary);
+    }
+
     /// Gives what could be read. Files only fill the library, nothing jumps onto the axis.
     async Task<List<Media>> Import(string[] paths, bool music = false)
     {
@@ -171,6 +190,11 @@ public sealed partial class Okno : Window
         if (player == null || paths.Length == 0 || !ImportButton.IsEnabled) return found;
         List<string> bad = [];
         ImportButton.IsEnabled = false;
+        if (!music && await Living(paths) is var settled)
+        {
+            if (settled == null) { ImportButton.IsEnabled = true; return found; }
+            paths = settled;
+        }
         foreach (var path in paths)
         {
             try
@@ -248,7 +272,7 @@ public sealed partial class Okno : Window
             if (picked.Count < 2) picked = [];
         }
         needle = Math.Clamp(at, 0, Math.Max(0, m.Length));
-        if (Source == null && player != null)
+        if (Source == null && player != null && !Cooking)
         {
             skimming = false;
             if (!same) player.Load(m, at);
@@ -293,7 +317,7 @@ public sealed partial class Okno : Window
         });
         if (answer != ContentDialogResult.Primary) return null;
         var text = name.Text.Trim();
-        return (fresh && suit.IsOn ? was : was with { Suit = false, Shape = (Shape)shape.SelectedIndex, Fps = fps.SelectedIndex == 1 ? 60 : 30, Four = four.SelectedIndex == 1 }) with { Name = text == "" ? null : text };
+        return (fresh && suit.IsOn ? was : was.Reshaped((Shape)shape.SelectedIndex, MiddleOf) with { Suit = false, Fps = fps.SelectedIndex == 1 ? 60 : 30, Four = four.SelectedIndex == 1 }) with { Name = text == "" ? null : text };
     }
 
     /// One question at a time.
@@ -441,7 +465,7 @@ public sealed partial class Okno : Window
     }
 
     void FpsChosen(object sender, RoutedEventArgs e) => Edit(montage with { Fps = int.Parse((string)((FrameworkElement)sender).Tag), Suit = false }, free: true);
-    void ShapeChosen(object sender, RoutedEventArgs e) => Edit(montage with { Shape = (Shape)int.Parse((string)((FrameworkElement)sender).Tag), Suit = false }, free: true);
+    void ShapeChosen(object sender, RoutedEventArgs e) => Edit(montage.Reshaped((Shape)int.Parse((string)((FrameworkElement)sender).Tag), MiddleOf) with { Suit = false }, free: true);
 
     // MARK: cutting
 
@@ -493,6 +517,7 @@ public sealed partial class Okno : Window
         ShowHint();
         if (beatsOn) MeasureBeats();
         ShowRhythm();
+        ShowLaid();
         DrawAxis();
         ShowInspector();
         if (!any) Note(montage.Layers.Count > 0 ? Tr("Muzyka czeka na osi. Dodaj ujęcia z biblioteki.") : montage.Library.Count > 0 ? Tr("Oś jest pusta. Wybierz fragment w bibliotece.") : "");
@@ -503,7 +528,7 @@ public sealed partial class Okno : Window
 
     void ShowHint()
     {
-        Hint.Visibility = montage.Clips.Count > 0 || Source != null ? Visibility.Collapsed : Visibility.Visible;
+        Hint.Visibility = montage.Clips.Count > 0 || Source != null || Cooking ? Visibility.Collapsed : Visibility.Visible;
         HintTitle.Text = montage.Library.Count > 0 ? Tr("Oś jest pusta") : Tr("Twój pierwszy montaż");
         HintButton.Visibility = montage.Library.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -529,6 +554,7 @@ public sealed partial class Okno : Window
         var name = (montage.Name ?? Tr("Nowy montaż")) + (montage == saved ? "" : "  •");
         if (NameText.Text != name) (NameText.Text, Title) = (name, name + " – Zmora");
         if (!ReferenceEquals(montage, kept) && Environment.TickCount64 - keptAt > 1000) KeepNow();
+        if (player != null && Cooking) { FollowPreset(); return; }
         CheckProposal();
         if (player == null) return;
         CheckTapping();
@@ -596,6 +622,7 @@ public sealed partial class Okno : Window
 
     void KeyPressed(object sender, KeyRoutedEventArgs e)
     {
+        if (Cooking) { e.Handled = PresetKey(e.Key); return; }
         if (TapKey(e.Key, e.KeyStatus.WasKeyDown)) { e.Handled = true; return; }
         var focus = FocusManager.GetFocusedElement(Root.XamlRoot);
         bool ctrl = Look.Down(VirtualKey.Control), shift = Look.Down(VirtualKey.Shift), typing = Typing, any = montage.Clips.Count > 0;

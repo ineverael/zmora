@@ -69,6 +69,8 @@ static class OsobaTest
                     }
                 return (on / i, off / j);
             }
+            var rated = Oko.Rated(clip.Media);
+            Check.That(rated.All(k => k.People == 1 && k.Middle is { } c && Math.Abs(c.X - Middle((int)((k.From + (k.To - k.From) * 0.45) * Fps)) / W) < 0.05), "osoba w ocenie: " + string.Join(" ", rated.Select(k => k.Middle)));
             var was = Shot();
             foreach (var (name, all) in new (string, Trick)[] { ("rozmyte tło", new(Trik.Soft, 1)), ("kolorowa osoba", new(Trik.Solo, 1)), ("śnieg za osobą", new(Trik.Snow, 1) { Behind = true }), ("mgła za osobą", new(Trik.Fog, 1) { Behind = true }) })
             {
