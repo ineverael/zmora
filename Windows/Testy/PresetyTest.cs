@@ -31,6 +31,7 @@ static class PresetyTest
         Pairs();
         Entry();
         Rated();
+        Taught();
         Console.WriteLine($"OK   presety: {Formula.Built.Count}, wyglądów {Vibe.All.Count}");
     }
 
@@ -83,6 +84,22 @@ static class PresetyTest
         }
         var (x, y) = Drift.Right.Frames(0.18, Photo("b", 4000, 1500), (0.5, 0.5), box);
         Check.That(x.X < y.X && Same(x.Zoom, 1.18) && Same(Drifting.Power(4), 0.18), $"w prawo {x} {y}");
+        // Chosen by hand: what was set is read back, also for a photo shown whole, and a new shape of the film keeps the movement.
+        foreach (var fit in new[] { Fit.Fill, Fit.Whole })
+        foreach (var d in Enum.GetValues<Drift>().Select(d => (Drift?)d).Append(null))
+        {
+            Slot s = new(Shape.Wide, null);
+            var c = new Clip(p, new()) { Start = 300, End = 304 }.Moved(d, 0.3, (0.5, 0.45), s, fit);
+            Check.That(c.Movement(s) is var (got, much) && got == d && (d == null || Same(much, 0.3)), $"ruch {d} {fit} → {c.Movement(s)}");
+            var tall = (With(p) with { Clips = [c] }).Reshaped(Shape.Tall, _ => (0.5, 0.45));
+            Check.That(tall.Shape == Shape.Tall && tall.Clips[0].Movement(new(Shape.Tall, null)).Drift == d && tall.Reshaped(Shape.Wide, _ => (0, 0)).Clips[0] == tall.Clips[0], $"ruch {d} w pionie");
+        }
+        var row = (With(p) with { Clips = [.. Enumerable.Range(0, 4).Select(_ => new Clip(p, new()) { Start = 300, End = 304 }), new Clip(Film("f", 5), new())] }).DriftAll(_ => (0.5, 0.45));
+        Check.That(row.Clips.Take(4).Select(c => c.Movement(new(Shape.Wide, null)).Drift).SequenceEqual([Drift.Closer, Drift.Up, Drift.Away, Drift.Down]) && row.Clips[4].Ends.IsEmpty, "różny ruch na zdjęciach");
+
+        string[] files = [@"C:\ą\IMG_1.HEIC", @"C:\ą\img_1.MOV", @"C:\ą\IMG_2.jpg", @"C:\ą\IMG_3.JPG", @"C:\ą\film.mov"];
+        var pairs = Still.Living(files, f => !f.Contains("IMG_3"));
+        Check.That(pairs.Count == 2 && Still.Settle(files, pairs, false).SequenceEqual([files[0], files[2], files[3], files[4]]) && Still.Settle(files, pairs, true) is [var one, var two, _, _] && one.EndsWith("IMG_1.mov") && two.EndsWith("IMG_2.mov"), "Live Photos");
         Check.That(Vibe.All.Count == 11 && Formula.Built.All(f => f.Look == null || Vibe.Find(f.Look) != null) && Vibe.All.All(v => v.Worn?.Valid != false && v.Tricks.All(t => t.Valid)), "wyglądy");
     }
 
@@ -139,6 +156,48 @@ static class PresetyTest
         var pauses = d.Holds.Select(h => h.Clip).ToHashSet();
         var shown = d.Montage.Clips.Select(c => d.Montage.Layers.Where(l => l.Anchor == c.Id && l.Pane != null).Select(l => l.Clip).DefaultIfEmpty(c).Where(x => x.Media.Still && !pauses.Contains(x.Id)).Select(x => x.Media.Path).ToList()).ToList();
         return shown.Any(s => s.Distinct().Count() < s.Count) || shown.Zip(shown.Skip(1)).Any(p => p.First.Intersect(p.Second).Any());
+    }
+
+    /// A montage saved as a preset: the same after reading, without a trace of the files, and a new film follows it.
+    static void Taught()
+    {
+        var home = With(Film("a", 200), Film("tajny lot", 200));
+        var rhythm = Pulse(0.5);
+        var was = new Cook(home, Of("drop"), new() { Preset = "drop", Song = song.Path }) { Found = rhythm }.Make();
+        var m = was.Montage.AddTitle("Szczyt", 3, 2, out _).AddBars(0, out _);
+        var maps = new Grade { Contrast = 0.3, LutPath = "/C:/tajne/a.cube", Masks = [Mask.Fresh(true)] };
+        m = m with
+        {
+            Clips = [.. m.Clips.Select((c, i) => i switch
+            {
+                1 => c with { Worn = null, Grade = maps, Tricks = [new(Trik.Punch, 0.5) { Hits = [c.Start + 0.2, c.End + 5] }, new(Trik.Flash, 0.5) { Hits = [c.End + 1] }] },
+                _ when i == m.Clips.Count - 1 => c with { Speed = 2, SpeedEnd = 0.5, Knots = [new(c.Start + c.Span / 4, 1)], Volume = 0.4 },
+                _ => c
+            })]
+        };
+        var folder = Path.Combine(Path.GetTempPath(), "zmora-presety-" + Guid.NewGuid());
+        try
+        {
+            var p = m.Preset("Moje loty", Keep.All, was.Beats);
+            Check.That(p.Shots.Count == m.Clips.Count && p.Bars && p.Captions.Count == 1 && Same(p.Captions[0].At, 3, 0.01) && p.Shots.Count(s => s.Beats > 0) >= p.Shots.Count - 2, $"własny: {p.Shots.Count(s => s.Beats > 0)} z {p.Shots.Count} w rytmie");
+            Check.That(p.Shots[1] is { Worn: { Style.Grade: { Contrast: 0.3, LutPath: null, Masks.Count: 0 } }, Tricks: [{ Kind: Trik.Punch, Hits: [var hit] }] } && Same(hit, 0.2) && p.Shots[^1].Knots is [var k] && Same(k.At, 0.25), "własny: wygląd, efekty, punkty");
+            var shelf = new PresetShelf(folder);
+            shelf.Save(p);
+            File.WriteAllText(Path.Combine(folder, "u-zepsuty.json"), "{\"id\":\"u-zepsuty\",\"name\":\"x\",\"shots\":[{\"speed\":900}]}");
+            var file = File.ReadAllText(Path.Combine(folder, p.Id + ".json"));
+            Check.That(new PresetShelf(folder).Own is [var read] && read == p, "własny po odczycie");
+            Check.That(!file.Contains("tajn") && !file.Contains("brak") && !file.Contains(".mp") && !file.Contains(":\\\\"), "ścieżki w presecie");
+
+            var d = new Cook(home, p, new() { Preset = p.Id, Song = song.Path }) { Found = rhythm }.Make();
+            Check.That(d.Montage.Clips[1].Worn == p.Shots[1].Worn && d.Montage.Titles is [{ Text: "Szczyt" }] && d.Montage.Bars.Count == 1 && d.Montage.Clips.Skip(1).Select((_, i) => d.Montage.Start(i + 1)).Count(t => d.Beats.Any(b => Same(b.T, t, 0.02))) >= d.Montage.Clips.Count - 3, "film z własnego presetu " + Cuts(d));
+            Check.That(new Cook(home, p, new() { Preset = p.Id, Look = "bez" }).Make().Montage.Clips.All(c => c.Worn == null), "wybrany wygląd wygrywa z własnym");
+            var bare = m.Preset("x", Keep.Joins, was.Beats);
+            Check.That(bare.Shots.All(s => s is { Beats: 0, Secs: 3, Worn: null, Speed: 1, Tricks.Count: 0 }) && !bare.Bars && bare.Captions.Count == 0, "własny: tylko przejścia");
+            shelf.Delete(p);
+            Check.That(new PresetShelf(folder).Own.Count == 0, "usunięty preset");
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+        Console.WriteLine("OK   własny preset");
     }
 
     static bool Fails(Func<object> a) { try { a(); return false; } catch (Failure) { return true; } }

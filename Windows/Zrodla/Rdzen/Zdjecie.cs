@@ -31,6 +31,16 @@ public static partial class Still
     /// The part of a source that goes to the axis when nobody has chosen another.
     public static (double From, double To) Range(Media m) => m.Still ? (Math.Max(0, Math.Min(Middle, m.Duration - Length)), Math.Min(m.Duration, Middle + Length)) : (0, m.Duration);
 
+    /// Live Photos: a photo with a film of the same name beside it, about three seconds long.
+    public static List<(string Photo, string Film)> Living(IEnumerable<string> paths, Func<string, bool> brief) =>
+        [.. paths.Where(p => Path.GetExtension(p).ToLowerInvariant() is ".heic" or ".jpg" or ".jpeg").DistinctBy(p => Path.ChangeExtension(p, null), StringComparer.OrdinalIgnoreCase).Select(p => (p, Path.ChangeExtension(p, ".mov"))).Where(p => brief(p.Item2))];
+    /// One of the two goes to the library, never both.
+    public static string[] Settle(IEnumerable<string> paths, IReadOnlyList<(string Photo, string Film)> pairs, bool films)
+    {
+        string Turn(string p) => pairs.FirstOrDefault(x => new[] { x.Photo, x.Film }.Contains(p, StringComparer.OrdinalIgnoreCase)) is { Photo: not null } x ? films ? x.Film : x.Photo : p;
+        return [.. paths.Select(Turn).Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
     /// Gives the path of the film. The same photo is made only once.
     public static string Make(string photo, string folder, long? free = null)
     {

@@ -782,7 +782,7 @@ public sealed partial class Okno
                 return (next, next.Start(i));
             }
             var at = x.Landing(-1, t);
-            return (x.Insert(m, a, b, at), x.Start(at));
+            return (Placed(x, m, a, b, at), x.Start(at));
         });
     }
 

@@ -39,7 +39,14 @@ public sealed partial class Okno
     int visit;
 
     bool Cooking => PresetFoot.Visibility == Visibility.Visible;
-    Formula Chosen_ => Formula.Built.First(p => p.Id == wish.Preset);
+    readonly PresetShelf ownPresets = new(System.IO.Path.Combine(Store, "Presety"));
+    IEnumerable<Formula> Recipes => Formula.Built.Concat(ownPresets.Own);
+    Formula Chosen_ => Recipes.First(p => p.Id == wish.Preset);
+    /// The words of the user are never translated.
+    static string Titled(Formula p) => p.Own ? p.Name : Tr(p.Name);
+    static string Told(Formula p) => p.Own ? Tr($"Twój preset, ujęć: {p.Shots.Count}") : Tr(kinds.First(k => k.Name == p.Id).About);
+    /// The look of a preset for its card. One of the user shows its first look, under a key of its own.
+    static Rdzen.Style? Face(Formula p) => p.Own && p.Look == null ? p.Shots.FirstOrDefault(s => s.Worn != null) is { Worn.Style: { } own } ? own with { Id = p.Id } : null : Vibe.Find(p.Look)?.Worn?.Style;
 
     void OpenPresets(object sender, RoutedEventArgs e)
     {
@@ -70,7 +77,6 @@ public sealed partial class Okno
         var now = ++visit;
         var all = montage.Library.Where(m => !m.Missing).ToList();
         List<Media> failed = [];
-        takes.Clear();
         for (var i = 0; i < all.Count; i++)
         {
             var m = all[i];
@@ -113,7 +119,7 @@ public sealed partial class Okno
 
     /// Films from presets on the axis, by their first clip. While it is there, the way back to the settings is open.
     readonly Dictionary<Guid, Order> laid = [];
-    Order? Origin => montage.Clips.Count > 0 ? laid.GetValueOrDefault(montage.Clips[0].Id) : null;
+    Order? Origin => montage.Clips.Count > 0 && laid.GetValueOrDefault(montage.Clips[0].Id) is { } o && Recipes.Any(p => p.Id == o.Preset) ? o : null;
 
     void Lay(Cook.Dish d, Order o)
     {
@@ -123,17 +129,57 @@ public sealed partial class Okno
     void ShowLaid()
     {
         OthersButton.Visibility = Origin == null ? Visibility.Collapsed : Visibility.Visible;
+        StarButton.Visibility = montage.Clips.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         AxisBarSized(this, null);
     }
 
     /// In a narrow window the words nobody clicks make room for the buttons.
     void AxisBarSized(object sender, SizeChangedEventArgs? e)
     {
-        var narrow = AxisBar.ActualWidth is > 0 and var w && w < (Origin == null ? 1270 : 1430);
-        PresetButton.Content = Origin is { } o ? (narrow ? "" : Tr("Preset: ")) + Tr(Formula.Built.First(p => p.Id == o.Preset).Name) : Tr("Presety…");
+        var narrow = AxisBar.ActualWidth is > 0 and var w && w < (Origin == null ? 1315 : 1475);
+        PresetButton.Content = Origin is { } o ? (narrow ? "" : Tr("Preset: ")) + Titled(Recipes.First(p => p.Id == o.Preset)) : Tr("Presety…");
         (Zoom.Width, AxisKeys.Spacing) = narrow ? (50, 6) : (110, 10);
         AxisHeading.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
         Skimmer.Content = narrow ? null : Tr("Podgląd pod kursorem");
+    }
+
+    /// The montage on the axis becomes a preset of the user.
+    async void SavePreset(object sender, RoutedEventArgs e)
+    {
+        if (player == null || grab != null || montage.Clips.Count == 0) return;
+        var keep = Keep.All;
+        var name = new TextBox { Header = Tr("Nazwa"), MaxLength = 30 };
+        var parts = new Grid { ColumnSpacing = 8, RowSpacing = 8, ColumnDefinitions = { new() { Width = new(1, GridUnitType.Star) }, new() { Width = new(1, GridUnitType.Star) } } };
+        var d = new ContentDialog { Title = Tr("Zapisz jako preset"), PrimaryButtonText = Tr("Zapisz"), CloseButtonText = Tr("Anuluj"), DefaultButton = ContentDialogButton.Primary, IsPrimaryButtonEnabled = false };
+        void Check() => d.IsPrimaryButtonEnabled = keep != 0 && !string.IsNullOrWhiteSpace(name.Text);
+        foreach (var ((what, title), i) in new[] { (Keep.Cuts, "Cięcia"), (Keep.Colour, "Kolor"), (Keep.Joins, "Przejścia"), (Keep.Pace, "Prędkość i smuga"), (Keep.Tricks, "Efekty"), (Keep.Words, "Napisy i pasy") }.Select((x, i) => (x, i)))
+        {
+            var one = Look.Switch(Tr(title), true, on => { keep = on ? keep | what : keep & ~what; Check(); });
+            one.HorizontalAlignment = HorizontalAlignment.Stretch;
+            if (i % 2 == 0) parts.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            Grid.SetColumn(one, i % 2);
+            Grid.SetRow(one, i / 2);
+            parts.Children.Add(one);
+        }
+        name.TextChanged += (_, _) => Check();
+        d.Content = new StackPanel { Width = 360, Spacing = 12, Children = { name, parts, Look.Small(Tr("Zapisuje sam sposób montażu. Filmy, zdjęcia i muzyka nie trafiają do presetu.")) } };
+        if (await Ask(d) != ContentDialogResult.Primary) return;
+        try
+        {
+            ownPresets.Save(montage.Preset(name.Text.Trim(), keep, montage.Pulse(beats)));
+            Note(Tr("Zapisano preset. Znajdziesz go na początku listy presetów."));
+        }
+        catch (Exception x) when (x is Failure or IOException or UnauthorizedAccessException) { Tell(Tr("Nie udało się zapisać presetu. ") + x.Message, InfoBarSeverity.Error); }
+    }
+
+    async void DeletePreset(Formula p)
+    {
+        if (!await Confirm(Tr($"Usunąć preset „{p.Name}”?"), Tr("Filmy już ułożone z niego zostaną bez zmian."), Tr("Usuń preset")) || !Cooking) return;
+        try { ownPresets.Delete(p); }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { Tell(x.Message, InfoBarSeverity.Error); return; }
+        if (wish.Preset == p.Id) Ordered(wish with { Preset = "podroz", Seed = 0, Drop = null, Begin = null });
+        ShowCards();
+        ShowOptions();
     }
 
     /// Straight on the axis: the same film from other places of the recordings.
@@ -163,7 +209,7 @@ public sealed partial class Okno
         catch (Exception x) when (x is Failure or IOException or UnauthorizedAccessException) { Tell(x.Message, InfoBarSeverity.Informational); }
         finally { OthersButton.IsEnabled = true; }
     }
-    Cook Chef(Montage m, Order o, Media? song) => new(m, Formula.Built.First(p => p.Id == o.Preset), o)
+    Cook Chef(Montage m, Order o, Media? song) => new(m, Recipes.First(p => p.Id == o.Preset), o)
     {
         Parts = new Dictionary<string, (double, double)>(parts), Found = song == null ? null : beats.GetValueOrDefault(song.Path), Takes = new Dictionary<string, IReadOnlyList<Take>>(takes)
     };
@@ -272,15 +318,16 @@ public sealed partial class Okno
     {
         CardList.Children.Clear();
         var stills = montage.Library.Count(m => m.Still) > montage.Library.Count(m => !m.Still);
-        void Group(string title, bool photos)
+        void Group(string title, IEnumerable<Formula> all)
         {
             CardList.Children.Add(Look.Small(Tr(title)));
             var grid = new Grid { ColumnSpacing = 8, RowSpacing = 10, ColumnDefinitions = { new() { Width = new(1, GridUnitType.Star) }, new() { Width = new(1, GridUnitType.Star) } } };
-            foreach (var p in Formula.Built.Where(p => p.Stills == photos))
+            foreach (var p in all)
             {
                 var id = p.Id;
-                var b = Sample(("preset", id), Tr(p.Name), wish.Preset == id, () => { if (wish.Preset == id) return; Ordered(wish with { Preset = id, Seed = 0, Drop = null, Begin = null }); ShowCards(); ShowOptions(); });
-                ToolTipService.SetToolTip(b, Tr(kinds.First(k => k.Name == id).About));
+                var b = Sample(("preset", id), (p.Own ? "★ " : "") + Titled(p), wish.Preset == id, () => { if (wish.Preset == id) return; Ordered(wish with { Preset = id, Seed = 0, Drop = null, Begin = null }); ShowCards(); ShowOptions(); });
+                ToolTipService.SetToolTip(b, Told(p));
+                if (p.Own) b.ContextFlyout = Menu((Tr("Usuń preset…"), () => DeletePreset(p)));
                 ((Grid)((StackPanel)b.Content).Children[0]).Height = 66;
                 var n = grid.Children.Count;
                 if (n % 2 == 0) grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
@@ -291,8 +338,8 @@ public sealed partial class Okno
             }
             CardList.Children.Add(grid);
         }
-        Group(stills ? "Ze zdjęć" : "Z filmów", stills);
-        Group(stills ? "Z filmów" : "Ze zdjęć", !stills);
+        if (ownPresets.Own.Count > 0) Group("Twoje", ownPresets.Own.AsEnumerable().Reverse());
+        foreach (var photos in new[] { stills, !stills }) Group(photos ? "Ze zdjęć" : "Z filmów", Formula.Built.Where(p => p.Stills == photos));
     }
 
     /// Every card shows the user's own film in the look of its preset.
@@ -306,13 +353,13 @@ public sealed partial class Okno
         {
             var m = usable.FirstOrDefault(m => m.Still == photos) ?? usable[0];
             var (a, b) = PartOf(m);
-            var all = Formula.Built.Where(p => p.Stills == photos).ToList();
-            var looks = all.Select(p => Vibe.Find(p.Look)?.Worn?.Style).DistinctBy(s => s?.Id).Select(s => Probka.Styled(new Clip(m, new()), s)).ToList();
+            var all = Recipes.Where(p => p.Stills == photos).ToList();
+            var looks = all.Select(Face).DistinctBy(s => s?.Id).Select(s => Probka.Styled(new Clip(m, new()), s)).ToList();
             shrinker.Try(m, (a + b) / 2, looks, 160, stop, (key, small) => DispatcherQueue.TryEnqueue(() =>
             {
                 if (stop.IsCancellationRequested) return;
                 var picture = Bitmap(small.Width, small.Height, small.Bgra);
-                foreach (var p in all.Where(p => (Vibe.Find(p.Look)?.Worn?.Style.Id ?? "") == (string)key))
+                foreach (var p in all.Where(p => (Face(p)?.Id ?? "") == (string)key))
                 {
                     samples[("preset", p.Id)] = picture;
                     if (sampled.TryGetValue(("preset", p.Id), out var to)) to.Source = picture;
@@ -341,8 +388,9 @@ public sealed partial class Okno
             return c;
         }
         var preset = Chosen_;
-        Options.Children.Add(new TextBlock { Text = Tr(preset.Name), FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-        Options.Children.Add(Look.Small(Tr(kinds.First(k => k.Name == preset.Id).About)));
+        Options.Children.Add(new TextBlock { Text = Titled(preset), FontSize = 16, TextWrapping = TextWrapping.Wrap, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        Options.Children.Add(Look.Small(Told(preset)));
+        if (preset.Own) Options.Children.Add(Look.Row(Look.Key(Tr("Usuń preset…"), () => DeletePreset(preset))));
         var songs = montage.Music.Where(m => !m.Missing).ToList();
         var song = songs.FirstOrDefault(m => m.Path == wish.Song);
 
@@ -363,7 +411,7 @@ public sealed partial class Okno
 
         if (!preset.Pairs) Put("Tempo", new Segments([Tr("Spokojniej"), Tr("Zwykłe"), Tr("Szybciej")], wish.Tempo, k => Ordered(wish with { Tempo = k })));
 
-        var own = Vibe.Find(preset.Look) is { } v ? Tr("Z presetu: ") + Tr(v.Name) : Tr("Z presetu: bez zmian");
+        var own = Vibe.Find(preset.Look) is { } v ? Tr("Z presetu: ") + Tr(v.Name) : preset.Shots.Any(s => s.Worn != null) ? Tr("Z presetu") : Tr("Z presetu: bez zmian");
         Put("Wygląd", Pick("Wygląd", [own, .. Vibe.All.Select(v => Tr(v.Name))], wish.Look == null ? 0 : Vibe.All.ToList().FindIndex(v => v.Id == wish.Look) + 1, k => Ordered(wish with { Look = k == 0 ? null : Vibe.All[k - 1].Id })));
 
         if (!preset.Pairs && montage.Library.Any(m => m.Still && !m.Missing) && montage.Library.Any(m => !m.Still && !m.Missing))

@@ -306,6 +306,7 @@
                     </DropDownButton>
                     <Button x:Name="PresetButton" Content="Presety…" Click="OpenPresets" ToolTipService.ToolTip="Ułóż cały film z biblioteki według gotowego przepisu"/>
                     <Button x:Name="OthersButton" Content="Inne ujęcia" Click="OthersPressed" Visibility="Collapsed" ToolTipService.ToolTip="Te same cięcia, ale inne miejsca z nagrań"/>
+                    <Button x:Name="StarButton" Click="SavePreset" Visibility="Collapsed" AutomationProperties.Name="Zapisz jako preset" ToolTipService.ToolTip="Zapisz ten montaż jako własny preset"><FontIcon Glyph="&#xE734;" FontSize="13"/></Button>
                     <Button x:Name="RhythmButton" Content="Rytm…" Click="OpenRhythm" ToolTipService.ToolTip="Wystukaj rytm albo włącz metronom"/>
                     <ToggleButton x:Name="BeatsSwitch" Content="Uderzenia" Style="{StaticResource Switch}" Click="BeatsPressed" Visibility="Collapsed" ToolTipService.ToolTip="Zmierz rytm muzyki i pokaż uderzenia. Krawędzie ujęć przyciągają się do kresek."/>
                     <ProgressRing x:Name="BeatsWork" Width="16" Height="16" IsActive="False" Visibility="Collapsed" AutomationProperties.Name="Mierzę rytm"/>

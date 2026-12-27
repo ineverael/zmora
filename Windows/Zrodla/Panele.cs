@@ -144,7 +144,8 @@ public sealed partial class Okno
             Add(new Segments([Tr("Początek"), Tr("Koniec")], frameEnd == id ? 1 : 0, k => FrameEnd(id, k == 1)));
             Add(Look.Small(frameEnd == id ? Tr("Ustawiasz kadr na końcu ujęcia.") : Tr("Ustawiasz kadr na początku ujęcia.")));
         }
-        else
+        // Photos have more movements to choose from, above.
+        else if (!c.Media.Still)
         {
             void Slow(bool near)
             {

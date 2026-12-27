@@ -15,6 +15,7 @@ public sealed record Shot(double Beats, double Secs)     // beats: 0 means secon
     public double Zoom { get; init; } = 1;
     public double ZoomEnd { get; init; } = 1;
     public Join? Join { get; init; }
+    public Worn? Worn { get; init; }                // a look of its own, only in presets of the user
     public Many<Trick> Tricks { get; init; }        // their moments are counted from the start of the shot
     public bool Hold { get; init; }                 // the film stops: the last picture of the shot before stands still
     public int Wall { get; init; } = 1;             // so many photos on the screen at once
@@ -37,6 +38,8 @@ public sealed record Shot(double Beats, double Secs)     // beats: 0 means secon
 /// What to look for in the recordings.
 public enum Taste { Best, Fast, Calm, People }
 public enum Caption { None, Opening, Big, Trailer }
+/// A title of a preset of the user, with its moment on the axis.
+public sealed record Said(Title Title, double At);
 
 public sealed record Formula(string Id, string Name, Many<Shot> Shots)
 {
@@ -49,6 +52,8 @@ public sealed record Formula(string Id, string Name, Many<Shot> Shots)
     public Caption Words { get; init; }
     public string? Look { get; init; }
     public bool Stills { get; init; }               // meant for photos
+    public Many<Said> Captions { get; init; }
+    public bool Own { get; init; }                  // made by the user
 
     public static readonly IReadOnlyList<Formula> Built = Make();
     static Formula[] Make()
@@ -139,12 +144,12 @@ public enum Drift { Closer, Away, Left, Right, Up, Down }
 public static class Drifting
 {
     /// From which frame to which. The person or the main thing stays inside as long as it can.
-    public static (Framing From, Framing To) Frames(this Drift d, double power, Media m, (double X, double Y) middle, Box frame)
+    public static (Framing From, Framing To) Frames(this Drift d, double power, Media m, (double X, double Y) middle, Box frame, Fit fit = Fit.Fill)
     {
         var p = Math.Clamp(power, 0.02, 1);
         Framing At(double zoom, double dx = 0, double dy = 0)
         {
-            Framing f = new() { Fit = Fit.Fill, Zoom = zoom };
+            Framing f = new() { Fit = fit, Zoom = zoom };
             var r = f.Place(m.Width, m.Height, frame.Width, frame.Height);
             double Mid(double c, double half, double part)
             {
@@ -167,6 +172,54 @@ public static class Drifting
     }
     /// Longer photos have time to go further.
     public static double Power(double length) => Math.Min(0.24, 0.08 + 0.025 * length);
+
+    public const double Usual = 0.14;
+    /// Nothing means that the photo stands still.
+    public static Clip Moved(this Clip c, Drift? drift, double power, (double X, double Y) middle, Slot s, Fit fit)
+    {
+        if (drift is { } d)
+        {
+            var (a, b) = d.Frames(power, c.Media, middle, s.Rect, fit);
+            // A whole photo may have no room to go that way. One that fills the frame always has.
+            if (a == b) (a, b) = d.Frames(power, c.Media, middle, s.Rect);
+            return c.With(s, a).WithEnd(s, b);
+        }
+        return c.With(s, new Framing { Fit = fit }.Centred(middle.X, middle.Y, c.Media.Width, c.Media.Height, s.Rect.Width, s.Rect.Height)).WithEnd(s, null);
+    }
+    /// The movement as it can be read from the frames.
+    public static (Drift? Drift, double Power) Movement(this Clip c, Slot s)
+    {
+        if (c.Ends.GetValueOrDefault(s.Key) is not { } b) return (null, Usual);
+        var a = c.Frame(s);
+        var p = Math.Max(0.02, Math.Max(a.Zoom, b.Zoom) - 1);
+        double x = b.X - a.X, y = b.Y - a.Y;
+        return (Math.Abs(b.Zoom - a.Zoom) > 0.004 ? b.Zoom > a.Zoom ? Drift.Closer : Drift.Away : Math.Abs(x) >= Math.Abs(y) ? x > 0 ? Drift.Right : Drift.Left : y > 0 ? Drift.Down : Drift.Up, p);
+    }
+
+    /// One photo of the main track gets the next movement in turn.
+    public static Montage DriftOne(this Montage m, int i, int n, Func<Media, (double, double)> middle)
+    {
+        var c = m.Clips[i];
+        var s = new Slot(m.Shape, null);
+        return c.Media.Still ? m.Change(c.Id, x => x.Moved(Next(n, x.Media, s.Rect), Power(x.Length), middle(x.Media), s, Fit.Fill)) : m;
+    }
+    /// A different movement on every photo of the main track.
+    public static Montage DriftAll(this Montage m, Func<Media, (double, double)> middle)
+    {
+        var n = 0;
+        for (var i = 0; i < m.Clips.Count; i++) if (m.Clips[i].Media.Still) m = m.DriftOne(i, n++, middle);
+        return m;
+    }
+    /// Every shape of the film has frames of its own, so photos that move get the same movement in the new one.
+    public static Montage Reshaped(this Montage m, Shape shape, Func<Media, (double, double)> middle)
+    {
+        Slot was = new(m.Shape, null), now = new(shape, null);
+        if (shape != m.Shape)
+            foreach (var c in m.Clips.Concat(m.Layers.Where(l => !l.Sound && l.Pane == null).Select(l => l.Clip)))
+                if (c.Media.Still && !c.Frames.ContainsKey(now.Key) && !c.Ends.ContainsKey(now.Key) && c.Movement(was) is ({ } d, var p))
+                    m = m.Change(c.Id, x => x.Moved(d, p, middle(x.Media), now, x.Frame(was).Fills(was.Rect.Width, was.Rect.Height) ? Fit.Fill : Fit.Whole));
+        return m with { Shape = shape };
+    }
 }
 
 /// Puts a film together from a preset.
@@ -376,7 +429,7 @@ public sealed class Cook(Montage @base, Formula preset, Order order)
                 return x with { Hits = hits.Count > 0 ? hits : [c.Start + 0.0005] };
             })];
             t.AddRange((look?.Tricks ?? []).Where(x => t.All(y => y.Kind != x.Kind)));
-            c = c with { Worn = look?.Worn, Tricks = [.. t.Take(Trick.Most)] };
+            c = c with { Worn = look == null ? s.Worn : look.Worn, Tricks = [.. t.Take(Trick.Most)] };
             return song == null ? c : c with { Muted = preset.Voice == 0, Volume = preset.Voice == 0 ? 1 : preset.Voice };
         }
 
@@ -625,6 +678,7 @@ public sealed class Cook(Montage @base, Formula preset, Order order)
                 }
                 break;
         }
+        foreach (var (said, at) in preset.Captions.Where(c => c.At < length - 0.4)) Write(said.Text, at, Math.Min(said.Length, length - at), t => said with { Id = t.Id, Pin = t.Pin, Length = t.Length });
         return new(m, less, fall, [.. beats.Where(b => b <= length + 0.001).Select(b => new Mark(b, strong.Any(s => Math.Abs(s - begin - b) < 0.03)))], begin, holds);
     }
 
