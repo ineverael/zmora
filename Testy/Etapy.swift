@@ -176,6 +176,7 @@ enum Lab {
                 case "predkosc":try await testSpeed(dir)
                 case "rytm":try await testRhythm(dir)
                 case "kolko":try testKnobWheel()
+                case "presety":try await testPresets(dir)
                 case "posluchaj":try await testListening(dir)
                 case "uklad":testPanels()
                 case "kadr":try await testFrames(dir)

@@ -95,7 +95,7 @@ struct ClipTools:View {
                 Heading(tr("Zdjęcie na osi"))
                 Dial(title:tr("Czas"),value:clip.length,range:0.5...60,standard:Still.length,log:true,format:seconds){v in s.attempt{try $0.showStill(clip.id,for:v)}}
                 HStack(spacing:4) {ForEach(Still.lengths,id:\.self){k in Button("\(Int(k)) s"){s.attempt{try $0.showStill(clip.id,for:k)}}.controlSize(.small)}}
-                Text(tr("Ożywi je „Powolny najazd” poniżej.")).font(.small).foregroundColor(.faint)
+                DriftTools(s:s,clip:clip)
             }
             Block{FramingTools(s:s,clip:clip).id(s.frameEnd)};Block{PlacingTools(s:s,clip:clip,layer:layer)}
         } else {moving}

@@ -28,7 +28,7 @@ extension Studio {
         if writing==id {redo.removeAll();rebuild(p,at:index,seek:position)} else {update(p,at:index,seek:position);writing=id}
     }
     func styleAll(_ t:Title) {
-        attempt{p in for i in p.titles.indices {p.titles[i].look=t.look;p.titles[i].place=t.place;p.titles[i].size=t.size;p.titles[i].gold=t.gold;p.titles[i].soft=t.soft;p.titles[i].behind=t.behind}}
+        attempt{p in for i in p.titles.indices {p.titles[i].look=t.look;p.titles[i].place=t.place;p.titles[i].spotX=t.spotX;p.titles[i].spotY=t.spotY;p.titles[i].font=t.font;p.titles[i].size=t.size;p.titles[i].gold=t.gold;p.titles[i].soft=t.soft;p.titles[i].behind=t.behind}}
     }
     func pickSubtitles() {
         pause();sourceViewer.dismiss()
@@ -89,7 +89,7 @@ struct TitleTools:View {
             }
             Block {
                 Heading(tr("Wygląd napisu"))
-                Segments(Binding(get:{title.place},set:{v in change{$0.place=v}}),Title.Place.allCases.map{($0,$0.title)}).controlSize(.small)
+                Segments(Binding(get:{title.place},set:{v in change{$0.place=v;$0.spotX=nil;$0.spotY=nil}}),Title.Place.allCases.map{($0,$0.title)}).controlSize(.small)
                 Segments(Binding(get:{title.look},set:{v in change{$0.look=v}}),Title.Look.allCases.map{($0,$0.title)}).controlSize(.small)
                 Knobs() {
                     Dial(title:tr("Wielkość"),value:title.size,range:0.5...2,standard:1,scale:100,format:Blur.percent,live:{v in live{$0.size=v}}){v in change{$0.size=v}}

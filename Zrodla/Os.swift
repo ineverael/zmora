@@ -506,7 +506,8 @@ struct Timeline:View {
         g.moved=true
         hand.move(CGPoint(x:origin.x+d.location.x,y:origin.y+d.location.y))
         g.land=abs(d.translation.height)>8 ? floor.landing(d.location.y,kind):nil
-        if g.land == .main,!g.layer {g.land=nil}
+        // Carried below the main track, a clip gets a new track too. It opens above, because a lower film would be covered.
+        if g.land == .main,!g.layer {g.land=d.location.y>floor.mainY+floor.tall+14 ? .row(floor.over,between:false):nil}
         let t=d.location.x/g.unit
         g.other=g.layer || g.land != nil || hand.over != nil ? nil:Timeline.partner(s.project,g.id,t).map{s.project.clips[$0].id}
         g.result=hand.over != nil ? nil:Timeline.draft(s.project,g,Double(d.translation.width)/g.unit,pointer:t,head:s.position,near:7/g.unit,beats:s.beatsOn ? s.project.marks(s.beats):[])

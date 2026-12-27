@@ -60,6 +60,11 @@ import Metal
     @Published var splitBase:UUID?
     @Published var splitTakes=true
     @Published var showingExport = false
+    // Films composed from presets, by their first clip. Forgotten when the program ends.
+    @Published var showingPresets = false
+    @Published var savingPreset = false
+    @Published var recooking = false
+    var cooked:[UUID:Recipe] = [:]
     @Published var showingStorage = false
     @Published var exporting:Double?
     @Published var delivery = Studio.savedDelivery() {didSet{UserDefaults.standard.set(try? JSONEncoder().encode(delivery),forKey:"delivery")}}
@@ -79,6 +84,7 @@ import Metal
     @Published private(set) var atEnd=false
     @Published private(set) var luts=LutShelf()
     lazy var styles=StyleShelf(recovery.deletingLastPathComponent().appendingPathComponent("Style")) {willSet{objectWillChange.send()}}
+    lazy var presets=PresetShelf(recovery.deletingLastPathComponent().appendingPathComponent("Presety")) {willSet{objectWillChange.send()}}
     func refreshLuts() {
         var known=UserDefaults.standard.stringArray(forKey:"lutOrder") ?? []
         let was=known,used=Set((project.clips+project.layers.map{$0.clip}).flatMap{[$0.grade.lut,$0.grade.inputLut,$0.worn?.style.grade.lut].compactMap{$0}}).sorted()

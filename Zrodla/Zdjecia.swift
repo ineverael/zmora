@@ -2,19 +2,21 @@ import SwiftUI
 import Photos
 
 struct PhotoLibrary:PhotoFetch {
+    var moving=Set<String>()    // Live Photos wanted as films
     var wrote:(String,Int64)->Void={_,_ in}
     private final class Box:@unchecked Sendable {
         let lock=NSLock();var id:PHAssetResourceDataRequestID?;var failure:Error?;var stopped=false;var size:Int64=0;var told=Date.distantPast
         func use<T>(_ f:()->T)->T {lock.lock();defer{lock.unlock()};return f()}
     }
-    static func resource(_ a:PHAsset)->PHAssetResource? {
+    static func resource(_ a:PHAsset,film:Bool=false)->PHAssetResource? {
         let all=PHAssetResource.assetResources(for:a)
+        if film,let f=all.first(where:{$0.type == .fullSizePairedVideo}) ?? all.first(where:{$0.type == .pairedVideo}) {return f}
         // The edited version when it exists, otherwise the original.
         if a.mediaType == .image {return all.first{$0.type == .fullSizePhoto} ?? all.first{$0.type == .photo}}
         return all.first{$0.type == .fullSizeVideo} ?? all.first{$0.type == .video}
     }
     func fetch(_ id:String,to url:URL,progress:@escaping (Double)->Void) async throws {
-        guard let asset=PHAsset.fetchAssets(withLocalIdentifiers:[id],options:nil).firstObject,let r=PhotoLibrary.resource(asset) else {
+        guard let asset=PHAsset.fetchAssets(withLocalIdentifiers:[id],options:nil).firstObject,let r=PhotoLibrary.resource(asset,film:moving.contains(id)) else {
             throw Failure.message(tr("Filmu nie ma już w Zdjęciach."))
         }
         let file=try FileHandle(forWritingTo:url),box=Box()
@@ -94,23 +96,25 @@ struct PhotoLibrary:PhotoFetch {
         guard let album,let c=PHAssetCollection.fetchAssetCollections(withLocalIdentifiers:[album],options:nil).firstObject else {return}
         var list:[PhotoItem]=[]
         PHAsset.fetchAssets(in:c,options:videos).enumerateObjects{a,_,_ in
-            list.append(PhotoItem(id:a.localIdentifier,name:"",date:a.creationDate,length:a.duration))
+            list.append(PhotoItem(id:a.localIdentifier,name:"",date:a.creationDate,length:a.duration,live:a.mediaSubtypes.contains(.photoLive)))
         }
         items=list
     }
-    func download(_ done:@escaping ([URL])->Void) {
+    var living:Int {items.filter{$0.live && chosen.contains($0.id)}.count}
+    func download(films:Bool=false,_ done:@escaping ([URL])->Void) {
         guard !working else {return}
         working=true
         // Names are read only for chosen videos. Reading them all is slow in big libraries.
+        let moving=films ? Set(items.filter{$0.live && chosen.contains($0.id)}.map{$0.id}):[]
         let list=items.filter{chosen.contains($0.id)}.map{i->PhotoItem in
             let a=PHAsset.fetchAssets(withLocalIdentifiers:[i.id],options:nil).firstObject
-            return PhotoItem(id:i.id,name:a.flatMap(PhotoLibrary.resource)?.originalFilename ?? (stills ? "zdjęcie.heic":"film.mov"),date:i.date,length:i.length)
+            return PhotoItem(id:i.id,name:a.flatMap{PhotoLibrary.resource($0,film:moving.contains(i.id))}?.originalFilename ?? (stills ? "zdjęcie.heic":"film.mov"),date:i.date,length:i.length)
         }
         let copies=PhotoCopies(folder:folder)
         for i in list {states[i.id]=nil}
         transfer=Transfer(total:list.count)
         task=Task {
-            let source=PhotoLibrary{id,n in Task {@MainActor in self.transfer?.wrote(id,n)}}
+            let source=PhotoLibrary(moving:moving){id,n in Task {@MainActor in self.transfer?.wrote(id,n)}}
             let urls=await copies.copy(list,source){id,state in Task {@MainActor in
                 // Late progress must not undo a finished video.
                 if case .working=state {switch self.states[id] {case .done?,.failed?:if self.transfer?.current != id {return};default:break}}
@@ -169,6 +173,7 @@ struct TransferView:View {
 struct PhotosSheet:View {
     @ObservedObject var s:Studio
     @StateObject private var m=PhotosModel()
+    @State private var asking=false
     var body:some View {
         VStack(alignment:.leading,spacing:12) {
             HStack {
@@ -178,6 +183,11 @@ struct PhotosSheet:View {
             if m.allowed {browser} else {consent}
         }.padding(22).frame(width:860,height:600).background(Color.ground).studioLook()
         .onAppear{m.refresh()}
+        .alert(tr("Wybrane Live Photos: \(m.living)"),isPresented:$asking) {
+            Button(tr("Jako zdjęcia")){m.download{s.add($0)}}.keyboardShortcut(.defaultAction)
+            Button(tr("Jako ruchome filmy")){m.download(films:true){s.add($0)}}
+            Button(tr("Anuluj"),role:.cancel){}
+        } message:{Text(tr("Zdjęcia są ostrzejsze. Filmy trwają około 3 sekund i naprawdę się ruszają."))}
     }
     private var consent:some View {
         VStack(spacing:14) {
@@ -211,7 +221,7 @@ struct PhotosSheet:View {
                 Spacer()
                 if m.working {Button(tr("Przerwij")){m.cancel()}}
                 Button(m.working ? tr("Przerwij i zamknij"):tr("Zamknij")){m.cancel();s.showingPhotos=false}.keyboardShortcut(.cancelAction)
-                Button(tr("Pobierz wybrane (\(m.chosen.count))")){m.download{s.add($0)}}.buttonStyle(KeyStyle(tone:.copper)).disabled(m.chosen.isEmpty || m.working)
+                Button(tr("Pobierz wybrane (\(m.chosen.count))")){if m.living>0 {asking=true} else {m.download{s.add($0)}}}.buttonStyle(KeyStyle(tone:.copper)).disabled(m.chosen.isEmpty || m.working)
             }
             Text(tr("Pliki przechowywane w iCloud zostaną pobrane po kliknięciu „Pobierz wybrane”.")).font(.small).foregroundColor(.faint)
         }
@@ -221,7 +231,7 @@ struct PhotosSheet:View {
         return VStack(alignment:.leading,spacing:3) {
             PhotoThumb(id:i.id).frame(height:84).overlay(alignment:.topTrailing){
                 if on {Image(systemName:"checkmark.circle.fill").foregroundColor(.copper).padding(5)}
-            }
+            }.overlay(alignment:.topLeading){if i.live {Image(systemName:"livephoto").foregroundColor(.white).shadow(radius:2).padding(5).help("Live Photo")}}
             HStack {
                 Text(i.date?.formatted(date:.numeric,time:.omitted) ?? "");Spacer();if i.length>0 {Text(clock(i.length).dropLast(4))}
             }.font(.small.monospacedDigit()).foregroundColor(.faint)

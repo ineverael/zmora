@@ -33,6 +33,9 @@ struct Zmora:App {
                 Button(tr("Dodaj pasy kinowe")){s.addBars()}.disabled(s.busy || !s.ready)
                 Button(tr("Podziel ekran…")){s.openSplit()}.disabled(s.busy || !s.ready || s.project.library.isEmpty)
                 Button(tr("Muzyka…")){s.pickMusic()}.disabled(s.busy)
+                Divider()
+                Button(tr("Presety…")){s.openPresets()}.disabled(!s.canCook)
+                Button(tr("Zapisz montaż jako preset…")){s.savePreset()}.disabled(s.busy || s.project.clips.isEmpty)
             }
             CommandGroup(replacing:.undoRedo) {
                 Button(tr("Cofnij")){s.history(false)}.keyboardShortcut("z").disabled(s.busy || s.undo.isEmpty)
@@ -61,6 +64,7 @@ struct Workbench:View {
             Text("ZMORA").font(.system(size:15,weight:.semibold)).tracking(4).padding(.trailing,8)
             Button(tr("Importuj…")){s.pick()}.help(tr("Dodaje filmy, zdjęcia i muzykę z dysku"))
             Button(tr("Ze Zdjęć…")){s.pause();s.sourceViewer.dismiss();s.showingPhotos=true}
+            Button(tr("Presety…")){s.openPresets()}.disabled(!s.canCook).help(tr("Układa film z Twoich nagrań i muzyki"))
             Menu(tr("Projekt")){
                 Button(tr("Nowy montaż…")){s.setup = .new}
                 Button(tr("Ustawienia projektu…")){s.setup = .old}
@@ -103,6 +107,8 @@ struct Workbench:View {
         .sheet(isPresented:$s.showingPhotos){PhotosSheet(s:s)}
         .sheet(item:$s.setup){ProjectSheet(s:s,new:$0 == .new)}
         .sheet(isPresented:$s.showingExport){ExportSheet(s:s)}
+        .sheet(isPresented:$s.showingPresets){PresetSheet(s:s)}
+        .sheet(isPresented:$s.savingPreset){PresetSave(s:s)}
         .sheet(isPresented:$s.showingStorage){if let m=s.storageModel {StorageSheet(s:s,m:m)}}
         .sheet(isPresented:$s.showingProxy){ProxySheet(s:s,q:s.proxies)}
         .background(EraseHost(s:s,d:s.eraser)).background(Keys(s:s)).overlay{HeldView()}
@@ -176,6 +182,7 @@ struct Monitor:View {
     @ObservedObject private var typing=Typing.shared
     var body:some View {
         VStack(spacing:0){
+            PresetBar(s:s)
             HStack(spacing:0) {
             ZStack {
                 Color.black

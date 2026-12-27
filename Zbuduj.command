@@ -10,12 +10,12 @@ sdk="$(xcrun --sdk macosx --show-sdk-path)"
 plutil -lint Info.plist
 cp -X Info.plist "$app/Contents/"
 cp -X Ikona/Zmora.icns LICENCJE.md LICENSE "$app/Contents/Resources/"
-# Opis w programie działa bez internetu: bez zewnętrznej czcionki i z zakazem łączenia się z siecią.
+# Opis w programie działa bez internetu: bez zewnętrznej czcionki, przycisków pobierania i linków, z zakazem łączenia się z siecią.
 mkdir -p "$app/Contents/Resources/Opis/obrazy"
 cp -X Opis/obrazy/*.jpg Opis/obrazy/*.png "$app/Contents/Resources/Opis/obrazy/"
 for page in index index-en instrukcja instrukcja-en; do
     out="$app/Contents/Resources/Opis/$page.html"
-    sed -e '/fonts\.googleapis\.com/d' -e "s#<meta charset=\"utf-8\">#&<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'\">#" "Opis/$page.html" > "$out"
+    sed -E -e '/fonts\.googleapis\.com/d' -e '/releases\/latest/d' -e 's#<a href="https://[^"]*">([^<]*)</a>#\1#g' -e "s#<meta charset=\"utf-8\">#&<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'\">#" "Opis/$page.html" > "$out"
     grep -q "Content-Security-Policy" "$out"
     if grep -q "https\{0,1\}://" "$out"; then echo "Opis łączy się z siecią: $page"; exit 1; fi
     # Brak obrazka widać dopiero w oknie, więc sprawdzam go tutaj.
@@ -34,7 +34,7 @@ finish() {
 xcrun swiftc -swift-version 5 -parse-as-library -O -wmo Zrodla/Rdzen/*.swift Testy/Regresja.swift -o "$work/regresja" & pids+=($!)
 xcrun swiftc -swift-version 5 -parse-as-library -O -wmo Zrodla/Rdzen/*.swift $(ls Testy/*.swift | grep -v Regresja) -o "$work/etapy" & pids+=($!)
 finish
-groups=(predkosc eksport rozmycie wykonczenie montaz miks media proxy kolor barwy kadr wybor asystent muzyka napisy podzial dzwieki rytm sprzatanie zdjecia uklad klatki sledzenie hdr zmiany stabilizacja zyroskop wiatr style dlog dodatki czat abonament pasy usuwanie usuwanie2 usuwanie3 usuwanie4 usuwanie6 glosnosc kontrola czesci obraz pamiec jezyk warstwy sciezki przesuwanie dlugosc dodatkios efekty osoba efektyai posluchaj kolko hdr27 dlog27)
+groups=(predkosc eksport rozmycie wykonczenie montaz miks media proxy kolor barwy kadr wybor asystent muzyka napisy podzial dzwieki rytm sprzatanie zdjecia uklad klatki sledzenie hdr zmiany stabilizacja zyroskop wiatr style dlog dodatki czat abonament pasy usuwanie usuwanie2 usuwanie3 usuwanie4 usuwanie6 glosnosc kontrola czesci obraz pamiec jezyk warstwy sciezki przesuwanie dlugosc dodatkios efekty osoba efektyai posluchaj kolko presety hdr27 dlog27)
 # Najwyżej 5 grup naraz. Przy większej liczbie grupy zabierają sobie procesor i przekraczają limit czasu.
 "$work/regresja" > "$work/regresja.log" 2>&1 & pids+=($!)
 # xargs nie zgłasza błędu grupy, dlatego każda udana zostawia plik .ok, a brak pliku przerywa budowę.

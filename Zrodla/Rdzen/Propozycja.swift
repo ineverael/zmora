@@ -316,7 +316,7 @@ struct Proposal:Identifiable {
                     guard e.from==nil,e.to==nil else {throw Failure.message("Zmiana czasu napisu potrzebuje pola element.")}
                     who+=" • „"+String(t.line.prefix(60))+"”"
                 } else {throw Failure.message("Nowy napis potrzebuje pola element.")}
-                if let v=e.place {t.place=v};if let v=e.look {t.look=v};if let v=e.size {t.size=v};if let v=e.gold {t.gold=v};if let v=e.behind {t.behind=v}
+                if let v=e.place {t.place=v;t.spotX=nil;t.spotY=nil};if let v=e.look {t.look=v};if let v=e.size {t.size=v};if let v=e.gold {t.gold=v};if let v=e.behind {t.behind=v}
                 guard t.valid else {throw Failure.message("Pole tekst: od 1 do \(Title.most) znaków.")}
                 if let k=n.titles.firstIndex(where:{$0.id==t.id}) {if n.titles[k]==t {continue};n.titles[k]=t} else {n.titles.append(t)}
                 lines.append(who+(t.behind ? ", za osobą":""))

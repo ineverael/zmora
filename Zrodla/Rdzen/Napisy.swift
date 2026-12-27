@@ -23,9 +23,12 @@ struct Title:Identifiable,Codable,Equatable {
     var size = 1.0
     var gold = false
     var soft = true         // short fade at both ends
+    // Set on the phone. Older programs do not know them and use the place and the usual font.
+    var spotX:Double?,spotY:Double?     // the middle of the text as a part of the frame, from the top left corner
+    var font:String?                    // PostScript name, nil is the font of the system
     var behind = false      // a person in the picture covers it
     static let most = 300
-    var valid:Bool {!text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && text.count<=Title.most && pin.src.isFinite && (0.2...3600).contains(length) && (0.5...2).contains(size)}
+    var valid:Bool {!text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && text.count<=Title.most && pin.src.isFinite && (0.2...3600).contains(length) && (0.5...2).contains(size) && [spotX,spotY].allSatisfy{$0.map{(0...1).contains($0)} ?? true}}
     var line:String {text.split(whereSeparator:{$0.isNewline}).joined(separator:" ")}
 }
 extension Title {
@@ -33,7 +36,7 @@ extension Title {
         let c = try decoder.container(keyedBy:CodingKeys.self)
         self.init(id:try c.decode(UUID.self,forKey:.id),text:try c.decode(String.self,forKey:.text),pin:try c.decode(Pin.self,forKey:.pin),length:try c.decode(Double.self,forKey:.length),
                   look:try c.decode(Look.self,forKey:.look),place:try c.decode(Place.self,forKey:.place),size:try c.decode(Double.self,forKey:.size),gold:try c.decode(Bool.self,forKey:.gold),
-                  soft:try c.decode(Bool.self,forKey:.soft),behind:try c.decodeIfPresent(Bool.self,forKey:.behind) ?? false)
+                  soft:try c.decode(Bool.self,forKey:.soft),spotX:try c.decodeIfPresent(Double.self,forKey:.spotX),spotY:try c.decodeIfPresent(Double.self,forKey:.spotY),font:try c.decodeIfPresent(String.self,forKey:.font),behind:try c.decodeIfPresent(Bool.self,forKey:.behind) ?? false)
     }
 }
 struct Marker:Identifiable,Codable,Equatable {
@@ -116,11 +119,11 @@ enum Subtitles {
 // Finished pictures of titles. The same drawing for every size of the film.
 final class TitleArt:@unchecked Sendable {
     static let shared = TitleArt()
-    private struct Key:Hashable {let text:String,look:String,place:String,size:Double,gold:Bool,w:Int,h:Int,clear:Double}
+    private struct Key:Hashable {let text:String,look:String,place:String,x:Double?,y:Double?,font:String?,size:Double,gold:Bool,w:Int,h:Int,clear:Double}
     private let lock = NSLock()
     private var made:[Key:CIImage] = [:],order:[Key] = []
     func image(_ t:Title,_ frame:CGSize,clear:Double = 0)->CIImage? {
-        let k = Key(text:t.text,look:t.look.rawValue,place:t.place.rawValue,size:t.size,gold:t.gold,w:Int(frame.width),h:Int(frame.height),clear:clear)
+        let k = Key(text:t.text,look:t.look.rawValue,place:t.place.rawValue,x:t.spotX,y:t.spotY,font:t.font,size:t.size,gold:t.gold,w:Int(frame.width),h:Int(frame.height),clear:clear)
         lock.lock();if let i = made[k] {lock.unlock();return i};lock.unlock()
         guard let i = TitleArt.draw(t,frame,clear) else {return nil}
         lock.lock();defer {lock.unlock()}
@@ -135,7 +138,7 @@ final class TitleArt:@unchecked Sendable {
         var points = short*(t.look == .big ? 0.1:0.05)*t.size
         while true {
             let edge = away>0 && t.look == .box ? away+points*0.28:away,room = min(frame.height*0.6,frame.height-2*edge)
-            let font = CTFontCreateUIFontForLanguage(.emphasizedSystem,points,"pl" as CFString)!
+            let font = t.font.map{CTFontCreateWithName($0 as CFString,points,nil)} ?? CTFontCreateUIFontForLanguage(.emphasizedSystem,points,"pl" as CFString)!
             var align = CTTextAlignment.center,gap = points*0.12
             let style = withUnsafeBytes(of:&align){a in withUnsafeBytes(of:&gap){g in
                 CTParagraphStyleCreate([CTParagraphStyleSetting(spec:.alignment,valueSize:MemoryLayout<CTTextAlignment>.size,value:a.baseAddress!),
@@ -148,6 +151,11 @@ final class TitleArt:@unchecked Sendable {
             if (s.height<=room && word<=wide) || points<short*0.012 {
                 let size = CGSize(width:min(wide,s.width.rounded(.up)+2),height:s.height.rounded(.up)+2),low = max(edge.rounded(.up),frame.height*(tall ? 0.2:0.08)),high = max(edge.rounded(.up),frame.height*(tall ? 0.14:0.08))
                 let y = t.place == .bottom ? low:(t.place == .top ? frame.height-high-size.height:(frame.height-size.height)/2)
+                if let sx = t.spotX,let sy = t.spotY {
+                    // The whole text stays in the frame.
+                    let x = max(0,min(frame.width-size.width,sx*frame.width-size.width/2)),y = max(0,min(frame.height-size.height,(1-sy)*frame.height-size.height/2))
+                    return (setter,CGRect(x:x.rounded(),y:y.rounded(),width:size.width,height:size.height),points)
+                }
                 return (setter,CGRect(x:((frame.width-size.width)/2).rounded(),y:y.rounded(),width:size.width,height:size.height),points)
             }
             points *= 0.92

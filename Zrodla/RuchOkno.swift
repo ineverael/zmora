@@ -117,3 +117,46 @@ struct FrameMoveTools:View {
         }
     }
 }
+extension Studio {
+    private func drifted(_ c:Clip,_ d:Drift,_ power:Double,_ v:Still.Sight,_ here:Slot)->Clip {var c=c;c.drift(d,power,v,here,c.framing(here).fills(here.size) ? .fill:.whole);return c}
+    func liveDrift(_ d:Drift,_ power:Double) {
+        guard ready,let c=target,let v=Still.known[c.path] else {return}
+        let here=slot;var p=project
+        for i in p.clips.indices where p.clips[i].id==c.id {p.clips[i]=drifted(p.clips[i],d,power,v,here)}
+        for i in p.layers.indices where p.layers[i].clip.id==c.id {p.layers[i].clip=drifted(p.layers[i].clip,d,power,v,here)}
+        movie?.grades.set(p);redraw()
+    }
+    func drift(_ d:Drift,_ power:Double) {
+        guard let c=target else {return}
+        let here=slot
+        Task {
+            guard let v=await Still.meet(c.path) else {alert=tr("Nie można odczytać zdjęcia ")+c.name+".";return}
+            // Another clip may be chosen by now.
+            guard target?.id==c.id,slot==here else {return}
+            frameEnd=false;change{$0=drifted($0,d,power,v,here)}
+        }
+    }
+    // A different movement on every photo, one after another.
+    func driftAll() {
+        let before=project;guard !busy else {return}
+        Task {
+            for c in before.clips+before.layers.map({$0.clip}) where c.still {await Still.meet(c.path)}
+            guard project==before else {return}
+            var p=before;frameEnd=false;p.driftAll(Still.known);update(p,at:index,seek:position)
+        }
+    }
+}
+struct DriftTools:View {
+    @ObservedObject var s:Studio
+    let clip:Clip
+    var body:some View {
+        let (d,p)=clip.drifting(s.slot),pick=Binding(get:{d},set:{s.drift($0,p)})
+        VStack(alignment:.leading,spacing:6) {
+            Text(tr("Ruch zdjęcia")).font(.small).foregroundColor(.faint)
+            Segments(pick,[Drift.none,.closer,.away].map{($0,trName($0.rawValue))}).controlSize(.small)
+            Segments(pick,[Drift.left,.right,.up,.down].map{($0,trName($0.rawValue))}).controlSize(.small)
+            if d != .none {Dial(title:tr("Siła ruchu"),value:min(0.6,p),range:0.02...0.6,standard:Drift.usual,scale:100,format:{"\(Int(($0*100).rounded()))%"},live:{s.liveDrift(d,$0)}){s.drift(d,$0)}}
+            if s.project.stillCount>1 {Button(tr("Różny ruch na wszystkich zdjęciach")){s.driftAll()}.controlSize(.small)}
+        }.disabled(!s.ready).task(id:clip.path){await Still.meet(clip.path)}
+    }
+}

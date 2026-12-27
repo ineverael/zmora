@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import Vision
+import VideoToolbox
 
 // Quality of a source film, second by second, measured on this computer.
 struct Take {
@@ -97,8 +98,10 @@ actor Survey {
         guard let track = m.video else {throw Failure.message(tr("Brak obrazu."))}
         let k = min(1,640/max(m.size.width,m.size.height)),w = max(32,Int(m.size.width*k)/2*2),h = max(32,Int(m.size.height*k)/2*2)
         let reader = try AVAssetReader(asset:m.asset)
-        let output = AVAssetReaderTrackOutput(track:track,outputSettings:[kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
-            kCVPixelBufferWidthKey as String:w,kCVPixelBufferHeightKey as String:h])
+        let output = AVAssetReaderTrackOutput(track:track,outputSettings:[kCVPixelBufferPixelFormatTypeKey as String:m.ten ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange:kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange])
+        // Only the frames that are measured are made small. Doing it with all of them took most of the time.
+        var shrink:VTPixelTransferSession?,small:CVPixelBuffer?
+        VTPixelTransferSessionCreate(allocator:nil,pixelTransferSessionOut:&shrink)
         output.alwaysCopiesSampleData = false
         reader.add(output)
         guard reader.startReading() else {throw reader.error ?? Failure.message(tr("Nie można odczytać filmu."))}
@@ -110,9 +113,11 @@ actor Survey {
         while let b = output.copyNextSampleBuffer() {
             try Task.checkCancellation()
             let t = CMSampleBufferGetPresentationTimeStamp(b).seconds
-            guard t>=next,t>=c.start,t<c.end,let image = CMSampleBufferGetImageBuffer(b) else {continue}
+            guard t>=next,t>=c.start,t<c.end,let whole = CMSampleBufferGetImageBuffer(b) else {continue}
             next = t+0.095
             try autoreleasepool {
+                CVPixelBufferCreate(nil,w,h,kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,[kCVPixelBufferIOSurfacePropertiesKey:[:]] as CFDictionary,&small)
+                guard let shrink,let image = small,VTPixelTransferSessionTransferImage(shrink,from:whole,to:image)==noErr else {throw Failure.message("Klatka")}
                 CVPixelBufferLockBaseAddress(image,.readOnly)
                 defer {CVPixelBufferUnlockBaseAddress(image,.readOnly)}
                 guard let base = CVPixelBufferGetBaseAddressOfPlane(image,0) else {throw Failure.message("Klatka")}

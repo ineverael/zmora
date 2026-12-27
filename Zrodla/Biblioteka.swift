@@ -238,6 +238,8 @@ import AVKit
         guard let c=source,c.still else{return}
         lower=Still.middle;upper=min(c.end,lower+seconds);marks[c.path]=(lower,upper)
     }
+    // Parts of films chosen by the user, for presets.
+    var chosenParts:[String:[(Double,Double)]] {marks.filter{!Still.made($0.key)}.mapValues{[$0]}}
     func range(_ c:Clip)->(Double,Double) {marks[c.path] ?? Still.range(c)}
     // Overlay starts at the montage playhead.
     func overlay(){

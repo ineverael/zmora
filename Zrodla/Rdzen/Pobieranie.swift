@@ -6,6 +6,7 @@ struct PhotoItem:Identifiable,Hashable {
     let name:String
     let date:Date?
     let length:Double
+    var live=false      // a photo that also carries a short film
 }
 protocol PhotoFetch {
     // Writes the original video to an empty file. May use iCloud.

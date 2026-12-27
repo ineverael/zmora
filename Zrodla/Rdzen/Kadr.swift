@@ -86,6 +86,14 @@ enum Focus {
         try? h.perform([eye])
         return (eye.results?.first?.pixelBuffer).flatMap(peak).map{Found(middle:$0,people:0)}
     }
+    // In a photo the face comes first: the middle of a whole figure can leave the head outside the frame.
+    static func photo(_ image:CGImage)->Found? {
+        let h = VNImageRequestHandler(cgImage:image,options:[:]),faces = VNDetectFaceRectanglesRequest();try? h.perform([faces])
+        let all = (faces.results ?? []).filter{$0.confidence>0.5}.map{$0.boundingBox},most = all.map{$0.width*$0.height}.max() ?? 0
+        // Strangers far behind do not move the frame.
+        let near = all.filter{$0.width*$0.height>=most*0.15};guard let first = near.first else {return find(h)}
+        let r = near.dropFirst().reduce(first){$0.union($1)};return Found(middle:CGPoint(x:r.midX,y:1-r.midY),people:near.count)
+    }
     // Middle of the hottest part of the attention map. Its rows run from the top.
     private static func peak(_ b:CVPixelBuffer)->CGPoint? {
         CVPixelBufferLockBaseAddress(b,.readOnly);defer {CVPixelBufferUnlockBaseAddress(b,.readOnly)}

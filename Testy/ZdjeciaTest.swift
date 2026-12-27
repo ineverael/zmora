@@ -50,5 +50,9 @@ func testPhotos(_ dir:URL) async throws {
     var live=Transfer(total:3);cloud.slow=false;cloud.offline=[all[4].id]
     _=await copies.copy([all[1],all[4],all[0]],cloud){live.note($0,$1)}
     check(live.over && live.finished==2 && live.failed==1,"postęp prawdziwego kopiowania \(live)")
+    // The photo and the film of one Live Photo do not take each other's place.
+    let calm=copies.target(PhotoItem(id:"L/L0/001",name:"IMG_7.HEIC",date:nil,length:0,live:true)),alive=copies.target(PhotoItem(id:"L/L0/001",name:"IMG_7.MOV",date:nil,length:0,live:true))
+    cloud.offline=[];cloud.asked=[];let one=await copies.copy([PhotoItem(id:"L/L0/001",name:"IMG_7.HEIC",date:nil,length:0,live:true)],cloud){_,_ in},two=await copies.copy([PhotoItem(id:"L/L0/001",name:"IMG_7.MOV",date:nil,length:0,live:true)],cloud){_,_ in}
+    check(one==[calm] && two==[alive] && calm != alive && cloud.asked.count==2 && Still.photo(calm) && !Still.photo(alive),"Live Photo \(one) \(two)")
     print("OK • Zdjęcia: tylko wybrane, brak sieci, wznowienie, przerwanie, bez niepełnych plików")
 }

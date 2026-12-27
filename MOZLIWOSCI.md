@@ -5,7 +5,7 @@ Montaż działa bez internetu, a oryginałów Zmora nigdy nie zmienia. Asystent 
 
 Działa na macOS 13 i nowszym, na Macach z procesorem Intel i Apple Silicon.
 
-**Oznaczenia:** 🆕 = nowe w 2.1. Stan z 25 grudnia 2026.
+**Oznaczenia:** 🆕 = nowe w 2.2. Stan z 27 grudnia 2026.
 Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami w [Opis/index.html](Opis/index.html).
 
 ## W skrócie
@@ -18,14 +18,16 @@ Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami
 ## Montaż
 - Import z dysku i z aplikacji Zdjęcia, także z iCloud.
 - Wybór fragmentu w bibliotece, dodanie na oś albo jako przebitka nad ujęciem.
-- Cięcie, skracanie, przestawianie. Luki zamykają się same. 🆕 Żyletka pod klawiszem B.
+- Cięcie, skracanie, przestawianie. Luki zamykają się same. Żyletka pod klawiszem B.
 - Przejścia: przenikanie, przez czerń, przez biel.
 - Podział ekranu na 2–3 filmy, w rzędach lub kolumnach.
 - Znaczniki na osi, cofanie i ponawianie, kopie robocze.
 - Zamiana dwóch ujęć miejscami i podmiana filmu z zachowaniem długości, koloru i prędkości.
 - Zaznaczanie wielu ujęć, kopiowanie, wklejanie, powielanie.
-- Zdjęcia na osi, z wybranym czasem i powolnym najazdem.
-- Filmy jeden nad drugim na wielu ścieżkach. Przy przeciąganiu widać trzymany kawałek i miejsce, w które trafi.
+- Zdjęcia na osi, z wybranym czasem. 🆕 Ruch zdjęcia: zbliżenie, oddalenie i ruch w cztery strony.
+- 🆕 Presety: 19 gotowych pomysłów na film z filmów i zdjęć. Zmora wybiera najlepsze miejsca i tnie do rytmu. Własny czas trwania do 10 minut, „Inne ujęcia” i własne presety.
+- 🆕 Live Photos jako zdjęcia albo ruchome filmy.
+- Filmy jeden nad drugim na wielu ścieżkach. 🆕 Nowa ścieżka powstaje też przy przeciągnięciu ujęcia w dół. Przy przeciąganiu widać trzymany kawałek i miejsce, w które trafi.
 - Kłódka, oko i głośnik przy każdej ścieżce. Ukryta albo wyciszona ścieżka nie trafia do gotowego filmu.
 - Przesuwanie zawartości ujęcia i samego cięcia bez zmiany długości filmu.
 - Klawisze: strzałki o klatkę, J K L do przewijania, Q i W do przycinania.
@@ -42,7 +44,7 @@ Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami
 - Śledzenie osoby lub obiektu. Może za nim iść kadr, maska albo środek pędu.
 - Stabilizacja drgań.
 - Stabilizacja z żyroskopu kamery, gdy nagranie ma te dane, np. z DJI O4 Pro. Prostuje obiektyw, trzyma poziom i usuwa falowanie obrazu.
-- 🆕 Renderowanie ujęć z żyroskopem do płynnego podglądu, do włączenia. Kreska nad ujęciem i procent pokazują postęp.
+- Renderowanie ujęć z żyroskopem do płynnego podglądu, do włączenia. Kreska nad ujęciem i procent pokazują postęp.
 - Usuwanie obiektu: ptak, śmieć, słup, plamka. Zmora najpierw robi próbę i mówi, czy wynik jest dobry.
 - Czarne pasy kinowe, które wysuwają się z góry i z dołu.
 - Powolny najazd i inny ruch kadru w ujęciu.
@@ -111,10 +113,10 @@ na Twoim abonamencie Claude lub ChatGPT albo na własnym płatnym kluczu API.
 - Ruch: trzęsienie kamery, szybki najazd, uderzenie obrazu.
 - Akcenty: błysk, glitch, stroboskop, negatyw, echo ruchu.
 - Styl: stary film 8 mm, komiks, piksele, kalejdoskop, lustro.
-- 🆕 Miniatury Twojego ujęcia z każdym efektem, pod kursorem w ruchu.
+- Miniatury Twojego ujęcia z każdym efektem, pod kursorem w ruchu.
 - Efekty w wybranych chwilach albo na uderzeniach muzyki.
 - „Posłuchaj”: rytm utworu puszczonego z telefonu, zmierzony przez mikrofon.
-- 🆕 Cięcia do nagranej, wystukanej albo zmierzonej muzyki, zaproponowane bez AI.
+- Cięcia do nagranej, wystukanej albo zmierzonej muzyki, zaproponowane bez AI.
 - Przejścia: przerzut, zoom, obrót kadru, glitch, przepalenie światłem.
 - Wszystko to ustawisz też przez AI, a instrukcja opisuje, co rozpoznaje sam Mac.
 
@@ -151,7 +153,7 @@ na Twoim abonamencie Claude lub ChatGPT albo na własnym płatnym kluczu API.
 - iMac z procesorem Intel i MacBook z M1.
 
 ## Jeszcze niesprawdzone w praktyce
-- Nowości z 2.0 i 2.1 na prawdziwych filmach. Sprawdzone są na filmach testowych.
+- Nowości z 2.0, 2.1 i 2.2 na prawdziwych filmach. Sprawdzone są na filmach testowych.
 - Mikrofon w czacie z prawdziwym głosem.
 - Wygląd HDR na ekranie HDR.
 - D-Log i D-Log M na prawdziwych nagraniach.
