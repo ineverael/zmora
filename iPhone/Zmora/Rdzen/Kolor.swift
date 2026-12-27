@@ -296,6 +296,12 @@ final class GradeTable:@unchecked Sendable {
     private var trails:[UUID:Follow]=[:]
     private var spots:[UUID:Placing]=[:]
     private var plans:[UUID:TrickPlan]=[:]
+    private var groups:[UUID:Clip]=[:]
+    private var starts:[(Double,Show)]=[]
+    // The group that begins in a moment, so its first photos can be read in time.
+    func coming(_ t:Double)->Show? {lock.lock();defer{lock.unlock()};return starts.first{$0.0>t && $0.0<t+0.8}?.1}
+    // Photos shown together, and the moment of the recording. t: seconds from the start of the clip.
+    func show(_ id:UUID,_ t:Double)->(Show,Double)? {lock.lock();let c=groups[id];lock.unlock();return c.flatMap{c in c.show.map{($0,c.constant ? c.start+c.speed*t:c.source(at:min(c.length,max(0,t))))}}}
     private var changes=0
     var revision:Int {lock.lock();defer{lock.unlock()};return changes}
     // t: seconds from the start of the clip.
@@ -320,6 +326,8 @@ final class GradeTable:@unchecked Sendable {
         changes&+=1
         plans=Dictionary((project.clips+project.layers.filter{$0.kind == .video}.map{$0.clip}).compactMap{c in TrickPlan(c).map{(c.id,$0)}},uniquingKeysWith:{a,_ in a})
         self.glides=glides
+        var at=0.0;starts=project.clips.compactMap{c in defer{at+=c.length};return c.show.map{(at,$0)}}
+        groups=Dictionary((project.clips+project.layers.filter{$0.kind == .video}.map{$0.clip}).filter{$0.show != nil}.map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
         tints=Dictionary((project.clips+project.layers.map{$0.clip}).map{($0.id,$0.tint)},uniquingKeysWith:{a,_ in a})
         styles=Dictionary((project.clips+project.layers.map{$0.clip}).compactMap{c in c.worn.map{(c.id,$0)}},uniquingKeysWith:{a,_ in a})
         frames=Dictionary(project.clips.map{($0.id,$0.framing(project.format))}+project.layers.map{($0.clip.id,$0.clip.framing(Slot(format:project.format,pane:$0.pane)))},uniquingKeysWith:{a,_ in a})

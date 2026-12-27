@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import UniformTypeIdentifiers
 
 // Where music comes from, and the songs this project has already had. However many there are, the sheet stays the same and only the list scrolls.
 struct SongsView:View {
@@ -21,6 +22,12 @@ struct SongsView:View {
     @State private var name = ""
     @State private var losing:Tunes.Tune?
     @State private var problem:String?
+    @State private var saving = Set<String>()
+    @State private var parcel:URL?
+    @State private var sending = false
+    @State private var fetching = false
+    @State private var work:String?
+    @State private var told:String?
     init(m:Montage,open:Binding<Bool> = .constant(false),from:@escaping (Source)->Void,take:@escaping (String)->Void,none:(()->Void)? = nil,bank:((Bank.Sound)->Void)? = nil) {
         self.m = m;self.from = from;self.take = take;self.none = none;self.bank = bank;_open = open
     }
@@ -32,9 +39,9 @@ struct SongsView:View {
             return Song(id:c.id,path:c.path,title:Picked.title(c.path),facts:Say.short(c.end-c.start)+", "+day+" "+d.formatted(.dateTime.hour().minute().locale(Locale(identifier:"pl_PL")))+(used ? ", na osi":""),added:d,used:used)
         }.sorted{$0.added>$1.added}
     }
-    static func tall(_ n:Int)->Double {n==0 ? 190:min(500,226+Double(n)*66)}
+    static func tall(_ n:Int)->Double {min(500,(n==0 ? 206:226)+Double(n)*66)}
     var body:some View {
-        let all = songs,own = mine ?? (all.isEmpty && !tunes.isEmpty),count = own ? tunes.count:all.count
+        let all = songs,own = mine ?? all.isEmpty,count = own ? tunes.count:all.count
         VStack(spacing:0) {
             if open {shelf} else {
             HStack {Text("Muzyka").font(.headline);Spacer();if let none {Button("Bez muzyki",action:none).font(.subheadline.weight(.semibold)).foregroundStyle(Shade.copper).frame(minHeight:44)};Sign("xmark","Zamknij") {dismiss()}}.padding(.leading,16).padding(.trailing,6).padding(.top,10)
@@ -44,13 +51,12 @@ struct SongsView:View {
                 tile("Nagraj","record.circle") {from(.record)}
                 if bank != nil {tile("Dźwięki","waveform") {quiet();open = true}}
             }.padding(.horizontal,16).padding(.top,4).padding(.bottom,14)
-            if !all.isEmpty || !tunes.isEmpty {
                 Choice(all:[(false,"W tym projekcie"),(true,"Moje utwory")],now:own) {quiet();mine = $0}.padding(.horizontal,16).padding(.bottom,10)
+                if own {whole.padding(.horizontal,16).padding(.bottom,10)}
                 ScrollView {LazyVStack(spacing:8) {if own {ForEach(tunes) {row($0)}} else {ForEach(all) {row($0)}}}.padding(.horizontal,16).padding(.bottom,16)}.scrollBounceBehavior(.basedOnSize)
-            } else {Spacer(minLength:0)}
             }
         }
-        .foregroundStyle(Shade.ink).presentationDetents(open ? [.height(500),.large]:count>4 ? [.height(SongsView.tall(count)),.large]:[.height(all.isEmpty && tunes.isEmpty ? 190:SongsView.tall(max(1,count)))]).presentationBackground(Shade.ground)
+        .foregroundStyle(Shade.ink).presentationDetents(open ? [.height(500),.large]:count>4 ? [.height(SongsView.tall(count)),.large]:[.height(SongsView.tall(count)+(own ? 54:0))]).presentationBackground(Shade.ground)
         .ask("Usunąć ten utwór z projektu?",note:leaving.map{$0.title+", "+$0.facts},on:Binding(get:{leaving != nil},set:{if !$0 {leaving = nil}})) {
             guard let s = leaving else {return []}
             return [Answer(name:"Usuń utwór") {m.stock {try? $0.removeSource(s.path)}}]
@@ -64,8 +70,57 @@ struct SongsView:View {
             TextField("Nazwa",text:$name);Button("Zapisz") {if let t = naming {run {try Tunes.rename(t,name)}}};Button("Anuluj",role:.cancel) {}
         }
         .problem($problem)
+        .fileMover(isPresented:$sending,file:parcel) {r in
+            if case .failure(let e) = r,(e as? CocoaError)?.code != .userCancelled {problem = e.localizedDescription} else if case .success = r {say("Biblioteka zapisana")}
+        }
+        .background {
+            Color.clear.fileImporter(isPresented:$fetching,allowedContentTypes:[.folder,.audio],allowsMultipleSelection:true) {r in
+                switch r {case .success(let u):bring(u);case .failure(let e):problem = e.localizedDescription}
+            }
+        }
+        .interactiveDismissDisabled(work != nil)
         .onDisappear {quiet()}
         .onReceive(NotificationCenter.default.publisher(for:AVPlayerItem.didPlayToEndTimeNotification)) {n in if n.object as? AVPlayerItem === player?.currentItem {quiet()}}
+    }
+    // The whole collection at once, through the Files app, so also iCloud Drive.
+    @ViewBuilder private var whole:some View {
+        if let t = work ?? told {
+            HStack(spacing:10) {if work != nil {ProgressView().controlSize(.small)};Text(t).font(.subheadline).monospacedDigit()}.frame(maxWidth:.infinity,minHeight:44)
+        } else {
+            HStack(spacing:8) {
+                action("Zapisz wszystko","square.and.arrow.up") {pack()}.disabled(tunes.isEmpty).opacity(tunes.isEmpty ? 0.4:1)
+                action("Wczytaj","square.and.arrow.down") {quiet();fetching = true}
+            }
+        }
+    }
+    private func action(_ n:String,_ icon:String,_ act:@escaping ()->Void)->some View {
+        Button(action:act) {HStack(spacing:6) {Image(systemName:icon).foregroundStyle(Shade.copper);Text(n)}.font(.subheadline.weight(.semibold)).frame(maxWidth:.infinity,minHeight:44).background(Shade.card,in:RoundedRectangle(cornerRadius:10)).contentShape(Rectangle())}.buttonStyle(.plain)
+    }
+    private func say(_ t:String) {told = t;Task {try? await Task.sleep(for:.seconds(4));if told==t {told = nil}}}
+    private func pack() {
+        quiet();work = "Zbieram utwory"
+        Task {do {parcel = try await Tunes.pack();sending = true} catch {problem = error.localizedDescription};work = nil}
+    }
+    private func bring(_ u:[URL]) {
+        work = "Wczytuję";Awake.keep("utwory",true)
+        Task {
+            do {
+                let r = try await Tunes.bring(u) {n,all in Task {@MainActor in if work != nil {work = "Wczytuję \(n) z \(all)"}}}
+                tunes = await Tunes.all()
+                let parts = [r.new>0 ? "dodane \(r.new)":nil,r.known>0 ? "już były \(r.known)":nil,r.bad>0 ? "nieudane \(r.bad)":nil].compactMap{$0}
+                say(parts.isEmpty ? "Nie ma tu utworów":parts.joined(separator:", ").prefix(1).uppercased()+parts.joined(separator:", ").dropFirst())
+            } catch {problem = error.localizedDescription}
+            work = nil;Awake.keep("utwory",false)
+        }
+    }
+    // Any song of the project, also the sound of a film.
+    private func keep(_ s:Song) {
+        guard !saving.contains(s.path) else {return}
+        saving.insert(s.path)
+        Task {
+            do {try await Tunes.keep(URL(fileURLWithPath:s.path),s.added,name:Picked.recorded(s.path) ? nil:s.title);tunes = await Tunes.all();quiet();mine = true} catch {problem = error.localizedDescription}
+            saving.remove(s.path)
+        }
     }
     private var shelf:some View {
         VStack(spacing:0) {
@@ -100,9 +155,10 @@ struct SongsView:View {
                 VStack(alignment:.leading,spacing:2) {Text(s.title).font(.body.weight(.semibold)).lineLimit(1);Text(s.facts).font(.footnote.monospacedDigit()).foregroundStyle(Shade.faint).lineLimit(1)}
                     .frame(maxWidth:.infinity,minHeight:58,alignment:.leading).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityHint("Dodaj na oś")
+            Button {keep(s)} label:{Group {if saving.contains(s.path) {ProgressView().controlSize(.small)} else {Image(systemName:"star").font(.system(size:17)).foregroundStyle(Shade.copper)}}.frame(width:44,height:58).contentShape(Rectangle())}.buttonStyle(.plain).accessibilityLabel("Zapisz w moich utworach")
             Menu {
                 ShareLink(item:URL(fileURLWithPath:s.path)) {Label("Udostępnij",systemImage:"square.and.arrow.up")}
-                if Picked.recorded(s.path) {Button {Task {do {try await Tunes.keep(URL(fileURLWithPath:s.path),s.added);tunes = await Tunes.all();mine = true} catch {problem = error.localizedDescription}}} label:{Label("Zapisz w moich utworach",systemImage:"plus.square.on.square")}}
+                Button {keep(s)} label:{Label("Zapisz w moich utworach",systemImage:"star")}
                 if !s.used {Button(role:.destructive) {quiet();leaving = s} label:{Label("Usuń z projektu",systemImage:"trash")}}
             } label:{dots}.accessibilityLabel("Opcje utworu \(s.title)")
         }.background(Shade.card,in:RoundedRectangle(cornerRadius:12))
@@ -110,7 +166,7 @@ struct SongsView:View {
     private func row(_ t:Tunes.Tune)->some View {
         HStack(spacing:0) {
             Button {listen(t.url.path)} label:{Image(systemName:heard==t.url.path ? "pause.fill":"play.fill").font(.system(size:16)).foregroundStyle(Shade.sound).frame(width:52,height:58).contentShape(Rectangle())}.buttonStyle(.plain).accessibilityLabel(heard==t.url.path ? "Zatrzymaj":"Posłuchaj")
-            Button {quiet();do {take(try Tunes.lend(t).path)} catch {problem = error.localizedDescription}} label:{
+            Button {quiet();Task {do {take(try await Tunes.lend(t).path)} catch {problem = error.localizedDescription}}} label:{
                 VStack(alignment:.leading,spacing:2) {Text(t.name).font(.body.weight(.semibold)).lineLimit(1);Text(Say.short(t.length)).font(.footnote.monospacedDigit()).foregroundStyle(Shade.faint)}
                     .frame(maxWidth:.infinity,minHeight:58,alignment:.leading).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityHint("Dodaj na oś")

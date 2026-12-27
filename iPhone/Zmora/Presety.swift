@@ -14,6 +14,7 @@ struct Shot:Codable,Equatable {
     // Not there in presets saved earlier, so they may be missing.
     var hold:Bool?              // the film stops: the last picture of the shot before stands still
     var wall:Int?               // so many photos on the screen at once
+    var show:Show.Kind?         // a group of photos
     // How long one second of the recording lasts at these speeds.
     func unit(_ slowest:Double)->Double {
         var c = Clip(path:"/",start:0,end:1);c.speed = max(slowest,speed);c.speedEnd = max(slowest,speedEnd);c.knots = knots.map{Knot(at:$0.at,speed:max(slowest,$0.speed))};return c.length
@@ -33,9 +34,17 @@ struct Preset:Codable,Identifiable,Equatable {
     var captions:[Caption] = []
     var own = false
     var stills:Bool?            // meant for photos
+    var panes:Int?              // so many films on the screen at once, one beside another
 }
 struct Vibe:Identifiable {let id:String,name:String,worn:Worn?,tricks:[Trick]}
+// What happens with the photos.
+enum Way:String,CaseIterable {
+    case mix,punch,stack,burst,grid,prints,nest,strip,single
+    var kind:Show.Kind? {Show.Kind(rawValue:rawValue)}
+    var title:String {switch self {case .mix:"Mieszane";case .punch:"Uderzenie";case .single:"Pojedynczo";default:kind!.title}}
+}
 struct Recipe:Equatable {
+    var way:Way?                // nothing means what the preset wants
     var preset = "fpv",seconds = 30.0 /* 0 is the whole song */,song:String?,tempo = 1,look:String?,words = "",seed = 0,photos = 1     // fewer, half and half, more
     var moving = true,sounds = false,blur = true    // titles that move, whooshes on cuts, streaks
     var drop:Double?,begin:Double?   // moments of the song file, shown by the user
@@ -89,6 +98,7 @@ extension Preset {
             Preset(id:"rodzinny",name:"Rodzinny",shots:[slow(3.5,1),slow(3,1,mix),slow(4,1,mix)],taste:.people,inOrder:true,voice:0.35,look:"zachod"),
             Preset(id:"spokojny",name:"Spokojny",shots:[slow(5,0.6),slow(4.5,0.6,mix),slow(6,0.6,mix)],taste:.calm,look:"mgla"),
             Preset(id:"przedpo",name:"Przed i po",shots:[s(0,6)],pairs:true),
+            Preset(id:"trzy",name:"Trzy ekrany",shots:[s(8,4),s(4,2.5),s(8,4)],panes:3),
             Preset(id:"retro",name:"Retro",shots:[cut(4),cut(2),cut(4),cut(2,Join(kind:.burn,length:0.5))],look:"retro"),
             Preset(id:"noc",name:"Noc",shots:[cut(4),cut(2),cut(2),cut(4,dark)],look:"noc"),
             Preset(id:"zima",name:"Zima",shots:[slow(4,0.8),slow(3,0.8),slow(4,0.8,mix)],taste:.calm,look:"zima"),
@@ -100,6 +110,8 @@ extension Preset {
         ]
     }()
     var worn:Worn? {shots.first?.worn}
+    // A preset made by the user keeps its own cuts.
+    var way:Way {own ? .single:.mix}
 }
 
 // Puts a film together from a preset. The same input always gives the same film.
@@ -127,6 +139,8 @@ struct Cook {
         return out.filter{$0>=a-0.001 && $0<=b+0.001}
     }
 
+    // One place of the film. pics: how many photos belong to it, 0 when nobody has decided yet.
+    private struct Spell {var from:Double,to:Double,shot:Shot,pics = 0,cuts:[Double] = []}
     private struct Room {let film:Int,path:String,from:Double,to:Double}
     // Worth of a recording at every quarter of a second, summed up from its beginning.
     private struct Worth {
@@ -233,11 +247,125 @@ struct Cook {
                 p.titles[k].spotX = layout.rows ? 0.5:0.25+0.5*Double(i);p.titles[k].spotY = layout.rows ? 0.07+0.5*Double(i):0.09
             }
             long = at
+        } else if let n = preset.panes {
+            // MARK: three films at once
+            let layout:Pane.Layout = base.format == .tall ? .rows3:.columns3;var at = 0.0,k = 0,used:[String:[(Double,Double)]] = [:]
+            while at<long-0.4,k<300 {
+                let s = preset.shots[k%preset.shots.count];var d = max(1,s.secs*stretch)
+                if let i = beats.lastIndex(where:{$0<=at+0.02}),i+1<beats.count {d = beats[min(beats.count-1,i+max(1,Int((s.beats*tempo).rounded())))]-at}
+                if long-at-d<1 {d = long-at}
+                // The best place of a film that is not in this film yet. Photos never run out.
+                func place(_ f:Clip,_ d:Double)->Double? {
+                    if f.still {return Still.middle}
+                    let taken = used[f.path] ?? [];var best:(Double,Double)?
+                    for r in rooms where r.path==f.path && r.to-r.from>=d {
+                        for a in Array(stride(from:r.from,through:r.to-d,by:0.25))+[r.to-d] where !taken.contains(where:{a<$0.1 && a+d>$0.0}) {
+                            let v = (value[f.path]?.mean(a,a+d) ?? 50)+Cook.chance(recipe.seed,k,Int(a*4))*(recipe.seed==0 ? 2:30)
+                            if best==nil || v>best!.1 {best = (a,v)}
+                        }
+                    }
+                    return best?.0
+                }
+                // Films take turns. One that has nothing left gives its field to the next.
+                func fill(_ d:Double)->[Clip]? {
+                    let before = used;var out:[Clip] = []
+                    for i in 0..<n {
+                        let turn = (0..<all.count).map{all[(k*n+i+$0)%all.count]}.sorted{a,b in !out.contains{$0.path==a.path} && out.contains{$0.path==b.path}}
+                        guard let (f,a) = turn.lazy.compactMap({f in place(f,d).map{(f,$0)}}).first else {used = before;return nil}
+                        used[f.path,default:[]].append((a,a+d))
+                        var c = Clip(path:f.path,start:a,end:a+d);dress(&c,s);c.tricks = [];out.append(c)
+                    }
+                    return out
+                }
+                var cuts = fill(d);while cuts==nil,d>1.2 {d *= 0.6;if let b = beats.filter({$0<=at+d+0.001}).last,b-at>=0.6 {d = b-at};cuts = fill(d)}
+                guard let cuts else {break}
+                var home = cuts[0];home.id = UUID();p.clips.append(home)
+                let id = try p.split(cuts,layout,over:p.clips.count-1);p.setLine(id,6,true);at = p.length
+                for i in p.layers.indices.suffix(n) {let c = p.layers[i].clip,slot = Slot(format:base.format,pane:p.layers[i].pane);p.layers[i].clip.setFraming(aim(c.path,c.start,c.end,slot.size),slot)}
+                k += 1
+            }
+            guard at>0 else {throw Failure.message("Te filmy są za krótkie.")}
+            short = at<long-1.5 && recipe.seconds>0;long = at
         } else {
             // MARK: lengths of the shots
-            var slots:[(from:Double,to:Double,shot:Shot)] = [],t = 0.0,i = 0,late = false,first:Int?
+            var slots:[Spell] = [],t = 0.0,i = 0,late = false,first:Int?
+            // MARK: groups of photos
+            let way = recipe.way ?? preset.way,alone = films.isEmpty,grouped = way != .single && photos.count>=2
+            let slow = preset.taste == .calm || preset.taste == .people
+            // A unit is a beat, or two, or a half of it, whatever is the nearest to a comfortable pace.
+            let pulse = beats.count>1 ? (beats.last!-beats[0])/Double(beats.count-1):0.5
+            let wish = (slow ? 0.9:0.5)*[1.6,1,0.62][min(2,max(0,recipe.tempo))],unit = [0.25,0.5,1,2,4].min{abs(log2($0*pulse/wish))<abs(log2($1*pulse/wish))}!
+            func after(_ t:Double,_ n:Double)->Double {
+                let n = n*unit;guard beats.count>1,let k = beats.lastIndex(where:{$0<=t+0.02}) else {return t+n*pulse}
+                func at(_ x:Double)->Double {let j = Int(x);return j+1<beats.count ? beats[j]+(beats[j+1]-beats[j])*(x-Double(j)):beats.last!+(x-Double(beats.count-1))*pulse}
+                let base = Double(k)+(k+1<beats.count ? max(0,t-beats[k])/(beats[k+1]-beats[k]):max(0,t-beats[k])/pulse);return max(t,at((base*4).rounded()/4+n))
+            }
+            // When the photos of a group come, in units from its beginning.
+            func steps(_ k:Show.Kind,_ n:Double)->[Double] {
+                switch k {
+                case .stack:return [0,0.5,1,1.5,2,2.5,3,3.5,4,4.5,5,6].filter{$0<n}
+                case .prints:return stride(from:0.0,to:n,by:1).map{$0}
+                case .nest,.strip:return stride(from:0.0,to:n,by:2).map{$0}
+                case .grid:return n<=4 ? [0,1,2,3].filter{$0<n}:[0,0.5,1,1.5,2,2.5,3,3.5,4]+stride(from:5.0,to:n,by:0.5)
+                case .burst:
+                    // Fast at first, then slower and slower, as in reels full of photos.
+                    var out:[Double] = [];let long = unit*pulse
+                    for (a,b,m) in [(0.0,4.0,6.0),(4,6,4),(6,8,3),(8,12,2),(12,1000,1)] {
+                        var m = m;while m>1,long/m<Show.Kind.burst.least {m = (m/2).rounded(.up)}
+                        var x = a;while x<min(b,n)-0.01 {out.append(x);x += 1/m}
+                    }
+                    return out
+                }
+            }
+            // Photos already asked for, so a long film does not show the same few for ever.
+            var asked = 0,turnOf = recipe.seed,rest = 0.0;let most = photos.count*(alone || preset.stills==true ? 12:3)
+            let order:[Way] = (slow ? [.strip,.prints,.grid,.nest,.stack]:[.strip,.stack,.grid,.burst,.prints,.nest,.punch]).filter{$0 != .burst || photos.count>=6}
+            // The strongest place of the music gets the fastest photos.
+            let high = fall ?? found?.entries.map{($0.0-begin,$0.1)}.filter{$0.0>=4 && $0.0<=long-4}.max{$0.1<$1.1}?.0;var peaked = false
+            func put(_ s:Shot,_ to:Double,_ pics:Int,_ cuts:[Double] = []) {slots.append(Spell(from:t,to:to,shot:s,pics:pics,cuts:cuts));asked += s.show == .burst ? 0:pics;t = to}
+            // Returns false when there is no room for a group here.
+            func group()->Bool {
+                let step = after(t,1)-t;guard step>0.05,long-t>=step*2.5 else {return false}
+                var end = long,pick = way,peak = false
+                if let h = high,!peaked,h>t+0.1 {
+                    if h-t<step*3 {if fall != nil && !late {return false}} else if after(t,way == .mix ? 14:10)>h {end = h}
+                } else if let h = high,!peaked,abs(h-t)<=0.1 {peaked = true;peak = true}
+                if way == .mix {pick = peak && !slow && photos.count>=6 ? .burst:order[((turnOf%order.count)+order.count)%order.count];turnOf += 1}
+                func close(_ n:Double)->Double {let to = min(end,after(t,n));return end-to<step*2.5 ? end:to}
+                if pick == .punch {
+                    let whip = Join(kind:.whip,length:0.3),zoom = Join(kind:.zoom,length:0.3)
+                    let row:[(Double,Join?,[Trick])] = [(2,nil,[Trick(.punch,0.5,hits:[0])]),(1,whip,[]),(1,nil,[Trick(.flash,0.7,hits:[0])]),(2,zoom,[]),(1,nil,[Trick(.shake,0.4,hits:[0])]),(1,whip,[])]
+                    for (n,j,x) in row {
+                        guard end-t>0.36 else {break}
+                        var to = after(t,n);if to-t<0.36 {to = after(t,n*2)};if end-to<0.4 {to = end}
+                        var s = Shot(beats:n,secs:to-t);s.join = j;s.tricks = x;put(s,to,1)
+                    }
+                    return true
+                }
+                guard let k = pick.kind else {return false}
+                func one(_ n:Double,_ pics:Int,_ cuts:[Double]) {
+                    let to = close(n),at = cuts.map{after(t,$0)}.filter{$0<to-0.04};var s = Shot(secs:to-t);s.show = k;if slow,t>0 {s.join = Join(kind:.dissolve,length:0.6)}
+                    put(s,to,max(1,min(pics,at.count,photos.count)),at)
+                }
+                switch k {
+                case .burst:let c = steps(k,16);one(16,min(Show.most,c.count),c)
+                case .grid:
+                    // Two, four, nine, as far as there are photos for it. Each field count is a part of its own.
+                    let all = photos.count>=9 ? [2,4,9]:photos.count>=4 ? [2,4]:[2]
+                    for n in all where end-t>=step*2.5 || t==0 {
+                        if n==2 {one(4,2,[0,1])} else if n==4 {one(4,4,[0,1,2,3])} else {one(8,min(18,photos.count),steps(k,7))}
+                    }
+                case .stack,.prints:let c = Array(steps(k,8).prefix(photos.count)),n = min(8,max(4,(c.last ?? 0).rounded(.up)+2));one(n,c.count,c)
+                case .nest,.strip:let c = steps(k,8);one(8,c.count,c)
+                }
+                return true
+            }
             while t<long-0.05,slots.count<600 {
                 if !late,let f = fall,t>=f-0.05 {late = true;i = 0;first = slots.count}
+                // With films between them, groups take the share that the user chose. The music comes in with a film.
+                let much = min(2,max(0,recipe.photos)),wait = min(long*[0.4,0.25,0.15][much],(preset.stills==true ? [12.0,6,3]:[24,12,6])[much]*unit*pulse)
+                if grouped,asked<most,alone || (rest>=wait-0.05 && first != slots.count),group() {rest = 0;continue}
+                if grouped,alone,asked>=most {long = t;short = true;break}
                 let list = !late && fall != nil && !preset.lead.isEmpty ? preset.lead:preset.shots,s = list[i%list.count];i += 1
                 var to:Double
                 if s.beats>0,let k = beats.lastIndex(where:{$0<=t+0.02}),k+1<beats.count {
@@ -250,7 +378,9 @@ struct Cook {
                 if to<=t+0.1 {to = t+max(0.4,s.secs)}
                 if !late,let f = fall,to>f-0.4 {to = max(f,t+0.2)}
                 if long-to<max(0.36,(to-t)*0.45) {to = long}
-                slots.append((t,to,s));t = to
+                // A preset saved from a film with groups has them in the same places.
+                if let k = s.show,!photos.isEmpty {let at = steps(k,(to-t)/(unit*pulse)).map{after(t,$0)}.filter{$0<to-0.04};put(s,to,max(1,min(at.count,photos.count)),at)}
+                else {rest += to-t;slots.append(Spell(from:t,to:to,shot:s,pics:grouped && alone ? 1:0));t = to}
             }
             // MARK: which shots are photos
             var lens:[Int:[Clip]] = [:],line:[Clip] = [],turn = 0
@@ -266,7 +396,24 @@ struct Cook {
             }
             func share() {
                 lens = [:];line = [];turn = 0;guard !photos.isEmpty else {return}
-                let open = slots.indices.filter{films.isEmpty || slots[$0].shot.hold != true}
+                if slots.contains(where:{$0.pics>0}) {
+                    // Photos go round and round, every time in another order.
+                    var row:[Clip] = [],k = 0
+                    func deal() {row += (recipe.seed==0 && k==0) || preset.inOrder ? photos:photos.enumerated().sorted{Cook.chance(recipe.seed,k*97+$0.offset,5)<Cook.chance(recipe.seed,k*97+$1.offset,5)}.map{$0.element};k += 1}
+                    var before:[String] = []
+                    for n in slots.indices where slots[n].pics>0 {
+                        var got:[Clip] = []
+                        while got.count<slots[n].pics {
+                            if row.count<photos.count {deal()}
+                            func new(_ x:Clip)->Bool {!got.contains{$0.path==x.path}}
+                            guard let j = row.firstIndex(where:{x in new(x) && !(got.count<2 && before.suffix(2).contains(x.path))}) ?? row.firstIndex(where:new) else {break}
+                            got.append(row.remove(at:j))
+                        }
+                        lens[n] = got;before = got.map{$0.path}
+                    }
+                    if grouped {return}
+                }
+                let open = slots.indices.filter{slots[$0].pics==0 && (films.isEmpty || slots[$0].shot.hold != true)}
                 var mine = open
                 if !films.isEmpty {
                     let part = preset.stills==true ? [0.5,0.75,1]:[0.15,0.33,0.6],free = open.filter{$0 != first}
@@ -324,7 +471,7 @@ struct Cook {
                     // No film is that long any more, so two shorter shots take its place.
                     let mid = (s.from+s.to)/2,cut = beats.min{abs($0-mid)<abs($1-mid)}.flatMap{abs($0-mid)<d*0.2 ? $0:nil} ?? mid
                     guard d>=1.6,splits<60 else {continue}
-                    splits += 1;slots[n].to = cut;slots.insert((cut,s.to,s.shot),at:n+1);if let k = first,n<k {first = k+1}
+                    splits += 1;slots[n].to = cut;slots.insert(Spell(from:cut,to:s.to,shot:s.shot),at:n+1);if let k = first,n<k {first = k+1}
                     continue again
                 }
                 taken[n] = (b.1,b.2,b.3);spent[b.1.film,default:0] += b.3-b.2
@@ -343,6 +490,12 @@ struct Cook {
             }
             for n in 0..<count {
                 let long = slots[n].to-slots[n].from
+                if let some = lens[n],let kind = slots[n].shot.show {
+                    var c = Clip(path:some[0].path,start:Still.middle,end:Still.middle+long);var cuts = [Still.middle]
+                    for x in slots[n].cuts.map({$0-slots[n].from+Still.middle}) where x>cuts.last!+0.02 && x<c.end {cuts.append(x)}
+                    let seen = some.prefix(Show.most).map{p->Show.Photo in let m = takes[p.path]?.first?.middle ?? CGPoint(x:0.5,y:0.45);return Show.Photo(path:p.path,x:min(1,max(0,m.x)),y:min(1,max(0,m.y)))}
+                    c.show = Show(kind:kind,photos:Array(seen),cuts:Array(cuts.prefix(Show.most)),seed:(recipe.seed+n)%1000);enter(&c,n);p.clips.append(c);continue
+                }
                 if let some = lens[n] {
                     func sight(_ c:Clip)->Still.Sight {Still.Sight(size:sizes[c.path] ?? base.format.size,middle:takes[c.path]?.first?.middle ?? CGPoint(x:0.5,y:0.45))}
                     func one(_ c:Clip,_ pane:Pane? = nil)->Clip {
@@ -431,7 +584,7 @@ extension Preset {
     // What a finished montage can teach.
     init(_ p:Project,_ name:String,_ keep:Set<Keep>,beats:[Double]) {
         let list = p.clips.prefix(200).enumerated().map {n,c->Shot in
-            let a = p.offset(n),b = a+c.length;var s = Shot(secs:max(0.2,c.length))
+            let a = p.offset(n),b = a+c.length;var s = Shot(secs:max(0.2,c.length));s.show = c.show?.kind
             func on(_ t:Double)->Int? {beats.indices.min{abs(beats[$0]-t)<abs(beats[$1]-t)}.flatMap{abs(beats[$0]-t)<0.07 ? $0:nil}}
             if let i = on(a),let j = on(b),j>i {s.beats = Double(j-i)}
             if !keep.contains(.cuts) {s.beats = 0;s.secs = 3}

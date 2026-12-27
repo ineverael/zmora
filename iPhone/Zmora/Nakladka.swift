@@ -33,7 +33,7 @@ enum TalkForm {case small,large}
         let v = after;work?.cancel()
         work = Task {
             do {
-                if movies[v]==nil {let m = try await Movie.make(v ? p.result:p.base,preview:true,smooth:Montage.workshop);try Task.checkCancellation();movies[v] = m}
+                if movies[v]==nil {let m = try await Movie.make(v ? p.result:p.base,proxies:Lite.map(v ? p.result:p.base),preview:true,smooth:Montage.workshop);try Task.checkCancellation();movies[v] = m}
                 try await stage.put(movies[v]!.item()) {[weak self] in self?.t ?? 0};try Task.checkCancellation()
                 ready = true;changing = false;if eager {play()}
             } catch {if !(error is CancellationError),!Task.isCancelled {changing = false;trouble?(error.localizedDescription)}}

@@ -32,6 +32,7 @@ struct EditorView:View {
     @State private var led = false      // a finger that began on the film leads the wheel
     @GestureState private var held = false
     @State private var menus = false
+    @State private var proxies = false
     private var thumb:Bool {kind != .plain}        // the menu lies on the film, or in the old row at the bottom
     private var round:Bool {kind == .wheel}
     @AppStorage("menuLeft") private var left = false
@@ -49,7 +50,7 @@ struct EditorView:View {
         .background(Shade.ground.ignoresSafeArea()).animation(.easeOut(duration:0.22),value:m.browsing)
         .photosPicker(isPresented:$picking,selection:$items,maxSelectionCount:100,selectionBehavior:.ordered,matching:.any(of:[.videos,.images]),preferredItemEncoding:.current)
         .onChange(of:items) {_,i in if !i.isEmpty {items = [];if i.contains(where:{$0.isLive}) {waiting = i;Task {try? await Task.sleep(for:.milliseconds(500));living = true}} else {m.add(i)}}}
-        .onChange(of:phase) {_,p in if p != .active {m.pause();trial.pause()};if p == .background {m.away = true} else if p == .active {m.away = false}}
+        .onChange(of:phase) {_,p in if p != .active {m.pause();trial.pause()};if p == .background {m.away = true;Lite.shared.left(true)} else if p == .active {m.away = false;Lite.shared.left(false)}}
         .onAppear {trial.trouble = {m.problem = $0};if m.fresh,m.project.library.isEmpty {Task {try? await Task.sleep(for:.milliseconds(350));picking = true}}}
         .problem($m.problem)
         .ask("Live Photos: "+"\(waiting.filter{$0.isLive}.count)",note:"Jako zdjęcia są ostrzejsze. Jako filmy trwają około 3 sekund i ruszają się naprawdę.",on:$living) {
@@ -96,6 +97,7 @@ struct EditorView:View {
             }.padding(16).foregroundStyle(Shade.ink).presentationDetents([.height(320)]).presentationBackground(Shade.ground).presentationBackgroundInteraction(.enabled)
         }
         .sheet(isPresented:$menus,onDismiss:{wheel.shut()}) {MenuSettings {menus = false}}
+        .sheet(isPresented:$proxies) {LightSettings {proxies = false}}
         .onChange(of:kind) {if menus {sample()}}
         .sheet(isPresented:$catching) {CatchView {u in Task {await m.addSong(u,replacing:swapping,guide:true)}}}
         .fullScreenCover(isPresented:$helping) {HelpView()}
@@ -122,7 +124,7 @@ struct EditorView:View {
                 if let w = m.working {
                     HStack(spacing:10) {ProgressView().controlSize(.small);Text(w.name+", "+percent(w.part)).font(.footnote).monospacedDigit()}
                         .padding(.horizontal,14).padding(.vertical,9).background(.black.opacity(0.7),in:Capsule()).frame(maxHeight:.infinity,alignment:.top).padding(.top,12).allowsHitTesting(false)
-                }
+                } else if !m.playing,m.loading==nil,talk==nil {LightPill().frame(maxHeight:.infinity,alignment:.top).padding(.top,12)}
             }.frame(maxWidth:.infinity,maxHeight:.infinity).background(.black).contentShape(Rectangle()).onTapGesture {if m.typing {m.writing = nil} else if !empty {m.toggle()}}
             // The wheel opens where the thumb is. Held, it takes the way of the thumb.
             .highPriorityGesture(DragGesture(minimumDistance:0).updating($held) {_,x,_ in x = true}.onChanged {d in wheel.touch(d,can:talk==nil && !m.typing && m.loading==nil && m.panel==nil && !menus) {m.pause();led = true}}.onEnded {d in led = false;if wheel.lift() {touched(d.location)}},isEnabled:round && !m.typing && (m.panel != .frame || led) && !over)
@@ -142,13 +144,13 @@ struct EditorView:View {
             if !over,!aside,let p = m.panel {PanelView(m:m,panel:p) {swapping = true;asking = true}}
             else {
                 StripView(m:m).frame(height:Strip.tall(m.project)).padding(.bottom,thumb ? -Tools.lower:0)
-                if !thumb {Tools(m:m,head:m.head,add:library,preset:preset,save:{m.pause();saving = true},shape:{m.pause();shape = true},music:ask,words:{m.pause();words = true},settings:{m.pause();menus = true},help:{m.pause();helping = true}).disabled(m.loading != nil).padding(.bottom,-Tools.lower).opacity(talk==nil && !over ? 1:0).accessibilityHidden(talk != nil || over).allowsHitTesting(!over)}
+                if !thumb {Tools(m:m,head:m.head,add:library,preset:preset,save:{m.pause();saving = true},shape:{m.pause();shape = true},music:ask,words:{m.pause();words = true},settings:{m.pause();menus = true},proxy:{m.pause();proxies = true},help:{m.pause();helping = true}).disabled(m.loading != nil).padding(.bottom,-Tools.lower).opacity(talk==nil && !over ? 1:0).accessibilityHidden(talk != nil || over).allowsHitTesting(!over)}
                 if lift>0 {Color.clear.frame(height:lift)}
             }
         }
     }
     private var acts:Acts {
-        Acts(ai:speak,export:{m.pause();sending = true},library:library,preset:preset,save:{m.pause();saving = true},shape:{m.pause();shape = true},music:ask,record:{m.pause();swapping = false;catching = true},sounds:{m.pause();swapping = false;banking = true;asking = true},words:{m.pause();words = true},help:{m.pause();helping = true},settings:{m.pause();menus = true;sample()})
+        Acts(ai:speak,export:{m.pause();sending = true},library:library,preset:preset,save:{m.pause();saving = true},shape:{m.pause();shape = true},music:ask,record:{m.pause();swapping = false;catching = true},sounds:{m.pause();swapping = false;banking = true;asking = true},words:{m.pause();words = true},help:{m.pause();helping = true},settings:{m.pause();menus = true;sample()},proxy:{m.pause();proxies = true})
     }
     // A touch of the film with the wheel: opens it, or puts away what is open.
     // Closed by hand, the wheel lets go of the shot too, so the next touch brings the main tools.
@@ -196,7 +198,7 @@ private struct Tools:View {
         let free = UIApplication.shared.connectedScenes.compactMap{($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.bottom}.max() ?? 0
         return min(18,max(0,free-16))
     }
-    let add:()->Void,preset:()->Void,save:()->Void,shape:()->Void,music:(Bool)->Void,words:()->Void,settings:()->Void,help:()->Void
+    let add:()->Void,preset:()->Void,save:()->Void,shape:()->Void,music:(Bool)->Void,words:()->Void,settings:()->Void,proxy:()->Void,help:()->Void
     var body:some View {
         let can = m.cuttable(head.t) != nil
         HStack(spacing:0) {
@@ -226,7 +228,7 @@ private struct Tools:View {
                     HStack(spacing:0) {
                         tool("Podziel","scissors") {m.cut(.split)}.disabled(!can)
                         tool("Usuń","trash") {m.remove()}
-                        tool("Kadr","crop") {m.open(.frame)}
+                        if m.project.clips[i].show==nil {tool("Kadr","crop") {m.open(.frame)}}
                         tool("Kolor","camera.filters") {m.open(.colour)}
                         tool("Efekty","sparkles") {m.open(.effects)}
                         if !m.project.clips[i].still {tool("Dźwięk","speaker.wave.2") {m.open(.sound)}}
@@ -236,7 +238,7 @@ private struct Tools:View {
                         }
                         tool("Przejście","square.on.square.dashed") {m.open(.join)}
                         if !m.project.clips[i].still {tool("Stabilizacja","camera.metering.center.weighted") {m.open(.steady)}}
-                        tool("Podział ekranu","rectangle.split.1x2") {m.open(.split)}
+                        if m.project.clips[i].show==nil {tool("Podział ekranu","rectangle.split.1x2") {m.open(.split)}}
                         tool("Śledzenie","person.and.background.dotted") {m.open(.follow)}
                         tool("Usuń obiekt","eraser") {m.open(.erase)}
                         tool("Początek tutaj","arrow.right.to.line") {m.cut(.first)}.disabled(!can)
@@ -252,7 +254,7 @@ private struct Tools:View {
                     tool("Podziel","scissors") {m.cut(.split)}.disabled(!can).frame(maxWidth:.infinity)
                     tool("Muzyka","music.note") {music(false)}.disabled(m.project.clips.isEmpty).frame(maxWidth:.infinity)
                     tool("Napis","textformat") {m.addTitle()}.disabled(m.project.clips.isEmpty).frame(maxWidth:.infinity)
-                    More(m:m,empty:m.project.clips.isEmpty,preset:preset,save:save,words:words,shape:shape,settings:settings,help:help).equatable().frame(maxWidth:.infinity)
+                    More(m:m,empty:m.project.clips.isEmpty,preset:preset,save:save,words:words,shape:shape,settings:settings,proxy:proxy,help:help).equatable().frame(maxWidth:.infinity)
                 }
             }
         }.frame(height:72)
@@ -261,7 +263,7 @@ private struct Tools:View {
 }
 // Apart from the row: an open menu that is drawn again with every percent of the work loses the touch.
 private struct More:View,Equatable {
-    let m:Montage,empty:Bool,preset:()->Void,save:()->Void,words:()->Void,shape:()->Void,settings:()->Void,help:()->Void
+    let m:Montage,empty:Bool,preset:()->Void,save:()->Void,words:()->Void,shape:()->Void,settings:()->Void,proxy:()->Void,help:()->Void
     nonisolated static func ==(a:More,b:More)->Bool {a.empty==b.empty}
     var body:some View {
         Menu {
@@ -273,6 +275,7 @@ private struct More:View,Equatable {
             Button(action:words) {Label("Napisy z pliku SRT",systemImage:"captions.bubble")}.disabled(empty)
             Button(action:shape) {Label("Format i klatki",systemImage:"rectangle.portrait.on.rectangle.portrait")}
             Button(action:settings) {Label("Menu",systemImage:"slider.horizontal.3")}
+            Button(action:proxy) {Label("Proxy",systemImage:"hare")}
             Button(action:help) {Label("Instrukcja",systemImage:"questionmark.circle")}
         } label:{Tool(name:"Więcej",icon:"ellipsis.circle")}.menuOrder(.fixed).foregroundStyle(Shade.ink)
     }

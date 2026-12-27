@@ -15,7 +15,7 @@ import Photos
         let d = set;first = nil;remains = "Liczę czas";fingers.begin(p);state = .running(0);away = false;step = "Przygotowuję film"
         job = Task {[weak self] in
             guard let self else {return}
-            Awake.keep("eksport",true);defer {Awake.keep("eksport",false)}
+            Awake.keep("eksport",true);Lite.shared.hold("eksport",true);defer {Awake.keep("eksport",false);Lite.shared.hold("eksport",false)}
             let clock = Task {[weak self] in while !Task.isCancelled {self?.tell();try? await Task.sleep(for:.seconds(1))}};defer {clock.cancel()}
             if let c = p.clips.first {fingers.first(await Thumbs.shared.still(c.path,c.start+min(0.5,c.span/2)))}
             let folder = URL.temporaryDirectory.appendingPathComponent("Eksport")

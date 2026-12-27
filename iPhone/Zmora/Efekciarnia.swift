@@ -32,6 +32,7 @@ extension Trick.Kind {
         case .shake:"waveform.path";case .push:"arrow.up.left.and.arrow.down.right";case .punch:"burst"
         case .flash:"light.max";case .glitch:"tv";case .strobe:"rays";case .negative:"circle.righthalf.filled";case .echo:"square.3.layers.3d"
         case .film:"film";case .comic:"text.bubble";case .pixels:"squareshape.split.3x3";case .kaleidoscope:"hexagon";case .mirror:"rectangle.split.2x1"
+        case .cloud:"aqi.medium";case .ascii:"character.textbox"
         }
     }
 }

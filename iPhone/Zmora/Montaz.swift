@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import AVFoundation
+import Combine
 
 // The line of the timeline, kept apart so that playing refreshes only the clock and not the whole screen.
 @MainActor final class Playhead:ObservableObject {@Published var t = 0.0}
@@ -11,7 +12,7 @@ import AVFoundation
     struct Loading:Equatable {var film:Int,of:Int,part:Double}
     let url:URL,fresh:Bool,stage = Stage(),head = Playhead()
     @Published private(set) var project:Project
-    @Published private(set) var playing = false
+    @Published private(set) var playing = false {didSet {if playing != oldValue {Lite.shared.hold("gra",playing)}}}
     @Published private(set) var loading:Loading?
     @Published private(set) var old:[Project] = []
     @Published private(set) var new:[Project] = []
@@ -56,6 +57,14 @@ import AVFoundation
             self.project.sources = self.project.library.map {c in Clip(path:c.path,start:0,end:max(c.end,project.clips.filter{$0.path==c.path}.map{$0.end}.max() ?? c.end))}
         }
         rebuild();Task {await meetPhotos()}
+        Lite.shared.serve(self.project)
+        lighter = Lite.shared.$made.dropFirst().sink {[weak self] _ in Task {@MainActor in self?.lighten()}}
+    }
+    private var lighter:AnyCancellable?,lit:[String:URL] = [:],late = false
+    // A light copy is ready, or they were switched on or off. A film being played is not disturbed.
+    private func lighten() {
+        guard !project.clips.isEmpty,Lite.map(project) != lit else {late = false;return}
+        if playing || edge != nil {late = true} else {late = false;rebuild()}
     }
     var length:Double {project.length}
     var pick:Int? {chosen.flatMap{id in project.clips.firstIndex{$0.id==id}}}
@@ -64,7 +73,7 @@ import AVFoundation
     private func shown(_ t:Double)->Double {max(0,min(t,length-1/Double(project.fps)))}
     func close() {
         endTaps();panel = nil;pause();fetch?.cancel();work?.cancel();Task {await Kitchen.shared.stop()};edging?.cancel();hunt?.cancel();rubber.clear();link?.invalidate();link = nil
-        stage.clear();Thumbs.shared.forget()
+        stage.clear();Thumbs.shared.forget();lighter = nil;Lite.shared.serve(nil)
     }
 
     // MARK: changes
@@ -86,6 +95,7 @@ import AVFoundation
         if let id = chosen,project.piece(id)==nil {chosen = nil;panel = nil}
         defer {changed?()}
         do {try p.save(url)} catch {problem = "Nie udało się zapisać projektu. "+error.localizedDescription}
+        Lite.shared.serve(p)
         // Colour and frame need no new film, only the same one drawn again.
         if same,!calmer {movie?.grades.set(drawn(p));redraw()} else {rebuild()}
     }
@@ -98,7 +108,7 @@ import AVFoundation
     func stock(_ f:(inout Project)->Void) {
         var p = project;p.sources = p.library;p.version = max(2,p.version);f(&p)
         guard p != project else {return}
-        do {try p.validate();project = p;try p.save(url)} catch {problem = "Nie udało się zapisać projektu. "+error.localizedDescription}
+        do {try p.validate();project = p;Lite.shared.serve(p);try p.save(url)} catch {problem = "Nie udało się zapisać projektu. "+error.localizedDescription}
         changed?()
     }
     // Parts of films go to the end of the timeline, in the given order.
@@ -143,11 +153,11 @@ import AVFoundation
         }
     }
     private func put(_ p:Project) async throws {
-        let m = try await Movie.make(p,preview:true,smooth:Montage.workshop);try Task.checkCancellation()
+        let light = Lite.map(p),m = try await Movie.make(p,proxies:light,preview:true,smooth:Montage.workshop);try Task.checkCancellation()
         m.grades.compare = compare
         try await stage.put(m.item()) {[weak self] in self.map{$0.shown($0.head.t)} ?? 0}
         try Task.checkCancellation()
-        movie = m;stale = false
+        movie = m;stale = false;lit = light
         if p != project || writing != nil {m.grades.set(drawn(project));redraw()}
     }
     // Makes everything the montage still lacks. True when there was something to make.
@@ -340,6 +350,7 @@ import AVFoundation
     func pause() {
         guard playing else {return}
         playing = false;link?.invalidate();link = nil;stage.pause()
+        if late {lighten()}
     }
     private func tick() {
         head.t = min(length,stage.seconds);strip?.follow(animated:false)
@@ -359,7 +370,7 @@ import AVFoundation
         let c = p.clips[0];edge = (c.id,c,project.clips[i].start,false)
         edging = Task {[weak self] in
             guard let self else {return}
-            guard let m = try? await Movie.make(p,preview:true),!Task.isCancelled else {return}
+            guard let m = try? await Movie.make(p,proxies:Lite.map(p),preview:true),!Task.isCancelled else {return}
             try? await stage.put(m.item()) {[weak self] in self?.edgeSpot ?? 0}
             if !Task.isCancelled {edge?.ready = true;stage.seek(edgeSpot,exact:false)}
         }

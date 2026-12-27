@@ -7,14 +7,14 @@ extension Project {
     struct Part:Equatable {let path:String,start:Double,end:Double;var length:Double {end-start}}
     // An older state of the film with the library as it is now.
     func shelved(_ was:Project)->Project {
-        var n = was,all = library;let have = Set(all.map{$0.path}),need = Set((was.clips+was.layers.map{$0.clip}).map{$0.path})
+        var n = was,all = library;let have = Set(all.map{$0.path}),need = was.used
         all += was.library.filter{need.contains($0.path) && !have.contains($0.path)}
         n.sources = all;n.version = max(2,n.version);n.picks = picks;return n
     }
     func parts(_ film:Clip)->[Pick] {picks.filter{$0.film==film.id}.sorted{$0.start<$1.start}}
     func part(_ p:Pick)->Part? {library.first{$0.id==p.film}.map{Part(path:$0.path,start:max($0.start,p.start),end:min($0.end,p.end))}}
     // Where a recording is already used, on the timeline or in a split screen.
-    func used(_ path:String)->[ClosedRange<Double>] {(clips+layers.filter{$0.kind == .video}.map{$0.clip}).filter{$0.path==path}.map{$0.start...max($0.start,$0.end)}}
+    func used(_ path:String)->[ClosedRange<Double>] {(clips+layers.filter{$0.kind == .video}.map{$0.clip}).filter{c in c.path==path || c.show?.photos.contains{$0.path==path} == true}.map{$0.start...max($0.start,$0.end)}}
     // A photo is as long as you like, so it comes for a few seconds.
     func whole(_ f:Clip)->Part {let r = Still.range(f);return Part(path:f.path,start:r.0,end:r.1)}
     func laid(_ x:Part)->Bool {used(x.path).contains{min($0.upperBound,x.end)-max($0.lowerBound,x.start)>x.length/2}}

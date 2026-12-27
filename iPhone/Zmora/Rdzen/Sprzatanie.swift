@@ -166,7 +166,7 @@ struct Storage {
 extension Project {
     static let mediaFolder = "Media"
     mutating func repath(_ f:(String)->String) {
-        func one(_ c:Clip)->Clip {var n = c;n.grade.inputLut = c.grade.inputLut.map(f);n.gradeEnd?.inputLut = c.gradeEnd?.inputLut.map(f);n.path = f(c.path);n.grade.lut = c.grade.lut.map(f);n.gradeEnd?.lut = c.gradeEnd?.lut.map(f);n.worn?.style.grade.lut = c.worn?.style.grade.lut.map(f)
+        func one(_ c:Clip)->Clip {var n = c;n.grade.inputLut = c.grade.inputLut.map(f);n.gradeEnd?.inputLut = c.gradeEnd?.inputLut.map(f);n.path = f(c.path);if var s = c.show {for i in s.photos.indices {s.photos[i].path = f(s.photos[i].path)};n.show = s};n.grade.lut = c.grade.lut.map(f);n.gradeEnd?.lut = c.gradeEnd?.lut.map(f);n.worn?.style.grade.lut = c.worn?.style.grade.lut.map(f)
             n.looks = c.looks.map{l in var x = l;x.from.inputLut = l.from.inputLut.map(f);x.to?.inputLut = l.to?.inputLut.map(f);x.from.lut = l.from.lut.map(f);x.to?.lut = l.to?.lut.map(f);x.worn?.style.grade.lut = l.worn?.style.grade.lut.map(f);return x};return n}
         clips = clips.map(one);sources = sources.map{$0.map(one)};music = music.map(one)
         for i in layers.indices {layers[i].clip = one(layers[i].clip)}

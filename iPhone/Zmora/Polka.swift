@@ -22,9 +22,15 @@ import SwiftUI
         for u in [Shelf.projects,Shelf.films] {try? f.createDirectory(at:u,withIntermediateDirectories:true)}
         // What was deleted last time can no longer be brought back.
         try? f.removeItem(at:Shelf.bin);try? f.createDirectory(at:Shelf.bin,withIntermediateDirectories:true)
-        let lost = Shelf.lost()
+        let lost = Shelf.lost(),start = Date()
         Task.detached(priority:.background) {
             for u in lost {try? FileManager.default.removeItem(at:u)}
+            if let films = Shelf.files(Shelf.films) {
+                Lite.sweep(films,since:start)
+                // The same for prepared pieces whose film is gone.
+                let keep = Set(Shelf.made(films).map{$0.lastPathComponent})
+                for u in Shelf.files(Montage.workshop.folder) ?? [] where !keep.contains(u.lastPathComponent) && ((try? u.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate) ?? .now)<start {try? FileManager.default.removeItem(at:u)}
+            }
             // Smooth slow motion that nobody needed for a month, and pieces left after a break.
             for u in Shelf.files(Montage.workshop.folder) ?? [] where u.lastPathComponent.hasPrefix("niepelne-") || ((try? u.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate) ?? .now)<Date.now.addingTimeInterval(-30*86400) {try? FileManager.default.removeItem(at:u)}
         }
@@ -69,8 +75,31 @@ import SwiftUI
         run {
             try FileManager.default.moveItem(at:e.url,to:Shelf.bin.appendingPathComponent(e.url.lastPathComponent))
             gone = e;hiding?.cancel()
-            hiding = Task {try? await Task.sleep(for:.seconds(7));if !Task.isCancelled {gone = nil}}
+            hiding = Task {try? await Task.sleep(for:.seconds(7));if !Task.isCancelled {gone = nil;bury()}}
         }
+    }
+    var editing = false {didSet {if !editing {bury()}}}
+    // Projects that can no longer be brought back take their films, light copies and prepared pieces with them, unless another project has them.
+    // Never while a project is open: what it is just adding may not be saved yet.
+    private func bury() {
+        let dead = (Shelf.files(Shelf.bin) ?? []).filter{$0.lastPathComponent != gone?.url.lastPathComponent}
+        guard !editing,!dead.isEmpty else {return}
+        Task.detached(priority:.utility) {
+            var text = Data();for u in dead {if let d = try? Data(contentsOf:u) {text.append(d)}}
+            let films = Shelf.lost().filter{text.range(of:Data($0.lastPathComponent.utf8)) != nil},pieces = Shelf.made(films)
+            Lite.drop(films)
+            for u in pieces+films+dead {try? FileManager.default.removeItem(at:u)}
+        }
+    }
+    // Slow motion, steadied movement, cleaned sound and pictures without objects, made from these films. Found by the beginnings of their names.
+    nonisolated private static func made(_ films:[URL])->[URL] {
+        let s = Montage.workshop,a = PrepStore(folder:s.folder),b = EraseStore(folder:s.folder),all = files(s.folder) ?? []
+        // The names were made from paths written the way projects write them.
+        let paths = films.map{Shelf.films.appendingPathComponent($0.lastPathComponent).path}
+        func begin(_ m:Set<String>)->[URL] {all.filter{m.contains(PrepStore.mark($0.lastPathComponent))}}
+        let first = begin(Set(paths.flatMap{s.marks($0)+a.marks($0)+(b.mark($0).map{[$0]} ?? [])}))
+        // A film without its objects may have been slowed down further.
+        return first+begin(Set(first.filter{$0.lastPathComponent.hasPrefix("usuniete-")}.flatMap{s.marks(s.folder.appendingPathComponent($0.lastPathComponent).path)}))
     }
     func bringBack() {
         guard let e = gone else {return}

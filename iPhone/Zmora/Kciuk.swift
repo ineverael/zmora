@@ -131,7 +131,7 @@ struct ThumbMenu:View {
 }
 
 // What the menus can do outside of the montage.
-struct Acts {let ai:()->Void,export:()->Void,library:()->Void,preset:()->Void,save:()->Void,shape:()->Void,music:(Bool)->Void,record:()->Void,sounds:()->Void,words:()->Void,help:()->Void,settings:()->Void}
+struct Acts {let ai:()->Void,export:()->Void,library:()->Void,preset:()->Void,save:()->Void,shape:()->Void,music:(Bool)->Void,record:()->Void,sounds:()->Void,words:()->Void,help:()->Void,settings:()->Void,proxy:()->Void}
 struct Deed {let name:String,icon:String;var off:String?,on = false;let act:()->Void}
 // The same tools for the column and for the wheel.
 @MainActor struct Deeds {
@@ -148,6 +148,7 @@ struct Deed {let name:String,icon:String;var off:String?,on = false;let act:()->
             Item(name:"Napisy z pliku SRT",icon:"captions.bubble",off:none,act:acts.words),
             Item(name:"Format i klatki",icon:"rectangle.portrait.on.rectangle.portrait",act:acts.shape),
             Item(name:"Menu",icon:"slider.horizontal.3",act:acts.settings),
+            Item(name:"Proxy",icon:"hare",act:acts.proxy),
             Item(name:"Instrukcja",icon:"questionmark.circle",act:acts.help)
         ]
     }
@@ -175,7 +176,7 @@ struct Deed {let name:String,icon:String;var off:String?,on = false;let act:()->
                 Item(name:"W prawo",icon:"arrow.right",off:i==m.project.clips.count-1 ? "To ujęcie jest już ostatnie":nil) {m.move(i,to:i+1)}
             ]
             // A photo has no sound and no speed.
-            let less = c.still ? ["Dźwięk","Prędkość","Rozmycie","Stabilizacja","Śledzenie","Usuń obiekt"]:["Ruch"]
+            let less = c.still ? ["Dźwięk","Prędkość","Rozmycie","Stabilizacja","Śledzenie","Usuń obiekt"]+(c.show==nil ? []:["Kadr","Podział ekranu"]):["Ruch"]
             return all.filter{!less.contains($0.name)}
         }
         if let id = m.chosen {
@@ -731,6 +732,10 @@ private struct ThumbTool:View {
             all("Ta sama stabilizacja") {$0.steady = c.steady}]
     }
     private func still(_ c:Clip)->[Knob] {
+        if let s = c.show {
+            return [.list("Zdjęcia","photo.on.rectangle",Show.Kind.allCases.map{($0,$0.title)},s.kind) {k in m.group(k);replay()},
+                .dial("Czas","clock",min(15,c.length),0.3...15,Still.length,text:seconds) {v in m.hold(v)},.act("Pokaż",replay)]
+        }
         let (d,p) = c.drifting(m.project.format)
         var out:[Knob] = [.list("Ruch","arrow.up.left.and.down.right.magnifyingglass",Drift.allCases.map{($0,$0.rawValue)},d,live:{x in m.liveDrift(x,p)}) {x in m.drift(x,p);if x != .none {replay()}}]
         if d != .none {out.append(.dial("Siła","chart.bar.fill",p,0.02...0.6,Drift.usual,text:percent,live:{v in m.liveDrift(d,v)}) {v in m.drift(d,v)})}
@@ -800,7 +805,7 @@ private struct WheelDeeds:View {
         let none = m.project.clips.isEmpty ? "Najpierw dodaj film":nil
         return ("Zmora",[ai,one("Biblioteka"),fan("Preset","movieclapper",[one("Preset","Wybierz"),one("Zapisz jako preset","Zapisz swój")]),one("Podziel"),
             fan("Muzyka","music.note",tint:.sound,[one("Muzyka","Dodaj utwór",.sound),Petal(name:"Dźwięki",icon:"waveform",tint:.sound,off:none,act:acts.sounds),Petal(name:"Nagraj z aplikacji",icon:"record.circle",tint:.sound,off:none,act:acts.record),one("Cięcia do rytmu",nil,.sound)]),
-            one("Napis",nil,.words),one("Kolor"),fan("Więcej","ellipsis",[one("Pasy kinowe"),one("Napisy z pliku SRT","Napisy SRT"),one("Format i klatki","Format"),one("Menu"),one("Instrukcja")]),
+            one("Napis",nil,.words),one("Kolor"),fan("Więcej","ellipsis",[one("Pasy kinowe"),one("Napisy z pliku SRT","Napisy SRT"),one("Format i klatki","Format"),one("Menu"),one("Proxy"),one("Instrukcja")]),
             Petal(name:"Eksport",icon:"square.and.arrow.up",off:none,act:acts.export)].compactMap{$0})
     }
 }

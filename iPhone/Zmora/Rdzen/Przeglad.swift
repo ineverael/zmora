@@ -23,7 +23,8 @@ actor Survey {
     private var running:[String:Task<Void,Never>] = [:]
     private var last:Task<Void,Never>?
     // Starts measuring if needed. Nothing means it is still being measured. Films go one after another.
-    func ask(_ c:Clip)->Result<[Take],Error>? {
+    // copy: a smaller picture of the same film, which is read instead.
+    func ask(_ c:Clip,copy:URL? = nil)->Result<[Take],Error>? {
         let key = c.path+"|"+(MediaCache.stamp(c.path) ?? "")
         if let r = done[key] {return r}
         if running[key]==nil {
@@ -31,7 +32,7 @@ actor Survey {
             let t = Task.detached(priority:.utility) {
                 await before?.value
                 let r:Result<[Take],Error>
-                do {r = .success(try await Survey.read(c))} catch {r = .failure(error)}
+                do {r = .success(try await Survey.read(c,copy:copy))} catch {r = .failure(error)}
                 await self.finish(key,r)
             }
             running[key] = t;last = t
@@ -92,8 +93,8 @@ actor Survey {
         let l = cost[k-1],r = cost[k+1],c = cost[k],down = l+r-2*c
         return Double(k-most)+(down>0.0001 ? (l-r)/(2*down) : 0)
     }
-    static func read(_ c:Clip) async throws->[Take] {
-        let m = try await MediaCache.shared.get(c.path)
+    static func read(_ c:Clip,copy:URL? = nil) async throws->[Take] {
+        let m = try await MediaCache.shared.get(copy?.path ?? c.path)
         guard let track = m.video else {throw Failure.message(tr("Brak obrazu."))}
         let k = min(1,640/max(m.size.width,m.size.height)),w = max(32,Int(m.size.width*k)/2*2),h = max(32,Int(m.size.height*k)/2*2)
         let reader = try AVAssetReader(asset:m.asset)

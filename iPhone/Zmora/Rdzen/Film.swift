@@ -186,7 +186,9 @@ struct Movie {
         }
         // Motion blur reads the same clip a few more times, every time a little later. No sample leaves the clip, so its end simply has fewer.
         func smear(_ c:Clip,_ source:AVAssetTrack,_ range:CMTimeRange,_ m:Media,_ fps:Double,at:CMTime,lasting:CMTime) throws->[CMPersistentTrackID] {
-            let n = min(fine && m.size.width*m.size.height<=1920*1200 ? 8:4,c.samples(fps:fps,out:Double(project.fps)))
+            // A heavy original read live takes only 2, otherwise the preview stands still.
+            let most = fine ? (m.size.width*m.size.height<=1920*1200 ? 8:4):(preview && source===m.video && m.size.width*m.size.height*m.fps>=3840*2160*45 ? 2:4)
+            let n = min(most,c.samples(fps:fps,out:Double(project.fps)))
             return try (1..<max(1,n)).compactMap{k in
                 let late = c.blend/Double(project.fps)*Double(k)/Double(n),rest = lasting-time(late)
                 guard c.length-late>0.001,rest.seconds>0.001 else {return nil}

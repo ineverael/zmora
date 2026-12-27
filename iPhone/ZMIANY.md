@@ -2,6 +2,27 @@
 
 [Opis aplikacji](README.md) • [English](CHANGES.md)
 
+## 27 grudnia 2026, wieczór
+
+**Zdjęcia w presetach**
+- Wybierasz, co dzieje się ze zdjęciami: Uderzenie, Stos, Seria, Siatka, Odbitki, Zdjęcie w zdjęciu albo Taśma. „Mieszane” łączy je w jednym filmie.
+- Na osi rodzaj grupy zmienisz w „Ruch”.
+
+**Presety**
+- „Trzy ekrany”: trzy filmy naraz w jednym kadrze.
+- Podgląd presetu gra w pętli.
+
+**Proxy**
+- Do dużych plików Zmora robi lekkie kopie do podglądu. Gotowy film zawsze powstaje z oryginałów. Proxy można wyłączyć.
+- Usunięcie projektu usuwa też jego kopie i pliki, których nie używa żaden inny projekt.
+
+**Muzyka**
+- Każdy utwór, także dźwięk z filmu, zapiszesz gwiazdką w „Moich utworach”.
+- Całą bibliotekę utworów i dźwięków zapiszesz w folderze, np. w iCloud Drive, i wczytasz ją z powrotem.
+
+**Efekty**
+- Chmura punktów i kolorowe ASCII.
+
 ## 27 grudnia 2026
 
 **Presety**

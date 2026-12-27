@@ -25,7 +25,12 @@ struct ProxyStore {
     // The key changes with the source file, so an outdated proxy is never used.
     func url(_ path:String,_ kind:ProxyKind)->URL? {
         guard let stamp = MediaCache.stamp(path) else {return nil}
-        let text = "1|\(path)|\(stamp)|\(kind.height)|\(kind.codec.rawValue)"
+        var name = path
+        #if os(iOS)
+        // The address of the app's folder changes with every installation, the film stays the same.
+        if let r = name.range(of:"/Documents/",options:.backwards) {name = String(name[r.lowerBound...])}
+        #endif
+        let text = "1|\(name)|\(stamp)|\(kind.height)|\(kind.codec.rawValue)"
         let key = SHA256.hash(data:Data(text.utf8)).prefix(12).map{String(format:"%02x",$0)}.joined()
         return folder.appendingPathComponent("proxy-"+key+".mov")
     }

@@ -6,6 +6,7 @@ import AVFoundation
         Language.now = .polish      // screens are only in Polish so far, so messages of the engine are too
         MenuKind.settle()
         try? AVAudioSession.sharedInstance().setCategory(.playback)
+        Task.detached(priority:.utility) {Dots.warm()}
     }
     var body:some Scene {WindowGroup {Root().preferredColorScheme(.dark).tint(Shade.copper)}}
 }
@@ -15,9 +16,9 @@ struct Root:View {
     var body:some View {
         ZStack {
             Shade.ground.ignoresSafeArea()
-            if let m = open {EditorView(m:m) {m.close();shelf.read();open = nil}.id(m.url).transition(.move(edge:.trailing))}
+            if let m = open {EditorView(m:m) {m.close();shelf.read();open = nil;shelf.editing = false}.id(m.url).transition(.move(edge:.trailing))}
             else {ShelfView(shelf:shelf) {e,fresh in
-                do {open = Montage(url:e.url,project:try shelf.open(e),fresh:fresh)} catch {shelf.problem = error.localizedDescription}
+                do {let p = try shelf.open(e);shelf.editing = true;open = Montage(url:e.url,project:p,fresh:fresh)} catch {shelf.problem = error.localizedDescription}
             }.transition(.move(edge:.leading))}
         }.foregroundStyle(Shade.ink).animation(.easeOut(duration:0.22),value:open?.url)
     }

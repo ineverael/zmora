@@ -36,7 +36,9 @@ private final class Block:UIView {
         for k in a...b {
             let l = tiles[k] ?? {let l = CALayer();l.contentsGravity = .resizeAspectFill;l.masksToBounds = true;film.addSublayer(l);tiles[k] = l;return l}()
             l.frame = CGRect(x:Double(k)*tile,y:0,width:tile,height:tile)
-            let n = Thumbs.Need(clip.path,min(clip.end-0.02,clip.source(at:min(clip.length,(Double(k)+0.5)*tile/pps))),tile/pps*clip.speed)
+            let at = min(clip.end-0.02,clip.source(at:min(clip.length,(Double(k)+0.5)*tile/pps)))
+            // A group shows the photo of this moment. A photo is still, so any moment of its film will do.
+            let n = clip.show.map{Thumbs.Need($0.photo(at),Still.middle,1)} ?? Thumbs.Need(clip.path,at,tile/pps*clip.speed)
             if let i = Thumbs.shared.get(n) {l.contents = i.cgImage} else {need.append(n)}
         }
         return need

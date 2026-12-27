@@ -130,19 +130,29 @@ extension Montage {
     // Different movements on all photos, one after another.
     func driftAll() {
         let f = project.format
-        change(resume:true) {p in var n = 0;for i in p.clips.indices where p.clips[i].still {p.clips[i] = moving(p.clips[i],n,f);n += 1}}
+        change(resume:true) {p in var n = 0;for i in p.clips.indices where p.clips[i].still && p.clips[i].show==nil {p.clips[i] = moving(p.clips[i],n,f);n += 1}}
     }
     func hold(_ s:Double) {guard let id = chosen else {return};change(resume:true) {try $0.showStill(id,for:s)}}
+}
+extension Montage {
+    func group(_ k:Show.Kind) {guard let i = pick else {return};change(resume:true) {$0.clips[i].show?.kind = k}}
 }
 struct StillPanel:View {
     @ObservedObject var m:Montage
     let clip:Clip
     var body:some View {
+        if let s = clip.show {
+            Choice(all:[.stack,.burst,.grid].map{($0,$0.title)},now:s.kind) {m.group($0)}
+            Choice(all:[Show.Kind.prints,.nest,.strip].map{($0,$0.title)},now:s.kind) {m.group($0)}
+            Dial(name:"Czas",value:min(15,clip.length),range:0.3...15,usual:Still.length,text:seconds) {m.hold($0)}
+        } else {single}
+    }
+    @ViewBuilder private var single:some View {
         let (d,p) = clip.drifting(m.project.format)
         Choice(all:[Drift.none,.closer,.away].map{($0,$0.rawValue)},now:d) {x in m.drift(x,p)}
         Choice(all:[Drift.left,.right,.up,.down].map{($0,$0.rawValue)},now:d) {x in m.drift(x,p)}
         if d != .none {Dial(name:"Siła ruchu",value:p,range:0.02...0.6,usual:Drift.usual,text:percent,live:{m.liveDrift(d,$0)}) {m.drift(d,$0)}}
         Dial(name:"Czas",value:min(15,clip.length),range:0.3...15,usual:Still.length,text:seconds) {m.hold($0)}
-        Button("Różny ruch na wszystkich zdjęciach") {m.driftAll()}.buttonStyle(Key(height:38)).disabled(m.project.clips.filter{$0.still}.count<2)
+        Button("Różny ruch na wszystkich zdjęciach") {m.driftAll()}.buttonStyle(Key(height:38)).disabled(m.project.clips.filter{$0.still && $0.show==nil}.count<2)
     }
 }

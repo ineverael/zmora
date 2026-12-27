@@ -51,6 +51,7 @@ struct Clip:Identifiable,Codable,Equatable {
     var knots:[Knot] = []               // points of a speed curve between speed and speedEnd
     var tricks:[Trick] = []             // weather, camera movement, accents and what is done with a person
     var gyro:Gyro?                      // steadied by the camera's own gyroscope
+    var show:Show?                      // several photos shown together in place of this one
     var blurred:Bool {blend>0 || rush>0 || rushEnd>0}
     func rushing(at t:Double)->Double {rush==rushEnd ? rush : rush+(rushEnd-rush)*t/length}
     // How many different source frames fall into one open shutter.
@@ -109,6 +110,8 @@ extension Clip {
         knots = try c.decodeIfPresent([Knot].self,forKey:.knots) ?? []
         tricks = try c.decodeIfPresent([Trick].self,forKey:.tricks) ?? []
         gyro = try c.decodeIfPresent(Gyro.self,forKey:.gyro)
+        // A group from a newer version may be of an unknown kind. Then the first photo stands alone.
+        show = (try? c.decodeIfPresent(Show.self,forKey:.show)).flatMap{$0?.valid == true ? $0:nil}
     }
 }
 // Overlay picture or separate sound. Anchored layers travel with their main clip.
@@ -182,9 +185,10 @@ struct Project:Codable,Equatable {
         var paths=Set<String>()
         return clips.filter{paths.insert($0.path).inserted}
     }
-    var paths:Set<String> {Set((clips+library+music+layers.map{$0.clip}).map{$0.path})}
+    private var shown:Set<String> {Set((clips+layers.map{$0.clip}).flatMap{$0.show?.photos.map{$0.path} ?? []})}
+    var paths:Set<String> {Set((clips+library+music+layers.map{$0.clip}).map{$0.path}).union(shown)}
     // Files needed to show the montage.
-    var used:Set<String> {Set((clips+layers.map{$0.clip}).map{$0.path})}
+    var used:Set<String> {Set((clips+layers.map{$0.clip}).map{$0.path}).union(shown)}
     mutating func addSource(_ clip:Clip) {
         var items=library
         if let i=items.firstIndex(where:{$0.path==clip.path}) {
@@ -372,6 +376,7 @@ struct Project:Codable,Equatable {
             throw Failure.message("„"+fresh.name+tr("” jest już w bibliotece jako inny film."))
         }
         func moved(_ c:Clip)->Clip {
+            var c=c;if var s=c.show {for i in s.photos.indices where s.photos[i].path==old {s.photos[i].path=fresh.path};c.show=s}
             guard c.path==old else {return c}
             var n=c;n.path=fresh.path;n.start=max(c.start,fresh.start);n.end=min(c.end,fresh.end);return n
         }

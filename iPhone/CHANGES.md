@@ -2,6 +2,27 @@
 
 [About the app](README-en.md) • [Polski](ZMIANY.md)
 
+## 27 December 2026, evening
+
+**Photos in presets**
+- Choose what happens to the photos: Hit, Stack, Burst, Grid, Prints, Photo in photo or Film strip. “Mieszane” (mixed) combines them in one film.
+- On the timeline, change the kind of a group under “Ruch” (motion).
+
+**Presets**
+- “Trzy ekrany” (three screens): three videos at once in one frame.
+- The preset preview plays in a loop.
+
+**Proxies**
+- For large files Zmora makes light copies for the preview. The finished film is always made from the originals. Proxies can be turned off.
+- Deleting a project also deletes its copies and the files that no other project uses.
+
+**Music**
+- Save any song, also the sound of a video, to “Moje utwory” (my songs) with a star.
+- Save the whole library of songs and sounds to a folder, for example in iCloud Drive, and load it back.
+
+**Effects**
+- Point cloud and coloured ASCII.
+
 ## 27 December 2026
 
 **Presets**
