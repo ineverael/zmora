@@ -14,6 +14,7 @@ Autor programu: Bartłomiej Misiarz. © 2026.
 - **Czat na abonamencie** uruchamia program Claude Code albo Codex, zainstalowany przez Ciebie, na warunkach jego firmy. Zmora go nie dołącza.
 - **Model AI do dorysowywania tła** nie jest częścią Zmory. Pobierasz go sam: LaMa („Resolution-robust Large Mask Inpainting with Fourier Convolutions”, R. Suvorov i inni), licencja Apache 2.0, [kod](https://github.com/advimman/lama), wersja dla Core ML: [Dadm-n/lama-dilated-coreml](https://huggingface.co/Dadm-n/lama-dilated-coreml). Według opisu tej wersji licencja jest taka sama.
 - **Dźwięki otoczenia** pobierane na życzenie z Openverse i Freesound mają licencję CC0. Tytuł, autor i adres strony zapisują się obok pliku w `~/Library/Application Support/Lumora/Dzwieki`.
+- **Dźwięki w wersji na iPhone'a** (świsty, uderzenia, rower, dron) pochodzą z Freesound i mają licencję CC0. Autorzy i linki: [iPhone/Zmora/Baza/AUTORZY.md](iPhone/Zmora/Baza/AUTORZY.md).
 - **Ikona** powstała dla tego projektu, plik `Ikona/Zmora.icns`.
 - **Muzyka, filmy, pliki LUT i napisy SRT** należą do Ciebie albo ich autorów. Zmora nie sprawdza praw do nich.
 

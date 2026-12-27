@@ -14,6 +14,7 @@ enum Extra {
     case keepLook(String,String)
     case wearLook(String,Int)
     case metro(Metro?)
+    case sound(Bank.Sound,[Double],Double)      // moments of the timeline after all other changes
     case bars(BarsEdit)
     case unbars(String)
     case erase(String,String)
@@ -32,7 +33,7 @@ enum Extra {
     case trick([String],TrickEdit)
     case untrick([String],Trick.Kind?)
     // These change what lies in a place, so they go after everything that speaks of the old one.
-    var late:Bool {switch self {case .swap,.replace,.row,.turn,.lock,.roll,.fragment,.song:return true;default:return false}}
+    var late:Bool {switch self {case .swap,.replace,.row,.turn,.lock,.roll,.fragment,.song,.sound:return true;default:return false}}
     var about:[String] {
         switch self {
         case .style(let l,_):return l ?? []
@@ -41,7 +42,7 @@ enum Extra {
         case .swap(let a,let b):return [a,b]
         case .trick(let l,_),.untrick(let l,_):return l
         case .bars(let e):return [e.element,e.over].compactMap{$0}
-        case .metro,.unbars,.fragment:return []
+        case .metro,.unbars,.fragment,.sound:return []
         }
     }
 }
@@ -111,7 +112,7 @@ extension Style {
     }
 }
 extension Extra {
-    static let types = ["styl","zapisz_styl","stabilizacja","wiatr","sciszanie","tylko_do_montazu","zamien","podmien","zapisz_wersje","wersja_koloru","metronom","pasy","usun_pasy","usun_obiekt","cofnij_usuniecie"]+trackTypes+trickTypes
+    static let types = ["styl","zapisz_styl","stabilizacja","wiatr","sciszanie","tylko_do_montazu","zamien","podmien","zapisz_wersje","wersja_koloru","metronom","pasy","usun_pasy","usun_obiekt","cofnij_usuniecie","dzwiek_z_bazy"]+trackTypes+trickTypes
     static let words = """
      styl: elementy albo caly_film: true, oraz styl z odczytaj_style (albo „brak”), sila i efekty. Pominięty styl zmienia tylko siłę lub efekty. zapisz_styl: element i nazwa, zapisuje wygląd ujęcia na listę stylów użytkownika. \
     stabilizacja: element i sila 0–1, usuwa drgania kamery kosztem lekkiego powiększenia. Gdy element ma zyroskop „jest”, działa z danych kamery i ma też pola najwieksze_powiekszenie, prostowanie, horyzont, falowanie i poprawka_zyroskopu, a zyroskop: false wraca do liczenia z obrazu. wiatr: element i sila 0–1, usuwa szum wiatru z jego dźwięku. sciszanie: element z muzyką i sila 0–1, o ile muzyka cichnie, gdy ktoś mówi. \
@@ -119,9 +120,11 @@ extension Extra {
     zapisz_wersje: element i nazwa, zapisuje obecny kolor jako wersję. wersja_koloru: element i numer, wraca do zapisanej wersji. metronom: tempo_bpm, pierwszy_s i takt albo wlacz: false. \
     pasy: czarne pasy kinowe wysuwają się z góry i z dołu. Nowe: przebitka (pełne zamknięcie dokładnie na całą przebitkę) albo element z od i do, oraz wysokosc, wsuwanie, wysuwanie. Istniejące: pasy, np. B1. usun_pasy: pasy. \
     usun_obiekt: element i proba, np. W1 z sprawdz_usuniecie, Zmora wypełni to miejsce tłem w całym ujęciu. cofnij_usuniecie: element i numer z usuniete_obiekty. \
+    dzwiek_z_bazy: nagranie (słowo z odczytaj_dzwieki, np. swist), chwile (lista sekund osi po wszystkich zmianach tej propozycji, w nich wypada najmocniejszy moment) i glosnosc, domyślnie 0.7. \
     kadr ma też pole kadr_koniec: kadr na końcu ujęcia, Zmora przesuwa go płynnie, „brak” zatrzymuje ruch.
     """
     static let guidance = """
+     Dźwięki z bazy (odczytaj_dzwieki) to prawdziwe nagrania, działają bez internetu: świsty, uderzenia, rower i dron. Używaj ich najpierw, a szukaj_dzwieku dopiero, gdy czegoś brakuje. Świst albo uderzenie na cięciu lub przejściu to typ dzwiek_z_bazy z chwilą równą początkowi ujęcia. Nie dawaj ich na każde cięcie, wystarczą najważniejsze, i zmieniaj nagrania. Piasta, koła, szuter i lot drona to tło ujęcia: typ dodaj_dzwiek, nagranie z bazy i tempo obraz. \
      Wygląd całego filmu to styl: najpierw wyrównaj ujęcia korekcją (ekspozycja, temperatura, odcien), potem daj jeden typ styl z caly_film: true. Wyglądu nie wpisuj do korekcja. Siła zwykle 0.6–1. Efekty oszczędnie, najwyżej dwa naraz. Styl spróbujesz w zmierz_obraz i pokaz_klatki. \
     Przed większą zmianą koloru zapisz obecny kolor typem zapisz_wersje, jeśli użytkownik chce porównywać. Użytkownik sam może cofnąć każdą Twoją zmianę w historii. \
     Mocne drgania (zmierz_filmy, zmierz_obraz) poprawia stabilizacja, zwykle 0.5–0.8. Gdy użytkownik mówi, że po stabilizacji z żyroskopu obraz dalej drży (tak bywa z DJI O4 Pro z 2026 roku), daj poprawka_zyroskopu 1. Prostowanie i horyzont tylko na prośbę, w locie akrobacyjnym horyzont zostaw na 0. Szum wiatru w dźwięku ujęcia usuwa wiatr. Gdy w filmie ktoś mówi, a gra muzyka, dodaj sciszanie około 0.6. \
@@ -132,7 +135,7 @@ extension Extra {
     Pole rytm w odczytaj_montaz to uderzenia wystukane przez użytkownika lub metronom, w sekundach osi. Są ważniejsze niż zmierz_rytm: gdy są, tnij do nich. Muzyki z Instagrama nie ma w gotowym filmie: użytkownik doda ją tam sam, a Zmora pokaże, którą sekundę utworu ustawić.
     """
     static var schema:[String:Any] {
-        return ["pasy":["type":"string","description":"np. B1, istniejące pasy"],"przebitka":["type":"string","description":"np. P1, tylko dla pasy"],"wysokosc":["description":"tylko dla pasy: część wysokości na jeden pas od 0.03 do 0.3 albo „kinowe”"],"wsuwanie":["type":"number","minimum":0,"maximum":3,"description":"tylko dla pasy, sekundy, domyślnie 0.7"],"wysuwanie":["type":"number","minimum":0,"maximum":3],
+        return ["chwile":["type":"array","minItems":1,"maxItems":40,"items":["type":"number","minimum":0],"description":"tylko dla dzwiek_z_bazy: sekundy osi"],"pasy":["type":"string","description":"np. B1, istniejące pasy"],"przebitka":["type":"string","description":"np. P1, tylko dla pasy"],"wysokosc":["description":"tylko dla pasy: część wysokości na jeden pas od 0.03 do 0.3 albo „kinowe”"],"wsuwanie":["type":"number","minimum":0,"maximum":3,"description":"tylko dla pasy, sekundy, domyślnie 0.7"],"wysuwanie":["type":"number","minimum":0,"maximum":3],
             "caly_film":["type":"boolean","description":"tylko dla styl, zamiast elementy"],"sila":["type":"number","minimum":0,"maximum":1,"description":"dla styl, stabilizacja, wiatr, sciszanie i efekt"],
             "efekty":effects,"z":["type":"string","description":"tylko dla zamien: drugie ujęcie"],"numer":["type":"integer","minimum":1,"description":"dla wersja_koloru i cofnij_usuniecie"],"proba":["type":"string","description":"tylko dla usun_obiekt, np. W1"],
             "tempo_bpm":["type":"number","minimum":40,"maximum":240],"pierwszy_s":["type":"number","minimum":0,"description":"chwila pierwszego mocnego uderzenia na osi"],"takt":["type":"integer","minimum":1,"maximum":12]].merging(trackSchema){a,_ in a}.merging(trickSchema){a,_ in a}.merging(SteadyEdit.schema){a,_ in a}
@@ -165,6 +168,11 @@ extension Extra {
         case "wiatr":try only("element","sila");return .wind(try word("element"),try part())
         case "sciszanie":try only("element","sila");return .duck(try word("element"),try part())
         case "tylko_do_montazu":try only("element","wlacz");return .guide(try word("element"),try Assistant.yes(c["wlacz"],"wlacz") ?? true)
+        case "dzwiek_z_bazy":
+            try only("nagranie","chwile","glosnosc")
+            guard let s = Bank.find(try word("nagranie")) else {throw Failure.message("Nie ma takiego nagrania w bazie. Sprawdź odczytaj_dzwieki.")}
+            guard let raw = c["chwile"] as? [Any],(1...40).contains(raw.count) else {throw Failure.message("Pole chwile: od 1 do 40 sekund osi.")}
+            return .sound(s,try raw.map{try Assistant.number($0,"chwile",0...360000)},try c["glosnosc"].map{try Assistant.number($0,"glosnosc",0...2)} ?? 0.7)
         case "zamien":try only("element","z");return .swap(try word("element"),try word("z"))
         case "podmien":try only("element","film","od");return .replace(try word("element"),try word("film"),try Assistant.number(c["od"],"od",0...360000))
         case "zapisz_wersje":try only("element","nazwa");return .keepLook(try word("element"),try word("nazwa"))
@@ -209,6 +217,10 @@ extension Extra {
             return (i,k)
         }
         switch self {
+        case .sound(let s,let all,let volume):
+            guard all.allSatisfy({$0<=n.length}) else {throw Failure.message(String(format:"Pole chwile: po zmianach film ma %.2f s.",n.length))}
+            for t in all {try n.addSound(s,at:t,volume:volume)}
+            return ["Dźwięk „"+s.name+"” • "+all.prefix(6).map{String(format:"%.1f s",$0).replacingOccurrences(of:".",with:",")}.joined(separator:", ")+(all.count>6 ? " i \(all.count-6) więcej":"")+", \(Int((volume*100).rounded()))%"]
         case .style(let labels,let e):
             let pictures = reach.items.filter{$0.kind != .dzwiek},items = try labels.map{try $0.map{try whole($0)}} ?? pictures.filter{$0.whole}
             guard !items.isEmpty,Set(items.map{$0.id}).count==items.count else {throw Failure.message(items.isEmpty ? "W wybranym zakresie nie ma całego ujęcia.":"To samo ujęcie jest podane dwa razy.")}

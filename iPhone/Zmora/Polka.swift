@@ -18,6 +18,7 @@ import SwiftUI
 
     init() {
         let f = FileManager.default
+        Bank.folder = Shelf.films
         for u in [Shelf.projects,Shelf.films] {try? f.createDirectory(at:u,withIntermediateDirectories:true)}
         // What was deleted last time can no longer be brought back.
         try? f.removeItem(at:Shelf.bin);try? f.createDirectory(at:Shelf.bin,withIntermediateDirectories:true)
@@ -35,7 +36,8 @@ import SwiftUI
         guard let films = files(films),!films.isEmpty,let list = files(projects) else {return []}
         var text = Data()
         for u in list {guard let d = try? Data(contentsOf:u) else {return []};text.append(d)}
-        return films.filter{text.range(of:Data($0.lastPathComponent.utf8))==nil}
+        // The words already looked for on the internet stay, because the daily limit is small.
+        return films.filter{$0.lastPathComponent != "Hasla" && text.range(of:Data($0.lastPathComponent.utf8))==nil}
     }
     func read() {
         all = (Shelf.files(Shelf.projects) ?? []).filter{$0.pathExtension=="lumora"}.map {u in

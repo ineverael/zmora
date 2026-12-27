@@ -1,6 +1,6 @@
 <img src="Obrazy/baner.jpg" alt="Zmora na iPhone'a: menu narzędzi przy brzegu ekranu, pod kciukiem">
 
-<p align="center"><a href="../README.md"><b>Zmora na Maca</b></a> &nbsp;•&nbsp; <a href="#zbuduj-z-kodu"><b>Zbuduj z kodu</b></a> &nbsp;•&nbsp; <a href="README-en.md"><b>English</b></a></p>
+<p align="center"><a href="../README.md"><b>Zmora na Maca</b></a> &nbsp;•&nbsp; <a href="#zbuduj-z-kodu"><b>Zbuduj z kodu</b></a> &nbsp;•&nbsp; <a href="ZMIANY.md"><b>Historia zmian</b></a> &nbsp;•&nbsp; <a href="README-en.md"><b>English</b></a></p>
 
 **Nakręć, zmontuj i wrzuć, bez siadania do komputera.** Wybierasz najlepsze kawałki, układasz je do muzyki, dodajesz styl i napis, a gotowa rolka trafia do Zdjęć. Wszystko robisz jednym kciukiem, z filmem na środku ekranu.
 
@@ -16,6 +16,8 @@ Montaż działa bez internetu. Twoje oryginalne filmy zostają nietknięte.
 
 Film zajmuje środek ekranu, a narzędzia są przy jego brzegu. Przytrzymaj kciuk, żeby zobaczyć nazwy, zjedź na wybraną i puść. Wartości zmieniasz na podziałce, jednym palcem. Menu przeniesiesz też na lewą stronę.
 
+Wolisz koło? Włącz okrągłe menu, które otwiera się pod kciukiem i prowadzi dalej jednym ruchem. Możesz też zostać przy zwykłym układzie.
+
 <br>
 
 ## Powiedz, co zmienić
@@ -27,6 +29,12 @@ Asystent AI leży nad montażem, więc cały czas widzisz film. Pokazuje, co chc
 > „Wyrównaj kolory wszystkich ujęć” &nbsp;•&nbsp; „Zrób z tego krótką rolkę” &nbsp;•&nbsp; „Przyspiesz początek”
 
 Potrzebny jest własny klucz API Claude albo OpenAI. Reszta aplikacji działa bez niego.
+
+<br>
+
+## Rolka z presetu
+
+Wybierz filmy i zdjęcia, muzykę i preset, np. FPV, Zjazd, Drop albo Wspomnienia. Zmora ułoży film do rytmu, a Ty zmienisz ujęcia, tempo i wygląd albo zapiszesz własny preset. Działa bez AI i bez internetu.
 
 <br>
 
@@ -46,12 +54,14 @@ W bibliotece wybierasz najlepsze kawałki, na osi układasz je do muzyki, a goto
 
 | | |
 |---|---|
-| **Montaż** | Przeciąganie, przebitki, podział ekranu, przejścia, napisy i pliki SRT |
+| **Montaż** | Filmy, zdjęcia i Live Photos, przebitki, podział ekranu, przejścia |
+| **Napisy** | Animacje wejścia, wybór czcionki, pisanie na obrazie, pliki SRT |
 | **Ruch** | Prędkość, rozmycie, stabilizacja, śledzenie obiektu |
 | **Kolor** | Gotowe style, ekspozycja, kontrast, barwy i profile nagrań LOG |
 | **Efekty** | Śnieg, deszcz, mgła, błyskawica, glitch i inne |
 | **Porządki w kadrze** | Usuwanie zaznaczonego obiektu |
-| **Dźwięk** | Muzyka z pliku albo z filmu, cięcia do uderzeń, ściszanie pod mową |
+| **Muzyka** | Z pliku, z filmu albo nagrana z innej aplikacji, własna biblioteka utworów z tempem w nazwie, cięcia do uderzeń, ściszanie pod mową |
+| **Dźwięki** | 25 nagrań w aplikacji: świsty, uderzenia, rower i dron |
 | **Eksport** | Instagram, 1080p i 4K z wyborem jakości, równa głośność |
 
 <br>
@@ -70,7 +80,7 @@ Potrzebny jest Mac z aktualnym Xcode i konto Apple. Wystarczy darmowe, ale wtedy
 
 1. Pobierz kod: `git clone https://github.com/ineverael/zmora.git`
 2. Otwórz `iPhone/Zmora.xcodeproj` w Xcode.
-3. W „Signing & Capabilities” wybierz swoje konto i zmień „Bundle Identifier” na własny.
+3. W „Signing & Capabilities” wybierz swoje konto i zostaw włączone „App Groups”. W ustawieniach budowania projektu („Build Settings”) zmień `ZMORA_ID` na własny identyfikator.
 4. Podłącz iPhone'a, wybierz go u góry i naciśnij ⌘R.
 
 ---

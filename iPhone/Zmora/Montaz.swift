@@ -6,7 +6,7 @@ import AVFoundation
 @MainActor final class Playhead:ObservableObject {@Published var t = 0.0}
 
 @MainActor final class Montage:ObservableObject {
-    enum Panel {case frame,sound,music,colour,effects,speed,blur,join,steady,split,follow,erase,title,bars,beat}
+    enum Panel {case frame,sound,music,colour,effects,speed,blur,join,steady,split,follow,erase,title,bars,beat,still}
     struct Working:Equatable {var name:String,part:Double}
     struct Loading:Equatable {var film:Int,of:Int,part:Double}
     let url:URL,fresh:Bool,stage = Stage(),head = Playhead()
@@ -23,6 +23,7 @@ import AVFoundation
     weak var strip:Strip?
     private var work:Task<Void,Never>?,fetch:Task<Void,Never>?,link:CADisplayLink?,edging:Task<Void,Never>?,edge:(id:UUID,clip:Clip,want:Double,ready:Bool)?
     var changed:(()->Void)?
+    var touched:(()->Void)?        // a finger moves something on the timeline
     private(set) lazy var helper = Helper(self)
     func searched(_ v:Double?) {searching = v}
     var set:Bool {!stale && movie != nil}     // the film on the screen is the montage as it is now
@@ -36,6 +37,7 @@ import AVFoundation
     private func drawn(_ p:Project)->Project {guard let id = writing else {return p};var n = p;n.titles.removeAll{$0.id==id};return n}
     @Published var beats:[String:Beats.Found] = [:]
     @Published var beating = Set<String>()
+    @Published var tapping:[Double]?    // moments tapped so far, while the user is tapping
     var pane = 0        // the field of a split screen touched on the timeline
     @Published var pointing:Pointing?   // a finger is to draw around something on the preview
     @Published private(set) var searching:Double?
@@ -53,7 +55,7 @@ import AVFoundation
             // As far as the clips reach: how long the whole film is, the project does not say.
             self.project.sources = self.project.library.map {c in Clip(path:c.path,start:0,end:max(c.end,project.clips.filter{$0.path==c.path}.map{$0.end}.max() ?? c.end))}
         }
-        rebuild()
+        rebuild();Task {await meetPhotos()}
     }
     var length:Double {project.length}
     var pick:Int? {chosen.flatMap{id in project.clips.firstIndex{$0.id==id}}}
@@ -61,7 +63,7 @@ import AVFoundation
     // The exact end has no picture, so the last frame is shown there.
     private func shown(_ t:Double)->Double {max(0,min(t,length-1/Double(project.fps)))}
     func close() {
-        panel = nil;pause();fetch?.cancel();work?.cancel();Task {await Kitchen.shared.stop()};edging?.cancel();hunt?.cancel();rubber.clear();link?.invalidate();link = nil
+        endTaps();panel = nil;pause();fetch?.cancel();work?.cancel();Task {await Kitchen.shared.stop()};edging?.cancel();hunt?.cancel();rubber.clear();link?.invalidate();link = nil
         stage.clear();Thumbs.shared.forget()
     }
 
@@ -102,7 +104,9 @@ import AVFoundation
     // Parts of films go to the end of the timeline, in the given order.
     func lay(_ all:[Project.Part]) {
         guard !all.isEmpty else {return}
-        change(at:length) {p in for x in all {p.clips.append(Clip(path:x.path,start:x.start,end:x.end))}}
+        change(at:length) {p in
+            for x in all {let n = p.clips.filter{$0.still}.count;p.clips.append(moving(Clip(path:x.path,start:x.start,end:x.end),n,p.format))}
+        }
         chosen = nil;panel = nil
     }
     private func redraw() {
@@ -182,6 +186,17 @@ import AVFoundation
         change(at:how == .first ? project.offset(i):t) {try $0.cut(i,t,how)}
         if how == .split,chosen != nil,project.clips.indices.contains(i+1) {chosen = project.clips[i+1].id}
     }
+    // The same three cuts for music and for pictures over the film.
+    func layerCuttable(_ t:Double)->Bool {
+        guard let k = song,project.layers[k].pane==nil else {return false}
+        let a = t-project.origin(project.layers[k]);return a>=0.05 && project.layers[k].clip.length-a>=0.05
+    }
+    func cutLayer(_ how:Cut) {
+        let t = head.t;guard layerCuttable(t),let id = chosen,let k = song else {return}
+        change {try $0.cutLayer(id,t,how)}
+        // The new part lies right after the old one.
+        if how == .split,project.layers.indices.contains(k+1),project.layers[k].id==id {chosen = project.layers[k+1].id}
+    }
     func remove() {
         if let id = chosen,pick==nil {chosen = nil;panel = nil;change {$0.drop(id)};return}
         guard let i = pick else {return}
@@ -201,7 +216,7 @@ import AVFoundation
         chosen = project.clips[n].id
     }
     func choose(_ id:UUID?) {
-        pause();writing = nil;chosen = id;panel = nil;pointing = nil;rubber.clear()
+        endTaps();pause();writing = nil;chosen = id;panel = nil;pointing = nil;rubber.clear()
         // Tools work at the line, so it goes to the shot that was touched.
         if let i = pick {
             let a = project.offset(i),b = a+project.clips[i].length
@@ -211,6 +226,7 @@ import AVFoundation
 
     // The tool works on the chosen shot, or on the one under the line.
     func open(_ p:Panel) {
+        endTaps()
         if ![.music,.title,.bars,.beat].contains(p),pick==nil {guard let i = project.index(at:head.t) else {return};chosen = project.clips[i].id}
         pause();panel = p
         // The preview has to show what is being set.
@@ -220,7 +236,7 @@ import AVFoundation
             else if p != .music,p != .bars,head.t<s.from || head.t>last {go(head.t<s.from ? s.from:last)}
         }
     }
-    func closePanel() {writing = nil;panel = nil;pointing = nil;rubber.clear();if compare != .graded {compare = .graded}}
+    func closePanel() {endTaps();writing = nil;panel = nil;pointing = nil;rubber.clear();if compare != .graded {compare = .graded}}
     // One change of the chosen shot, or of the whole film.
     func edit(all:Bool = false,resume:Bool = true,_ f:(inout Clip)->Void) {
         guard let i = pick else {return}
@@ -234,13 +250,15 @@ import AVFoundation
         change(at:max(a,min(b,head.t)),resume:true) {try f(&$0,i)}
     }
     func editSong(_ f:(inout Layer)->Void) {guard let k = song else {return};change(resume:true) {f(&$0.layers[k])}}
-    func addSong(_ url:URL,replacing:Bool) async {
+    func addSong(_ url:URL,replacing:Bool,guide:Bool = false) async {
         do {
             let c = try await Movie.probeSound(url)
             var id:UUID?
             change(at:head.t) {p in
                 p.addMusicSource(c)
                 if replacing,let k = p.layers.firstIndex(where:{$0.id==chosen}) {
+                    // A song put in place of a recording belongs to the film again.
+                    if Picked.recorded(p.layers[k].clip.path) {p.layers[k].guide = false}
                     var n = p.layers[k].clip;n.path = c.path;n.start = c.start;n.end = c.end
                     p.layers[k].clip = n;p.layers[k].limit = c.end;id = p.layers[k].id
                 } else {
@@ -248,18 +266,26 @@ import AVFoundation
                     id = try p.addMusic(c,at:first ? 0:head.t)
                     if let k = p.layers.firstIndex(where:{$0.id==id}) {p.layers[k].clip.volume = 0.7;p.layers[k].clip.fadeOut = 1.5}
                 }
+                if guide,let k = p.layers.firstIndex(where:{$0.id==id}) {p.layers[k].guide = true}
             }
-            if let id {chosen = id;panel = .music}
+            if let id {chosen = id;panel = guide ? .beat:.music}
         } catch {problem = error.localizedDescription}
     }
+    // A short sound has its strongest moment at the line, an even one begins there.
+    func addSound(_ s:Bank.Sound) {
+        let t = head.t;var id:UUID?
+        change(at:t) {p in id = try p.addSound(s,at:t)}
+        if let id {chosen = id;panel = .music}
+    }
     // Sound from a film in Photos.
-    func addSong(_ item:PhotosPickerItem,replacing:Bool) {
+    func addSong(_ item:PhotosPickerItem,replacing:Bool) {sound(item) {[weak self] u in await self?.addSong(u,replacing:replacing)}}
+    func sound(_ item:PhotosPickerItem,_ got:@escaping (URL) async->Void) {
         guard loading==nil else {return}
         pause();loading = Loading(film:1,of:1,part:0)
         fetch = Task {[weak self] in
             do {
                 let u = try await item.film {v in Task {@MainActor [weak self] in self?.loading?.part = v}}
-                self?.loading = nil;await self?.addSong(u,replacing:replacing)
+                self?.loading = nil;await got(u)
             } catch {self?.loading = nil;if !Task.isCancelled {self?.problem = error.localizedDescription}}
         }
     }
@@ -276,15 +302,15 @@ import AVFoundation
     }
     // Sound from the Files app. It is copied, because later Zmora has no right to the original.
     func addSong(file:URL,replacing:Bool) {
-        Task {
+        Task {if let to = await copied(file) {await addSong(to,replacing:replacing)}}
+    }
+    func copied(_ file:URL) async->URL? {
             do {
-                let to = try await Task.detached {
+                return try await Task.detached {
                     let open = file.startAccessingSecurityScopedResource();defer {if open {file.stopAccessingSecurityScopedResource()}}
                     let to = Shelf.films.appendingPathComponent(Picked.name(file));try FileManager.default.copyItem(at:file,to:to);return to
                 }.value
-                await addSong(to,replacing:replacing)
-            } catch {problem = error.localizedDescription}
-        }
+            } catch {problem = error.localizedDescription;return nil}
     }
 
     func accept(_ p:Proposal) {change(at:min(head.t,p.result.length)) {$0 = Project.remembering(p)}}
@@ -355,7 +381,7 @@ import AVFoundation
     }
 
     // MARK: films from Photos
-    func add(_ items:[PhotosPickerItem]) {
+    func add(_ items:[PhotosPickerItem],living:Bool = false) {
         guard !items.isEmpty,loading==nil else {return}
         pause();loading = Loading(film:1,of:items.count,part:0)
         fetch = Task {[weak self] in
@@ -364,17 +390,21 @@ import AVFoundation
             for (n,item) in items.enumerated() {
                 loading = Loading(film:n+1,of:items.count,part:0)
                 do {
-                    let u = try await item.film {v in Task {@MainActor [weak self] in if self?.loading?.film==n+1 {self?.loading?.part = v}}}
-                    do {got.append(try await Movie.probe(u))} catch {try? FileManager.default.removeItem(at:u);throw error}
+                    let u:URL
+                    if !item.isPhoto {u = try await item.film {v in Task {@MainActor [weak self] in if self?.loading?.film==n+1 {self?.loading?.part = v}}}}
+                    else if living,item.isLive,let l = try? await item.living() {u = l} else {u = try await item.photo()}
+                    do {let c = try await Movie.probe(u);if c.still {await Still.meet(c.path)};got.append(c)} catch {try? FileManager.default.removeItem(at:u);throw error}
                 } catch {if Task.isCancelled {break};lost += 1;why = error.localizedDescription}
             }
             loading = nil
             // Whatever was stopped halfway leaves no copies behind.
             if Task.isCancelled {for c in got {try? FileManager.default.removeItem(atPath:c.path)};return}
             if !got.isEmpty {stock {p in for c in got {p.addSource(c)}};came = got[0].path}
-            if lost>0 {problem = "Nie udało się dodać: "+Say.count(lost,"film","filmy","filmów")+". "+why}
+            if lost>0 {problem = "Nie udało się dodać: "+Say.count(lost,"plik","pliki","plików")+". "+why}
         }
     }
+    @Published var cooked:[UUID:Recipe] = [:]    // films made from presets, by their first shot
+    @Published var recooking = false
     @Published var came:String?         // the first of the films just added
     func stopLoading() {fetch?.cancel()}
 }

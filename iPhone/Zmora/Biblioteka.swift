@@ -15,6 +15,8 @@ extension Project {
     func part(_ p:Pick)->Part? {library.first{$0.id==p.film}.map{Part(path:$0.path,start:max($0.start,p.start),end:min($0.end,p.end))}}
     // Where a recording is already used, on the timeline or in a split screen.
     func used(_ path:String)->[ClosedRange<Double>] {(clips+layers.filter{$0.kind == .video}.map{$0.clip}).filter{$0.path==path}.map{$0.start...max($0.start,$0.end)}}
+    // A photo is as long as you like, so it comes for a few seconds.
+    func whole(_ f:Clip)->Part {let r = Still.range(f);return Part(path:f.path,start:r.0,end:r.1)}
     func laid(_ x:Part)->Bool {used(x.path).contains{min($0.upperBound,x.end)-max($0.lowerBound,x.start)>x.length/2}}
     // Chosen parts not yet on the timeline. The assistant's order is the order of the film.
     var chosenByAI:[Part] {picks.filter{$0.ai}.compactMap(part).filter{!laid($0)}}
@@ -25,7 +27,7 @@ extension Project {
     }
     // Everything not yet on the timeline: parts of the films that were cut, and the other films whole.
     var everything:[Part] {
-        library.flatMap{f in let p = parts(f);return p.isEmpty ? (used(f.path).isEmpty ? [Part(path:f.path,start:f.start,end:f.end)]:[]):p.compactMap(part).filter{!laid($0)}}
+        library.flatMap{f in let p = parts(f);return p.isEmpty ? (used(f.path).isEmpty ? [whole(f)]:[]):p.compactMap(part).filter{!laid($0)}}
     }
 }
 // Plays one recording straight from its file.
@@ -40,7 +42,7 @@ extension Project {
     }
     func show(_ c:Clip?) {
         guard c?.path != path else {return}
-        pause();goal = nil;path = c?.path ?? "";t = c?.start ?? 0
+        pause();goal = nil;path = c?.path ?? "";t = c.map{Still.range($0).0} ?? 0
         player.replaceCurrentItem(with:c.map{AVPlayerItem(url:URL(fileURLWithPath:$0.path))});if c != nil {seek(t,exact:true)}
     }
     private func beat(_ n:Double) {
@@ -73,7 +75,7 @@ private struct Screen:UIViewRepresentable {
 
 struct LibraryView:View {
     @ObservedObject var m:Montage
-    let add:()->Void,leave:()->Void
+    let add:()->Void,preset:()->Void,leave:()->Void
     @StateObject private var v = Viewer()
     @StateObject private var scout:Scout
     @State private var film:UUID?
@@ -83,7 +85,7 @@ struct LibraryView:View {
     @State private var said:String?
     @State private var hush:Task<Void,Never>?
     @Environment(\.scenePhase) private var phase
-    init(m:Montage,add:@escaping ()->Void,leave:@escaping ()->Void) {self.m = m;self.add = add;self.leave = leave;_scout = StateObject(wrappedValue:Scout(m))}
+    init(m:Montage,add:@escaping ()->Void,preset:@escaping ()->Void,leave:@escaping ()->Void) {self.m = m;self.add = add;self.preset = preset;self.leave = leave;_scout = StateObject(wrappedValue:Scout(m))}
     private var all:[Clip] {m.project.library}
     private var now:Clip? {all.first{$0.id==film} ?? all.first}
     private var piece:Pick? {m.project.picks.first{$0.id==part && $0.film==now?.id}}
@@ -91,7 +93,7 @@ struct LibraryView:View {
         VStack(spacing:0) {
             HStack(spacing:0) {
                 Sign("chevron.left","Wróć do projektów",leave)
-                Sign("plus","Dodaj filmy") {v.pause();add()}.disabled(m.loading != nil)
+                Sign("plus","Dodaj filmy i zdjęcia") {v.pause();add()}.disabled(m.loading != nil)
                 Text("Biblioteka").font(.headline).frame(maxWidth:.infinity).accessibilityAddTraits(.isHeader)
                 Button {go()} label:{Text("Montaż"+(m.project.clips.isEmpty ? "":" \(m.project.clips.count)")).monospacedDigit()}.buttonStyle(Key(main:true,height:38)).frame(width:104).disabled(m.project.clips.isEmpty || m.loading != nil).accessibilityLabel("Przejdź do montażu")
             }.padding(.leading,4).padding(.trailing,12).frame(height:52)
@@ -99,17 +101,17 @@ struct LibraryView:View {
                 VStack(spacing:16) {
                     if m.loading==nil {
                         Image(systemName:"film.stack").font(.system(size:38)).foregroundStyle(Shade.copper).accessibilityHidden(true)
-                        Text("Dodaj filmy do biblioteki").font(.headline)
-                        Button("Wybierz filmy",action:add).buttonStyle(Key(main:true)).frame(width:220)
+                        Text("Dodaj filmy albo zdjęcia").font(.headline)
+                        Button("Wybierz ze Zdjęć",action:add).buttonStyle(Key(main:true)).frame(width:220)
                     }
                 }.frame(maxWidth:.infinity,maxHeight:.infinity)
             }
         }
         .overlay {if let l = m.loading {Fetching(m:m,l:l)}}
         .sheet(isPresented:$asking) {ScoutView(m:m,s:scout,h:m.helper) {scout.reset();asking = false;put(m.project.chosenByAI,then:true)}.presentationDetents([.medium,.large]).presentationBackground(Shade.ground)}
-        .confirmationDialog("Usunąć film z biblioteki?",isPresented:$dropping,titleVisibility:.visible) {
-            Button("Usuń film",role:.destructive) {if let c = now {v.pause();part = nil;film = nil;m.stock {p in p.sources?.removeAll{$0.id==c.id};p.picks.removeAll{$0.film==c.id}}}}
-        } message:{Text("Oryginał w Zdjęciach zostaje.")}
+        .ask(now?.still==true ? "Usunąć zdjęcie z biblioteki?":"Usunąć film z biblioteki?",note:"Oryginał w Zdjęciach zostaje.",on:$dropping) {
+            [Answer(name:now?.still==true ? "Usuń zdjęcie":"Usuń film") {if let c = now {v.pause();part = nil;film = nil;m.stock {p in p.sources?.removeAll{$0.id==c.id};p.picks.removeAll{$0.film==c.id}}}}]
+        }
         .onAppear {v.show(now)}
         .onDisappear {v.close()}
         .onChange(of:now?.id) {part = nil;v.show(now)}
@@ -117,14 +119,15 @@ struct LibraryView:View {
         .onChange(of:phase) {_,p in if p != .active {v.pause()}}
     }
     private func looking(_ c:Clip)->some View {
-        let parts = m.project.parts(c),used = m.project.used(c.path),from = piece?.start ?? c.start,to = piece?.end ?? c.end
+        let parts = m.project.parts(c),used = m.project.used(c.path),some = m.project.whole(c),from = piece?.start ?? some.start,to = piece?.end ?? some.end
         return VStack(spacing:0) {
             ZStack {
                 Screen(player:v.player)
-                if !v.playing {Image(systemName:"play.fill").font(.system(size:22)).foregroundStyle(.white).frame(width:60,height:60).background(.black.opacity(0.5),in:Circle())}
-            }.frame(maxWidth:.infinity,maxHeight:.infinity).background(.black).contentShape(Rectangle()).onTapGesture {v.playing ? v.pause():v.play(from,to)}
+                if !v.playing,!c.still {Image(systemName:"play.fill").font(.system(size:22)).foregroundStyle(.white).frame(width:60,height:60).background(.black.opacity(0.5),in:Circle())}
+            }.frame(maxWidth:.infinity,maxHeight:.infinity).background(.black).contentShape(Rectangle()).onTapGesture {if c.still {return};v.playing ? v.pause():v.play(from,to)}
             .accessibilityElement().accessibilityLabel(v.playing ? "Zatrzymaj":"Odtwórz").accessibilityAddTraits(.isButton).accessibilityAction {v.playing ? v.pause():v.play(from,to)}
             .overlay(alignment:.bottom) {if let said {Text(said).font(.subheadline).padding(.horizontal,14).padding(.vertical,9).background(.black.opacity(0.75),in:Capsule()).padding(.bottom,12).transition(.opacity)}}
+            if !c.still {
             HStack {
                 Text(Say.exact(v.t-c.start)).foregroundStyle(Shade.copper)+Text(" / "+Say.exact(c.length)).foregroundStyle(Shade.faint)
                 Spacer()
@@ -138,12 +141,15 @@ struct LibraryView:View {
                     Button {fresh(c)} label:{Label("Kawałek",systemImage:"plus").font(.subheadline).padding(.horizontal,12).frame(minHeight:36).foregroundStyle(Shade.copper).frame(minHeight:44).contentShape(Rectangle())}.buttonStyle(.plain).accessibilityLabel("Nowy kawałek")
                 }.padding(.horizontal,16)
             }.scrollIndicators(.hidden).padding(.top,4)
+            }
             HStack(spacing:8) {
+                if !c.still {
                 Button {let t = v.t;trim(c,min(t,to-0.3),to)} label:{Image(systemName:"arrow.right.to.line")}.buttonStyle(Key(height:42)).frame(width:56).disabled(v.t<=from+0.05 || v.t>to-0.3).accessibilityLabel("Początek tutaj")
                 Button {let t = v.t;trim(c,from,max(t,from+0.3))} label:{Image(systemName:"arrow.left.to.line")}.buttonStyle(Key(height:42)).frame(width:56).disabled(v.t>=to-0.05 || v.t<from+0.3).accessibilityLabel("Koniec tutaj")
-                Button {if let p = piece {part = nil;m.stock {$0.picks.removeAll{$0.id==p.id}}} else {dropping = true}} label:{Image(systemName:"trash")}.buttonStyle(Key(height:42)).frame(width:56).disabled(piece==nil && !used.isEmpty).accessibilityLabel(piece==nil ? "Usuń film z biblioteki":"Usuń kawałek")
+                }
+                Button {if let p = piece {part = nil;m.stock {$0.picks.removeAll{$0.id==p.id}}} else {dropping = true}} label:{Image(systemName:"trash")}.buttonStyle(Key(height:42)).frame(width:56).disabled(piece==nil && !used.isEmpty).accessibilityLabel(piece==nil ? "Usuń z biblioteki":"Usuń kawałek")
                 Button("Dodaj na oś") {v.pause();put([Project.Part(path:c.path,start:from,end:to)],then:false)}.buttonStyle(Key(height:42))
-            }.padding(.horizontal,16).padding(.top,2).padding(.bottom,10)
+            }.padding(.horizontal,16).padding(.top,c.still ? 10:2).padding(.bottom,10)
             Rectangle().fill(Shade.line).frame(height:1)
             ScrollView {
                 LazyVGrid(columns:[GridItem(.adaptive(minimum:78),spacing:6)],spacing:6) {ForEach(all) {cell($0,on:$0.id==c.id)}}.padding(.horizontal,16).padding(.vertical,8)
@@ -155,9 +161,10 @@ struct LibraryView:View {
     private var bottom:some View {
         let some = m.project.ready,every = m.project.everything
         return HStack(spacing:8) {
-            Button {v.pause();asking = true} label:{HStack(spacing:6) {if scout.busy {ProgressView().controlSize(.small)} else {Image(systemName:"sparkles")};Text("AI")}.foregroundStyle(Shade.copper)}.buttonStyle(Key(height:46)).frame(width:84).accessibilityLabel("Wybierz najlepsze momenty z AI")
+            Button {v.pause();asking = true} label:{HStack(spacing:6) {if scout.busy {ProgressView().controlSize(.small)} else {Image(systemName:"sparkles")};Text("AI")}.foregroundStyle(Shade.copper)}.buttonStyle(Key(height:46)).frame(width:70).accessibilityLabel("Wybierz najlepsze momenty z AI")
+            Button {v.pause();preset()} label:{HStack(spacing:6) {Image(systemName:"movieclapper").foregroundStyle(Shade.copper);Text("Preset")}}.buttonStyle(Key(height:46)).frame(width:112)
             if !some.isEmpty {Button("Kawałki (\(some.count))") {put(some,then:true)}.buttonStyle(Key(main:true,height:46)).accessibilityLabel("Dodaj wszystkie kawałki na oś")}
-            if some.isEmpty || every.count>some.count {Button("Dodaj wszystko"+(some.isEmpty ? "":" (\(every.count))")) {put(every,then:true)}.buttonStyle(Key(main:some.isEmpty,height:46)).disabled(every.isEmpty)}
+            if some.isEmpty || every.count>some.count {Button((some.isEmpty ? "Dodaj wszystko":"Całość (\(every.count))")) {put(every,then:true)}.buttonStyle(Key(main:some.isEmpty,height:46)).disabled(every.isEmpty)}
         }.lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal,16).padding(.vertical,8).disabled(m.loading != nil)
     }
     private func chip(_ t:String,on:Bool,done:Bool,ai:Bool = false,_ act:@escaping ()->Void)->some View {
@@ -169,12 +176,12 @@ struct LibraryView:View {
     private func cell(_ c:Clip,on:Bool)->some View {
         let n = m.project.parts(c).count,done = !m.project.used(c.path).isEmpty
         return Button {film = c.id} label:{
-            Peek(path:c.path,at:c.start+min(0.5,c.span/2)).frame(height:78).clipShape(RoundedRectangle(cornerRadius:10))
-                .overlay(alignment:.bottomTrailing) {Text(Say.short(c.length)).font(.caption2.monospacedDigit().weight(.semibold)).foregroundStyle(.white).padding(.horizontal,5).padding(.vertical,2).background(.black.opacity(0.6),in:RoundedRectangle(cornerRadius:5)).padding(4)}
+            Peek(path:c.path,at:Still.range(c).0+min(0.5,c.span/2)).frame(height:78).clipShape(RoundedRectangle(cornerRadius:10))
+                .overlay(alignment:.bottomTrailing) {(c.still ? Text(Image(systemName:"photo")):Text(Say.short(c.length))).font(.caption2.monospacedDigit().weight(.semibold)).foregroundStyle(.white).padding(.horizontal,5).padding(.vertical,2).background(.black.opacity(0.6),in:RoundedRectangle(cornerRadius:5)).padding(4)}
                 .overlay(alignment:.topTrailing) {if done {Image(systemName:"checkmark.circle.fill").font(.system(size:17)).symbolRenderingMode(.palette).foregroundStyle(.black,Shade.copper).padding(4)}}
                 .overlay(alignment:.topLeading) {if n>0 {Label("\(n)",systemImage:"scissors").labelStyle(.titleAndIcon).font(.caption2.weight(.semibold)).foregroundStyle(Shade.gold).padding(.horizontal,5).padding(.vertical,2).background(.black.opacity(0.6),in:RoundedRectangle(cornerRadius:5)).padding(4)}}
                 .overlay(RoundedRectangle(cornerRadius:10).stroke(on ? Shade.copper:.clear,lineWidth:2.5))
-        }.buttonStyle(.plain).accessibilityLabel(Picked.title(c.path)+", "+Say.short(c.length)).accessibilityValue([done ? "na osi":nil,n>0 ? Say.count(n,"kawałek","kawałki","kawałków"):nil].compactMap{$0}.joined(separator:", ")).accessibilityAddTraits(on ? .isSelected:[])
+        }.buttonStyle(.plain).accessibilityLabel(Picked.title(c.path)+", "+(c.still ? "zdjęcie":Say.short(c.length))).accessibilityValue([done ? "na osi":nil,n>0 ? Say.count(n,"kawałek","kawałki","kawałków"):nil].compactMap{$0}.joined(separator:", ")).accessibilityAddTraits(on ? .isSelected:[])
     }
     // The first change of the edges makes a part, later ones move it.
     private func trim(_ c:Clip,_ a:Double,_ b:Double) {

@@ -1,0 +1,155 @@
+import SwiftUI
+import AVFoundation
+
+// Where music comes from, and the songs this project has already had. However many there are, the sheet stays the same and only the list scrolls.
+struct SongsView:View {
+    enum Source {case files,photos,record}
+    struct Song:Identifiable {let id:UUID,path:String,title:String,facts:String,added:Date,used:Bool}
+    @ObservedObject var m:Montage
+    let from:(Source)->Void,take:(String)->Void
+    var none:(()->Void)?
+    var bank:((Bank.Sound)->Void)?
+    @Environment(\.dismiss) private var dismiss
+    @State private var player:AVPlayer?
+    @State private var heard:String?
+    @State private var leaving:Song?
+    @Binding private var open:Bool
+    @State private var group = Bank.Group.whoosh
+    @State private var mine:Bool?
+    @State private var tunes:[Tunes.Tune] = []
+    @State private var naming:Tunes.Tune?
+    @State private var name = ""
+    @State private var losing:Tunes.Tune?
+    @State private var problem:String?
+    init(m:Montage,open:Binding<Bool> = .constant(false),from:@escaping (Source)->Void,take:@escaping (String)->Void,none:(()->Void)? = nil,bank:((Bank.Sound)->Void)? = nil) {
+        self.m = m;self.from = from;self.take = take;self.none = none;self.bank = bank;_open = open
+    }
+    private var songs:[Song] {
+        m.project.music.compactMap{c in
+            guard let a = try? FileManager.default.attributesOfItem(atPath:c.path) else {return nil}
+            let d = a[.creationDate] as? Date ?? .distantPast,used = m.project.layers.contains{$0.clip.path==c.path}
+            let day = Calendar.current.isDateInToday(d) ? "dzisiaj":Calendar.current.isDateInYesterday(d) ? "wczoraj":d.formatted(.dateTime.day().month(.wide).locale(Locale(identifier:"pl_PL")))
+            return Song(id:c.id,path:c.path,title:Picked.title(c.path),facts:Say.short(c.end-c.start)+", "+day+" "+d.formatted(.dateTime.hour().minute().locale(Locale(identifier:"pl_PL")))+(used ? ", na osi":""),added:d,used:used)
+        }.sorted{$0.added>$1.added}
+    }
+    static func tall(_ n:Int)->Double {n==0 ? 190:min(500,226+Double(n)*66)}
+    var body:some View {
+        let all = songs,own = mine ?? (all.isEmpty && !tunes.isEmpty),count = own ? tunes.count:all.count
+        VStack(spacing:0) {
+            if open {shelf} else {
+            HStack {Text("Muzyka").font(.headline);Spacer();if let none {Button("Bez muzyki",action:none).font(.subheadline.weight(.semibold)).foregroundStyle(Shade.copper).frame(minHeight:44)};Sign("xmark","Zamknij") {dismiss()}}.padding(.leading,16).padding(.trailing,6).padding(.top,10)
+            HStack(spacing:8) {
+                tile("Pliki","folder") {from(.files)}
+                tile("Z filmu","film") {from(.photos)}
+                tile("Nagraj","record.circle") {from(.record)}
+                if bank != nil {tile("Dźwięki","waveform") {quiet();open = true}}
+            }.padding(.horizontal,16).padding(.top,4).padding(.bottom,14)
+            if !all.isEmpty || !tunes.isEmpty {
+                Choice(all:[(false,"W tym projekcie"),(true,"Moje utwory")],now:own) {quiet();mine = $0}.padding(.horizontal,16).padding(.bottom,10)
+                ScrollView {LazyVStack(spacing:8) {if own {ForEach(tunes) {row($0)}} else {ForEach(all) {row($0)}}}.padding(.horizontal,16).padding(.bottom,16)}.scrollBounceBehavior(.basedOnSize)
+            } else {Spacer(minLength:0)}
+            }
+        }
+        .foregroundStyle(Shade.ink).presentationDetents(open ? [.height(500),.large]:count>4 ? [.height(SongsView.tall(count)),.large]:[.height(all.isEmpty && tunes.isEmpty ? 190:SongsView.tall(max(1,count)))]).presentationBackground(Shade.ground)
+        .ask("Usunąć ten utwór z projektu?",note:leaving.map{$0.title+", "+$0.facts},on:Binding(get:{leaving != nil},set:{if !$0 {leaving = nil}})) {
+            guard let s = leaving else {return []}
+            return [Answer(name:"Usuń utwór") {m.stock {try? $0.removeSource(s.path)}}]
+        }
+        .task {tunes = await Tunes.all()}
+        .ask("Usunąć z moich utworów?",note:losing.map{$0.name+". W filmach, w których już jest, zostaje."},on:Binding(get:{losing != nil},set:{if !$0 {losing = nil}})) {
+            guard let t = losing else {return []}
+            return [Answer(name:"Usuń utwór") {run {try Tunes.delete(t)}}]
+        }
+        .alert("Nazwa utworu",isPresented:Binding(get:{naming != nil},set:{if !$0 {naming = nil}})) {
+            TextField("Nazwa",text:$name);Button("Zapisz") {if let t = naming {run {try Tunes.rename(t,name)}}};Button("Anuluj",role:.cancel) {}
+        }
+        .problem($problem)
+        .onDisappear {quiet()}
+        .onReceive(NotificationCenter.default.publisher(for:AVPlayerItem.didPlayToEndTimeNotification)) {n in if n.object as? AVPlayerItem === player?.currentItem {quiet()}}
+    }
+    private var shelf:some View {
+        VStack(spacing:0) {
+            HStack(spacing:0) {Sign("chevron.left","Wróć") {quiet();open = false};Text("Dźwięki").font(.headline);Spacer();Sign("xmark","Zamknij") {dismiss()}}.padding(.horizontal,6).padding(.top,6)
+            Choice(all:Bank.Group.allCases.map{($0,$0.title)},now:group) {quiet();group = $0}.padding(.horizontal,16).padding(.vertical,8)
+            ScrollView {
+                LazyVStack(spacing:8) {
+                    ForEach(Bank.all.filter{$0.group==group}) {s in
+                        let path = Bank.source(s.word)?.path ?? ""
+                        HStack(spacing:0) {
+                            Button {listen(path)} label:{Image(systemName:heard==path ? "pause.fill":"play.fill").font(.system(size:16)).foregroundStyle(Shade.sound).frame(width:52,height:52).contentShape(Rectangle())}.buttonStyle(.plain).accessibilityLabel(heard==path ? "Zatrzymaj":"Posłuchaj: \(s.name)")
+                            Button {quiet();bank?(s)} label:{
+                                HStack {Text(s.name).font(.body.weight(.semibold)).lineLimit(1);Spacer();Text(Say.exact(s.length)).font(.footnote.monospacedDigit()).foregroundStyle(Shade.faint);Image(systemName:"plus").foregroundStyle(Shade.copper).frame(width:44)}
+                                    .frame(maxWidth:.infinity,minHeight:52).contentShape(Rectangle())
+                            }.buttonStyle(.plain).accessibilityLabel("Dodaj: \(s.name)")
+                        }.background(Shade.card,in:RoundedRectangle(cornerRadius:12))
+                    }
+                }.padding(.horizontal,16).padding(.bottom,16)
+            }
+        }
+    }
+    private func tile(_ name:String,_ icon:String,_ act:@escaping ()->Void)->some View {
+        Button(action:act) {
+            VStack(spacing:8) {Image(systemName:icon).font(.system(size:22)).foregroundStyle(Shade.copper).frame(height:26);Text(name).font(.subheadline.weight(.semibold))}
+                .frame(maxWidth:.infinity,minHeight:84).background(Shade.key,in:RoundedRectangle(cornerRadius:12)).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+    private func row(_ s:Song)->some View {
+        HStack(spacing:0) {
+            Button {listen(s.path)} label:{Image(systemName:heard==s.path ? "pause.fill":"play.fill").font(.system(size:16)).foregroundStyle(Shade.sound).frame(width:52,height:58).contentShape(Rectangle())}.buttonStyle(.plain).accessibilityLabel(heard==s.path ? "Zatrzymaj":"Posłuchaj")
+            Button {take(s.path)} label:{
+                VStack(alignment:.leading,spacing:2) {Text(s.title).font(.body.weight(.semibold)).lineLimit(1);Text(s.facts).font(.footnote.monospacedDigit()).foregroundStyle(Shade.faint).lineLimit(1)}
+                    .frame(maxWidth:.infinity,minHeight:58,alignment:.leading).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityHint("Dodaj na oś")
+            Menu {
+                ShareLink(item:URL(fileURLWithPath:s.path)) {Label("Udostępnij",systemImage:"square.and.arrow.up")}
+                if Picked.recorded(s.path) {Button {Task {do {try await Tunes.keep(URL(fileURLWithPath:s.path),s.added);tunes = await Tunes.all();mine = true} catch {problem = error.localizedDescription}}} label:{Label("Zapisz w moich utworach",systemImage:"plus.square.on.square")}}
+                if !s.used {Button(role:.destructive) {quiet();leaving = s} label:{Label("Usuń z projektu",systemImage:"trash")}}
+            } label:{dots}.accessibilityLabel("Opcje utworu \(s.title)")
+        }.background(Shade.card,in:RoundedRectangle(cornerRadius:12))
+    }
+    private func row(_ t:Tunes.Tune)->some View {
+        HStack(spacing:0) {
+            Button {listen(t.url.path)} label:{Image(systemName:heard==t.url.path ? "pause.fill":"play.fill").font(.system(size:16)).foregroundStyle(Shade.sound).frame(width:52,height:58).contentShape(Rectangle())}.buttonStyle(.plain).accessibilityLabel(heard==t.url.path ? "Zatrzymaj":"Posłuchaj")
+            Button {quiet();do {take(try Tunes.lend(t).path)} catch {problem = error.localizedDescription}} label:{
+                VStack(alignment:.leading,spacing:2) {Text(t.name).font(.body.weight(.semibold)).lineLimit(1);Text(Say.short(t.length)).font(.footnote.monospacedDigit()).foregroundStyle(Shade.faint)}
+                    .frame(maxWidth:.infinity,minHeight:58,alignment:.leading).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityHint("Dodaj na oś")
+            Menu {
+                Button {name = t.name;naming = t} label:{Label("Zmień nazwę",systemImage:"pencil")}
+                ShareLink(item:t.url) {Label("Udostępnij",systemImage:"square.and.arrow.up")}
+                Button(role:.destructive) {quiet();losing = t} label:{Label("Usuń",systemImage:"trash")}
+            } label:{dots}.accessibilityLabel("Opcje utworu \(t.name)")
+        }.background(Shade.card,in:RoundedRectangle(cornerRadius:12))
+    }
+    private var dots:some View {Image(systemName:"ellipsis").font(.system(size:18,weight:.medium)).foregroundStyle(Shade.ink).frame(width:48,height:58).contentShape(Rectangle())}
+    private func run(_ f:() throws->Void) {do {try f()} catch {problem = error.localizedDescription};Task {tunes = await Tunes.all()}}
+    private func listen(_ p:String) {
+        if heard==p {quiet();return}
+        quiet();let x = AVPlayer(url:URL(fileURLWithPath:p));player = x;heard = p;x.play()
+    }
+    private func quiet() {player?.pause();player = nil;heard = nil}
+}
+
+// A question on our dark ground. The glass of the system one cannot be read over a bright film.
+struct Answer {let name:String;var main = true;let act:()->Void}
+private struct AskSheet:ViewModifier {
+    let title:String,note:String?;@Binding var on:Bool;let answers:()->[Answer]
+    @State private var tall = 220.0
+    @State private var next:(()->Void)?
+    func body(content:Self.Content)->some View {
+        content.sheet(isPresented:$on,onDismiss:{let f = next;next = nil;f?()}) {
+            VStack(spacing:10) {
+                Text(title).font(.headline).multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
+                if let note {Text(note).font(.subheadline).foregroundStyle(Shade.faint).multilineTextAlignment(.center)}
+                Spacer(minLength:0).frame(height:4)
+                ForEach(Array(answers().enumerated()),id:\.offset) {_,a in Button(a.name) {next = a.act;on = false}.buttonStyle(Key(main:a.main))}
+                Button("Anuluj") {on = false}.font(.body.weight(.semibold)).foregroundStyle(Shade.copper).frame(maxWidth:.infinity,minHeight:44)
+            }.padding(.horizontal,16).padding(.top,24).padding(.bottom,4).foregroundStyle(Shade.ink)
+            .onGeometryChange(for:Double.self) {$0.size.height} action:{tall = $0}
+            .presentationDetents([.height(tall)]).presentationBackground(Shade.ground)
+        }
+    }
+}
+extension View {
+    func ask(_ title:String,note:String? = nil,on:Binding<Bool>,_ answers:@escaping ()->[Answer])->some View {modifier(AskSheet(title:title,note:note,on:on,answers:answers))}
+}

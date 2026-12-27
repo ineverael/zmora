@@ -148,6 +148,9 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
     private let left = Handle(left:true),right = Handle(left:false)
     private var blocks:[UUID:Block] = [:],songs:[UUID:Song] = [:],chips:[UUID:Chip] = [:],joints:[UUID:UIImageView] = [:],beats:[Project.Mark] = [],film = Project(),chosen:UUID?
     private(set) var pps = 46.0 {didSet {m?.pps = pps}}
+    private let pulse = CAShapeLayer(),faint = CAShapeLayer()     // tapped beats, drawn over all rows
+    private var tapped:[Project.Mark] = []
+    private var pressed:Double?         // where a long press took a sound or a title
     private var width = 0.0,quiet = false
     private var carried:(id:UUID,base:Project,at:Double)?,snapped = false
     private var drag:(i:Int,layer:UUID?,edge:Edge,base:Project,from:Double,x:Double,offset:Double,rolled:Double,delta:Double)?
@@ -164,6 +167,7 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
         line.backgroundColor = UIColor(Shade.head);line.isUserInteractionEnabled = false;arrow.backgroundColor = .clear;arrow.isUserInteractionEnabled = false
         let a = CAShapeLayer(),p = UIBezierPath();p.move(to:.zero);p.addLine(to:CGPoint(x:12,y:0));p.addLine(to:CGPoint(x:6,y:8));p.close();a.path = p.cgPath;a.fillColor = UIColor(Shade.head).cgColor;arrow.layer.addSublayer(a)
         for v in [scroll,ruler,line,arrow] {addSubview(v)}
+        for (l,a) in [(pulse,0.6),(faint,0.25)] {l.fillColor = UIColor(Shade.gold).withAlphaComponent(a).cgColor;layer.insertSublayer(l,below:ruler.layer)}
         for h in [left,right] {
             let g = UIPanGestureRecognizer(target:self,action:#selector(pull(_:)));g.maximumNumberOfTouches = 1
             h.addGestureRecognizer(g);scroll.panGestureRecognizer.require(toFail:g);h.isHidden = true;scroll.addSubview(h)
@@ -204,7 +208,7 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
     private func place() {
         CATransaction.begin();CATransaction.setDisableActions(true)
         quiet = true
-        let lie = film.rows()
+        let lie = film.rows();tapped = film.tapped
         scroll.contentSize = CGSize(width:film.length*pps,height:max(bounds.height,118+lie.tall))
         var at = 0.0,seen = Set<UUID>()
         for (n,c) in film.clips.enumerated() {
@@ -272,6 +276,9 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
         for v in songs.values {v.fill(x-20-v.frame.minX,x+width+20-v.frame.minX)}
         for v in chips.values {need += v.fill(x-v.frame.minX,x+width-v.frame.minX)}
         ruler.start = x/pps;ruler.pps = pps;ruler.end = film.length;ruler.setNeedsDisplay()
+        let strong = CGMutablePath(),weak = CGMutablePath(),room = tapped.count<2 || (tapped.last!.t-tapped[0].t)/Double(tapped.count-1)*pps>=8
+        for b in tapped where b.strong || room {let at = b.t*pps-x;if at>=0,at<=width {(b.strong ? strong:weak).addRect(CGRect(x:at-0.5,y:rulerHeight,width:1,height:max(0,bounds.height-rulerHeight)))}}
+        pulse.path = strong;faint.path = weak
         CATransaction.commit()
         Thumbs.shared.want(need)
     }
@@ -286,7 +293,7 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
 
     // MARK: scrolling and zooming
     private var here:Double {max(0,min(film.length,(scroll.contentOffset.x+width/2)/pps))}
-    func scrollViewWillBeginDragging(_ s:UIScrollView) {m?.pause()}
+    func scrollViewWillBeginDragging(_ s:UIScrollView) {m?.pause();m?.touched?()}
     func scrollViewDidScroll(_ s:UIScrollView) {
         guard !quiet else {return}
         fill();if drag==nil,hold==nil,s.isDragging || s.isDecelerating {m?.scrub(here,exact:false)}
@@ -297,7 +304,7 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
     private func zoom(_ v:Double,_ t:Double) {pps = max(least,min(320,v));place();jump(t*pps-width/2);fill()}
     @objc private func pinched(_ g:UIPinchGestureRecognizer) {
         guard let m,drag==nil,hold==nil else {return}
-        if g.state == .began {m.pause();pinch = (pps,m.head.t)}
+        if g.state == .began {m.touched?();m.pause();pinch = (pps,m.head.t)}
         if g.state == .began || g.state == .changed {zoom(pinch.pps*g.scale,pinch.t)}
     }
     // The whole film, or back to a comfortable size.
@@ -327,19 +334,22 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
         guard let m else {return}
         switch g.state {
         case .began:
-            guard let id = chosen,let s = film.piece(id) else {return}
-            m.pause();bump.impactOccurred(intensity:0.6);carried = (id,film,s.from)
-        case .changed:
-            guard let c = carried else {return}
-            var p = c.base;try? p.shift(c.id,to:c.at+g.translation(in:self).x/pps);film = p;place()
-        case .ended,.cancelled,.failed:
-            guard let c = carried else {return}
-            let to = c.at+g.translation(in:self).x/pps
-            carried = nil;film = Project()
-            if g.state == .ended {m.change {try $0.shift(c.id,to:to)}}
-            show(m.project,m.chosen,m.pulse)
+            guard carried==nil,let id = chosen,let s = film.piece(id) else {return}
+            m.touched?();m.pause();bump.impactOccurred(intensity:0.6);carried = (id,film,s.from)
+        case .changed:if pressed==nil {carry(by:g.translation(in:self).x)}
+        case .ended,.cancelled,.failed:if pressed==nil {dropped(g.translation(in:self).x,g.state == .ended)}
         default:break
         }
+    }
+    private func carry(by x:Double) {
+        guard let c = carried else {return}
+        var p = c.base;try? p.shift(c.id,to:c.at+x/pps);film = p;place()
+    }
+    private func dropped(_ x:Double,_ done:Bool) {
+        guard let m,let c = carried else {return}
+        carried = nil;film = Project()
+        if done,abs(x)>1 {m.change {try $0.shift(c.id,to:c.at+x/pps)}}
+        show(m.project,m.chosen,m.pulse)
     }
 
     // MARK: edges
@@ -349,7 +359,7 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
         switch g.state {
         case .began:
             guard hold==nil,carried==nil else {return}
-            let e:Edge = g.view===left ? .start:.end,x = g.location(in:self).x
+            m.touched?();let e:Edge = g.view===left ? .start:.end,x = g.location(in:self).x
             if let id = chosen,film.sort(id:id) != .shot,let s = film.piece(id) {
                 // A song may go on after the film. Its edge is then where the film ends.
                 var p = film;let over = s.to-p.length
@@ -424,8 +434,14 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
         guard let m else {return}
         switch g.state {
         case .began:
-            let p = g.location(in:scroll);guard drag==nil,film.clips.count>1,p.y>=top-4,p.y<=top+tile+band+3,let i = block(p.x) else {return}
-            m.pause();bump.impactOccurred()
+            let p = g.location(in:scroll)
+            // Music, a title or bars go with the finger at once, without being chosen first.
+            if drag==nil,hold==nil,carried==nil,p.y>top+tile+band+3,let id = (songs.first{$0.value.frame.insetBy(dx:0,dy:-3).contains(p)}?.key ?? chips.first{$0.value.frame.insetBy(dx:-6,dy:-3).contains(p)}?.key),film.sort(id:id) != .pane,let s = film.piece(id) {
+                if m.chosen != id {m.choose(id);show(m.project,id,m.pulse)}
+                m.pause();bump.impactOccurred();pressed = g.location(in:self).x;carried = (id,film,s.from);return
+            }
+            guard drag==nil,film.clips.count>1,p.y>=top-4,p.y<=top+tile+band+3,let i = block(p.x) else {return}
+            m.touched?();m.pause();bump.impactOccurred()
             let row = UIView(frame:CGRect(x:0,y:rulerHeight,width:width,height:bounds.height-rulerHeight));row.backgroundColor = backgroundColor
             let cells = film.clips.enumerated().map {n,c in
                 let v = UIView(frame:CGRect(x:0,y:top-rulerHeight+4,width:60,height:60));v.layer.cornerRadius = 8;v.clipsToBounds = true;v.backgroundColor = UIColor(white:0.2,alpha:1)
@@ -440,9 +456,11 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
             let x = g.location(in:self).x
             hold = (i,i,row,cells,x-(Double(i)*64+32),x);arrange(false);rolling(true)
         case .changed:
+            if let x = pressed {carry(by:g.location(in:self).x-x);return}
             guard hold != nil else {return}
             hold!.x = g.location(in:self).x;arrange(true)
         case .ended,.cancelled,.failed:
+            if let x = pressed {pressed = nil;dropped(g.location(in:self).x-x,g.state == .ended);return}
             guard let h = hold else {return}
             rolling(false);hold = nil;h.row.removeFromSuperview();line.isHidden = false;arrow.isHidden = false;ruler.isHidden = false
             if g.state == .ended {m.move(h.i,to:h.slot)}

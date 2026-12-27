@@ -46,6 +46,15 @@ struct TitlePanel:View {
                 Choice(all:Title.Look.allCases.map{($0,$0.title)},now:title.look) {v in m.editTitle(title.id) {$0.look = v}}
                 Dial(name:"Wielkość",value:title.size,range:0.5...2,usual:1,text:percent,live:{v in m.liveTitle(title.id) {$0.size = v}}) {v in m.editTitle(title.id) {$0.size = v}}
                 Dial(name:"Czas",value:min(title.length,15),range:0.2...15,usual:3,text:seconds) {v in m.editTitle(title.id) {$0.length = v}}
+                ScrollView(.horizontal) {
+                    HStack(spacing:6) {
+                        ForEach(Self.moves,id:\.1) {v,n in
+                            let on = title.move==v
+                            Button {m.move(title.id,v)} label:{Text(n).font(.subheadline.weight(.semibold)).lineLimit(1).padding(.horizontal,12).frame(height:38).background(on ? Shade.glow:Shade.card,in:RoundedRectangle(cornerRadius:10)).overlay(RoundedRectangle(cornerRadius:10).stroke(on ? Shade.copper:.clear,lineWidth:1.5)).contentShape(Rectangle())}
+                                .buttonStyle(.plain).accessibilityLabel("Animacja: \(n)").accessibilityAddTraits(on ? .isSelected:[])
+                        }
+                    }.padding(.vertical,1)
+                }.scrollIndicators(.hidden)
                 HStack(spacing:6) {
                     Flag("Złoty",title.gold) {on in m.editTitle(title.id) {$0.gold = on}}
                     Flag("Łagodnie",title.soft) {on in m.editTitle(title.id) {$0.soft = on}}.accessibilityLabel("Łagodne pojawianie i znikanie")
@@ -56,8 +65,8 @@ struct TitlePanel:View {
             }
         }
     }
-    // Every one is in the iPhone and on the Mac and has Polish letters.
-    static let faces:[(String?,String)] = [(nil,"Zwykła"),("AvenirNext-Bold","Avenir"),("Impact","Impact"),("DINCondensed-Bold","Wąska"),("Futura-CondensedExtraBold","Futura"),("Georgia-Bold","Georgia"),("Didot-Bold","Didot"),("AmericanTypewriter-Bold","Maszyna"),("MarkerFelt-Wide","Pisak"),("Noteworthy-Bold","Notatka"),("SnellRoundhand-Bold","Odręczna")]
+    static let faces:[(String?,String)] = Title.fonts.map{($0.face,$0.title)}
+    static let moves:[(Title.Move?,String)] = [(nil,"Stoi")]+Title.Move.allCases.map{($0,$0.title)}
     private var fonts:some View {
         ScrollViewReader {bar in
             ScrollView(.horizontal) {
@@ -73,8 +82,13 @@ struct TitlePanel:View {
     }
 }
 extension Montage {
+    // Plays the title from its start, because later it already stands still.
+    func move(_ id:UUID,_ v:Title.Move?) {
+        editTitle(id) {$0.move = v};pause()
+        if v != nil,let t = project.titles.first(where:{$0.id==id}),let s = project.shown(t) {go(s.from);play()}
+    }
     // Every title gets the look of this one.
-    func dress(_ t:Title) {change {p in for i in p.titles.indices {p.titles[i].look = t.look;p.titles[i].place = t.place;p.titles[i].spotX = t.spotX;p.titles[i].spotY = t.spotY;p.titles[i].font = t.font;p.titles[i].size = t.size;p.titles[i].gold = t.gold;p.titles[i].soft = t.soft}}}
+    func dress(_ t:Title) {change {p in for i in p.titles.indices {p.titles[i].look = t.look;p.titles[i].place = t.place;p.titles[i].spotX = t.spotX;p.titles[i].spotY = t.spotY;p.titles[i].font = t.font;p.titles[i].size = t.size;p.titles[i].gold = t.gold;p.titles[i].soft = t.soft;p.titles[i].move = t.move}}}
 }
 // The words are written on the film itself, in the place, font and size they will have.
 private struct TitleWriter:View {
@@ -211,14 +225,13 @@ struct BeatPanel:View {
     @ObservedObject var head:Playhead
     @State private var strong = true
     @State private var said:String?
-    @State private var taps:[Double]?
     @State private var bump = 0
     var body:some View {
         let all = m.pulse
-        if let mine = taps {
+        if let mine = m.tapping {
             Text("Stukaj w rytm muzyki. Pierwsze stuknięcie to mocne uderzenie.").font(.subheadline)
-            Button {taps?.append(head.t);bump += 1} label:{Text(mine.isEmpty ? "Stukaj tutaj":"\(mine.count)").font(.title2.bold().monospacedDigit()).frame(maxWidth:.infinity,minHeight:110).background(Shade.glow,in:RoundedRectangle(cornerRadius:14)).overlay(RoundedRectangle(cornerRadius:14).stroke(Shade.copper,lineWidth:2))}.buttonStyle(.plain).sensoryFeedback(.impact,trigger:bump)
-            Button("Koniec") {done()}.buttonStyle(Key(height:38)).onChange(of:m.playing) {_,on in if !on {done()}}
+            Button {m.tapping?.append(head.t);bump += 1} label:{Text(mine.isEmpty ? "Stukaj tutaj":"\(mine.count)").font(.title2.bold().monospacedDigit()).frame(maxWidth:.infinity,minHeight:110).background(Shade.glow,in:RoundedRectangle(cornerRadius:14)).overlay(RoundedRectangle(cornerRadius:14).stroke(Shade.copper,lineWidth:2))}.buttonStyle(.plain).sensoryFeedback(.impact,trigger:bump)
+            Button("Zapisz rytm") {m.endTaps()}.buttonStyle(Key(main:true,height:38)).onChange(of:m.playing) {_,on in if !on {m.endTaps()}}
         } else {
             state(all)
             if !all.isEmpty {
@@ -227,25 +240,22 @@ struct BeatPanel:View {
                 if let said {Text(said).font(.footnote).foregroundStyle(Shade.copper)}
             }
             HStack(spacing:8) {
-                Button("Wystukaj sam") {said = nil;m.pause();if head.t>m.length-2 {m.go(0)};taps = [];m.play()}.buttonStyle(Key(height:38))
+                Button("Wystukaj sam") {said = nil;m.pause();if head.t>m.length-2 {m.go(0)};m.tapping = [];m.play()}.buttonStyle(Key(height:38))
                 if !m.project.taps.isEmpty {Button("Usuń wystukane") {m.change {$0.taps = []}}.buttonStyle(Key(height:38))}
             }
         }
         Color.clear.frame(height:0).onAppear {m.listen()}
     }
     @ViewBuilder private func state(_ all:[Project.Mark])->some View {
-        if m.project.song()==nil {Text("Na osi nie ma muzyki. Dodaj utwór albo wystukaj rytm sam.").font(.subheadline).foregroundStyle(Shade.faint)}
+        let mine = m.project.tapped.count
+        if mine>0 {Text("Wystukany rytm: "+Say.count(mine,"uderzenie","uderzenia","uderzeń")+(Tap.even(m.project.taps).map{", \(Int($0.bpm.rounded())) na minutę"} ?? "")).font(.subheadline).foregroundStyle(Shade.gold)}
+        else if m.project.song()==nil {Text("Na osi nie ma muzyki. Dodaj utwór albo wystukaj rytm sam.").font(.subheadline).foregroundStyle(Shade.faint)}
         else if !m.beating.isEmpty {HStack(spacing:10) {ProgressView().controlSize(.small);Text("Szukam rytmu w muzyce").font(.subheadline)}}
         else if all.isEmpty {Text("W tym utworze nie ma równego rytmu. Wystukaj go sam.").font(.subheadline).foregroundStyle(Shade.copper)}
         else {
             let bpm = m.project.song().flatMap{m.beats[$0.clip.path]?.tempo} ?? 0
             if bpm>0,m.project.taps.isEmpty {Text("Tempo: \(Int(bpm.rounded())) na minutę").font(.subheadline).foregroundStyle(Shade.faint)}
         }
-    }
-    private func done() {
-        guard let mine = taps else {return}
-        taps = nil;m.pause();guard mine.count>=2 else {return}
-        m.change {p in p.taps = [];for (n,t) in mine.enumerated() {p.tap(t,strong:n%4==0)};_ = p.evenTaps()}
     }
 }
 // MARK: split screen
@@ -267,12 +277,9 @@ struct SplitPanel:View {
         .photosPicker(isPresented:$picking,selection:$item,matching:.videos,preferredItemEncoding:.current)
         .onChange(of:item) {_,i in if let i {item = nil;m.film(i) {take($0,panes)}}}
         .onAppear {if !panes.isEmpty {at = m.pane};m.pane = 0}
-        .confirmationDialog("Te filmy są już na osi. Usunąć je stamtąd, żeby się nie powtarzały?",isPresented:Binding(get:{again != nil},set:{if !$0 {again = nil}}),titleVisibility:.visible) {
-            if let a = again {
-                Button("Usuń z osi") {a.run(a.shots)}
-                Button("Zostaw na osi") {a.run([])}
-            }
-            Button("Anuluj",role:.cancel) {}
+        .ask("Te filmy są już na osi. Usunąć je stamtąd, żeby się nie powtarzały?",on:Binding(get:{again != nil},set:{if !$0 {again = nil}})) {
+            guard let a = again else {return []}
+            return [Answer(name:"Usuń z osi") {a.run(a.shots)},Answer(name:"Zostaw na osi",main:false) {a.run([])}]
         }
     }
     @ViewBuilder private var fresh:some View {

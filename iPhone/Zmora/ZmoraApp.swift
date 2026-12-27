@@ -4,6 +4,7 @@ import AVFoundation
 @main struct ZmoraApp:App {
     init() {
         Language.now = .polish      // screens are only in Polish so far, so messages of the engine are too
+        MenuKind.settle()
         try? AVAudioSession.sharedInstance().setCategory(.playback)
     }
     var body:some Scene {WindowGroup {Root().preferredColorScheme(.dark).tint(Shade.copper)}}

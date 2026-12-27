@@ -18,8 +18,9 @@ struct Picked:Transferable {
     }
     // The name as the user knew it.
     static func title(_ path:String)->String {
-        let n = URL(fileURLWithPath:path).deletingPathExtension().lastPathComponent
-        return (n.range(of:"-[0-9A-F]{8}$",options:.regularExpression).map{String(n[..<$0.lowerBound])} ?? n).replacingOccurrences(of:"_",with:" ")
+        if let b = Bank.at(path) {return b.name}
+        let n = URL(fileURLWithPath:Still.name(URL(fileURLWithPath:path).lastPathComponent)).deletingPathExtension().lastPathComponent
+        return (n.range(of:"(-NAGR)?-[0-9A-F]{8}$",options:.regularExpression).map{String(n[..<$0.lowerBound])} ?? n).replacingOccurrences(of:"_",with:" ")
     }
 }
 extension PhotosPickerItem {

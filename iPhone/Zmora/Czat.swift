@@ -17,6 +17,9 @@ import Combine
     @Published var framesAllowed = UserDefaults.standard.bool(forKey:"assistantFrames") {didSet {UserDefaults.standard.set(framesAllowed,forKey:"assistantFrames");asked = true}}
     @Published var asked = UserDefaults.standard.bool(forKey:"assistantFramesAsked") {didSet {UserDefaults.standard.set(asked,forKey:"assistantFramesAsked")}}
     var habits:Habits? {memory}
+    // Only the searched words leave the phone, and only after the user's yes.
+    let sounds:Sounds? = Sounds(folder:Shelf.films)
+    @Published var searching = UserDefaults.standard.bool(forKey:"assistantSounds") {didSet {UserDefaults.standard.set(searching,forKey:"assistantSounds");sounds?.permit.on = searching}}
     var made:SmoothStore? {Montage.workshop}
     var filtersOnCPU:Bool {false}
     init(_ m:Montage) {
@@ -25,7 +28,7 @@ import Combine
         let s = UserDefaults.standard
         if !Talker.keyed.contains(where:{$0.rawValue==s.string(forKey:"chatTalker")}) {s.set(Talker.claude.rawValue,forKey:"chatTalker")}
         chat = Helper.talker()
-        chat.host = self;chat.look()
+        sounds?.permit.on = searching;chat.host = self;chat.look()
         chat.aside = {[weak self] in self?.aim.told}
         m.changed = {[weak self] in self?.projectChanged()}
         watch = chat.$busy.removeDuplicates().sink {[weak self] on in self?.working(on)}
@@ -57,7 +60,7 @@ import Combine
     // What the user has in hand now, so that "this" and "here" mean something.
     var aim:(short:String?,told:String?) {
         guard let m,!m.project.clips.isEmpty else {return (nil,nil)}
-        let p = m.project,names = p.numbers,at = String(format:"Kreska stoi na %.2f s osi",m.head.t)+(p.index(at:m.head.t).map{", w ujęciu \($0+1)"} ?? "")+"."
+        let p = m.project,names = p.numbers,at = String(format:"Kreska stoi na %.2f s osi",m.head.t)+(p.index(at:m.head.t).map{", w ujęciu \($0+1)"} ?? "")+"."+(p.tapped.isEmpty ? "":" Użytkownik wystukał rytm, uderzeń: \(p.tapped.count). Są w polu rytm w odczytaj_montaz.")
         guard let id = m.chosen else {return (nil,at+" Nic nie jest zaznaczone.")}
         let what:(String,String)
         if let i = p.clips.firstIndex(where:{$0.id==id}) {what = ("ujęcie \(i+1)","ujęcie \(i+1)")}
@@ -136,6 +139,7 @@ struct TalkSettings:View {
                     Text("Zmiana modelu zaczyna nową rozmowę.").font(.footnote).foregroundStyle(Shade.faint)
                     head("Zgody")
                     Switch(name:"Pozwól oglądać klatki",hint:"Pojedyncze obrazy z filmu trafią do firmy, która prowadzi asystenta.",on:h.framesAllowed) {h.framesAllowed = $0}
+                    Switch(name:"Pozwól szukać dźwięków w internecie",hint:"Do katalogu Openverse trafią tylko szukane słowa. Pobierane są nagrania na licencji CC0.",on:h.searching) {h.searching = $0}
                     head("O Twoich filmach")
                     TextField("Np. nagrywam górskie zjazdy na rowerze",text:$c.about,axis:.vertical).lineLimit(2...5).padding(12).background(Shade.card,in:RoundedRectangle(cornerRadius:12))
                     if !memory.all.isEmpty {
@@ -149,7 +153,7 @@ struct TalkSettings:View {
                 }.padding(16)
             }.scrollDismissesKeyboard(.interactively)
         }.foregroundStyle(Shade.ink)
-        .confirmationDialog("Usunąć klucz z tego iPhone'a?",isPresented:$forgetting,titleVisibility:.visible) {Button("Usuń klucz",role:.destructive) {c.forgetKey();dismiss()}}
+        .ask("Usunąć klucz z tego iPhone'a?",on:$forgetting) {[Answer(name:"Usuń klucz") {c.forgetKey();dismiss()}]}
     }
     private func head(_ t:String)->some View {Text(t).font(.subheadline.weight(.semibold)).foregroundStyle(Shade.faint).padding(.top,8)}
 }
@@ -182,8 +186,10 @@ private final class Pretend:URLProtocol,@unchecked Sendable {
         }
         else if let r = said.range(of:"\"wersja\" ?: ?\"[^\"]+\"",options:.regularExpression) {
             let v = said[r].split(separator:"\"").last.map(String.init) ?? ""
-            tool("zaproponuj_zmiany",["wersja":v,"tytul":"Szybszy początek","uzasadnienie":"Pierwsze ujęcie jest długie, więc wycinam środek i przyspieszam trzecie. Drugie dostaje cieplejszy kolor.","zmiany":[
-                ["typ":"usun_fragment","element":"1","od":0.3,"do":0.8],["typ":"predkosc","element":"3","odcinki":[["od":0.2,"do":0.9,"start":2,"koniec":2]]],["typ":"kolor","element":"2","korekcja":["temperatura":0.3,"ekspozycja":0.2]]]])
+            if (all.last{$0["content"] is String}?["content"] as? String)?.contains("animacj")==true {
+                tool("zaproponuj_zmiany",["wersja":v,"tytul":"Napisy z animacją","uzasadnienie":"Tytuł wjeżdża słowo po słowie.","zmiany":[["typ":"napis","element":"1","tekst":"JAZDA W DÓŁ PO GÓRACH","od":0,"do":2.4,"czcionka":"impact","animacja":"slowa","miejsce_x":0.5,"miejsce_y":0.3,"styl":"duzy"],["typ":"dzwiek_z_bazy","nagranie":"swist","chwile":[1,3.4]],["typ":"dodaj_dzwiek","nagranie":"piasta","element":"2","tempo":"obraz"]]])
+            } else {tool("zaproponuj_zmiany",["wersja":v,"tytul":"Szybszy początek","uzasadnienie":"Pierwsze ujęcie jest długie, więc wycinam środek i przyspieszam trzecie. Drugie dostaje cieplejszy kolor.","zmiany":[
+                ["typ":"usun_fragment","element":"1","od":0.3,"do":0.8],["typ":"predkosc","element":"3","odcinki":[["od":0.2,"do":0.9,"start":2,"koniec":2]]],["typ":"kolor","element":"2","korekcja":["temperatura":0.3,"ekspozycja":0.2]]]])}
         } else {
             why = "end_turn";e.append(["type":"content_block_start","index":0,"content_block":["type":"text","text":""]])
             e.append(["type":"content_block_delta","index":0,"delta":["type":"text_delta","text":said.isEmpty ? "Gotowe.":"Propozycja czeka na Twoją decyzję. Odpowiedź Zmory: "+said.prefix(160)]])
