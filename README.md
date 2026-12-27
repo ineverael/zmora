@@ -15,6 +15,16 @@ Montaż działa bez internetu. Twoje oryginalne filmy zostają nietknięte.
 
 <br>
 
+## Wybierz preset, a film ułoży się sam
+
+FPV, Podróż, Kinowy, Wspomnienia i 15 innych. Zmora znajduje najlepsze miejsca w Twoich filmach i zdjęciach, tnie je do muzyki i dodaje wygląd. Potem zmieniasz, co chcesz, a „Inne ujęcia” wybierają nowe kawałki.
+
+<img src="Opis/obrazy/i-presety.jpg" alt="Okno presetów na Macu: podgląd filmu, cięcia do muzyki i lista 19 presetów">
+
+Działa bez AI i bez internetu, na Macu, iPhonie i Windows.
+
+<br>
+
 ## Powiedz, co zmienić
 
 Asystent AI mierzy obraz, dźwięk i rytm, po czym pokazuje na osi, co chce zmienić. Możesz przyjąć wszystko, tylko część albo nic. Jedno ⌘Z cofa całość.
@@ -41,6 +51,8 @@ Jedno kliknięcie zmienia nastrój, a siłę ustawiasz pokrętłem. Gdy chcesz w
 
 | | |
 |---|---|
+| **Presety** | 19 gotowych i własne, z filmów i zdjęć, od 5 sekund do 10 minut |
+| **Zdjęcia** | Powolny ruch w wybraną stronę, Live Photos jako zdjęcia albo filmy |
 | **Montaż** | Przeciąganie, przebitki, podział ekranu, przejścia, napisy i pliki SRT |
 | **Ruch** | Zmienna prędkość, płynne zwolnienie, stabilizacja, także z żyroskopu DJI, śledzenie obiektu |
 | **Efekty** | Śnieg, deszcz, błysk, glitch, stary film, rozmyte tło za osobą |
@@ -55,9 +67,11 @@ Jedno kliknięcie zmienia nastrój, a siłę ustawiasz pokrętłem. Gdy chcesz w
 
 <a href="iPhone/README.md"><img src="iPhone/Obrazy/baner.jpg" alt="Zmora na iPhone'a: menu narzędzi przy brzegu ekranu, pod kciukiem"></a>
 
-Kręcisz telefonem, więc zmontuj od razu na telefonie. Wybierasz najlepsze kawałki, dodajesz styl, napis i muzykę, a gotowa rolka trafia do Zdjęć. Film cały czas zajmuje środek ekranu, bo narzędzia czekają przy jego brzegu, pod kciukiem.
+Kręcisz telefonem, więc zmontuj od razu na telefonie. Wybierasz preset albo układasz film sam, dodajesz styl, napis i muzykę, a gotowa rolka trafia do Zdjęć. Film cały czas zajmuje środek ekranu, bo narzędzia czekają przy jego brzegu, pod kciukiem.
 
-Na razie tylko przez TestFlight. Link pojawi się, gdy testy ruszą. **[Zobacz, co potrafi wersja na iPhone'a](iPhone/README.md)**
+Od 27 grudnia ma też zdjęcia i Live Photos, animowane napisy, 25 dźwięków i okrągłe menu pod kciukiem. [Co nowego](iPhone/ZMIANY.md)
+
+Nie ma jej jeszcze do pobrania. Możesz ją [zbudować z kodu](iPhone/README.md#zbuduj-z-kodu), a link do TestFlight pojawi się, gdy testy ruszą. **[Zobacz, co potrafi wersja na iPhone'a](iPhone/README.md)**
 
 <br>
 

@@ -15,6 +15,16 @@ Editing works without the internet. Your original films stay untouched.
 
 <br>
 
+## Pick a preset and the film makes itself
+
+FPV, Travel, Cinematic, Memories and 15 more. Zmora finds the best moments in your films and photos, cuts them to the music and adds a look. Then change whatever you like, or click “Other shots” for new moments.
+
+<img src="Opis/obrazy/i-presety-en.jpg" alt="The presets window on a Mac: film preview, cuts to the music and a list of 19 presets">
+
+It works without AI and without the internet, on Mac, iPhone and Windows.
+
+<br>
+
 ## Say what to change
 
 The AI assistant measures picture, sound and rhythm, then shows on the timeline what it wants to change. Accept all of it, only a part, or nothing. One ⌘Z undoes everything.
@@ -41,6 +51,8 @@ One click changes the mood, and a dial sets how strongly. When you want more, th
 
 | | |
 |---|---|
+| **Presets** | 19 ready ones and your own, from films and photos, from 5 seconds to 10 minutes |
+| **Photos** | Slow movement in the direction you choose, Live Photos as photos or films |
 | **Editing** | Dragging, overlays, split screen, transitions, titles and SRT files |
 | **Motion** | Variable speed, smooth slow motion, stabilization, also from the DJI gyroscope, object tracking |
 | **Effects** | Snow, rain, flash, glitch, old film, blurred background behind a person |
@@ -57,7 +69,9 @@ One click changes the mood, and a dial sets how strongly. When you want more, th
 
 You film with your phone, so edit right there. Pick the best pieces, add a look, a title and music, and the finished reel lands in Photos. The film always keeps the middle of the screen, because the tools wait at its edge, under your thumb.
 
-For now only through TestFlight. The link will appear when testing opens. **[See what the iPhone version can do](iPhone/README-en.md)**
+Since December 27 it also has presets, photos and Live Photos, animated titles, 25 sounds and a round menu under your thumb. The app itself is in Polish. [What's new](iPhone/CHANGES.md)
+
+There is no download yet. You can [build it from code](iPhone/README-en.md#build-from-source), and a TestFlight link will appear when testing opens. **[See what the iPhone version can do](iPhone/README-en.md)**
 
 <br>
 
