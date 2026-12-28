@@ -109,7 +109,8 @@ extension Project {
     }
     // Music keeps its place on the timeline when clips move.
     @discardableResult mutating func addMusic(_ sound:Clip,at t:Double) throws->UUID {
-        let l = Layer(kind:.audio,clip:Clip(path:sound.path,start:sound.start,end:sound.end),anchor:nil,at:max(0,min(t,length-0.05)),limit:sound.end)
+        var l = Layer(kind:.audio,clip:Clip(path:sound.path,start:sound.start,end:sound.end),anchor:nil,at:max(0,min(t,length-0.05)),limit:sound.end)
+        l.guide = Tunes.recorded(sound.path)
         layers.append(l)
         try validate();return l.id
     }

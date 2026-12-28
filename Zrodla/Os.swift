@@ -317,7 +317,7 @@ struct Timeline:View {
             if w>=26 {Text(number).font(.system(size:10,weight:.bold)).fixedSize().foregroundColor(on ? Color(white:0.05):.gold)}
             if w>=60 {Text(t.title.line).lineLimit(1).font(.small)}
         }.padding(.horizontal,5).frame(width:w,height:line,alignment:.leading).foregroundColor(on ? Color(white:0.05):.ink)
-        .background(RoundedRectangle(cornerRadius:4).fill(on ? Color.copper:Color(red:0.34,green:0.27,blue:0.12))).clipped().overlay(alignment:.topLeading){plan(t.title.id,t.from,unit,w,line)}.contentShape(Rectangle())
+        .background(RoundedRectangle(cornerRadius:4).fill(on ? Color.copper:Color(red:0.34,green:0.27,blue:0.12))).clipped().overlay(alignment:.topLeading){plan(t.title.id,t.from,unit,w,line)}.contentShape(Rectangle()).rims(w,tool != .blade && drag==nil)
         .help(t.title.line).accessibilityElement().accessibilityLabel(tr("Napis ")+number+": "+t.title.line).accessibilityAddTraits(on ? [.isButton,.isSelected]:.isButton).accessibilityAction{s.chooseTitle(t.title.id)}
         .gesture(pinGrip(t.title.id,t.from,w,unit))
     }
@@ -327,9 +327,11 @@ struct Timeline:View {
         let shape=Path{q in q.move(to:CGPoint(x:0,y:belt));q.addLine(to:CGPoint(x:a,y:0));q.addLine(to:CGPoint(x:c,y:0));q.addLine(to:CGPoint(x:w,y:belt));q.closeSubpath()}
         return ZStack(alignment:.leading) {
             shape.fill(on ? Color.copper:Color.black);shape.stroke(on ? Color.copper:Color.faint,lineWidth:1)
-            if c-a>=62 {Text(number+tr("  Pasy")).font(.system(size:10,weight:.bold)).fixedSize().foregroundColor(on ? Color(white:0.05):.ink).offset(x:a+4)}
-        }.frame(width:w,height:belt,alignment:.leading).overlay(alignment:.topLeading){plan(id,b.from,unit,w,belt)}.contentShape(Rectangle())
-        .help(tr("Pasy kinowe ")+number).accessibilityElement().accessibilityLabel(tr("Pasy kinowe \(number), od \(clock(b.from)) do \(clock(b.to))")).accessibilityAddTraits(on ? [.isButton,.isSelected]:.isButton).accessibilityAction{s.chooseTitle(id)}
+            // Something to hold at both ends.
+            if w>=20 {ForEach([2,w-5],id:\.self){x in Capsule().fill(on ? Color.white:Color.ink.opacity(0.75)).frame(width:3,height:belt-4).offset(x:x)}.accessibilityHidden(true)}
+            if min(c,w-8)-max(a,8)>=62 {Text(number+tr("  Pasy")+(c-a>=112 ? "  "+String(format:"%.1f s",b.to-b.from).replacingOccurrences(of:".",with:comma):"")).font(.system(size:10,weight:.bold).monospacedDigit()).fixedSize().foregroundColor(on ? Color(white:0.05):.ink).offset(x:max(a,8)+4)}
+        }.frame(width:w,height:belt,alignment:.leading).overlay(alignment:.topLeading){plan(id,b.from,unit,w,belt)}.contentShape(Rectangle()).rims(w,tool != .blade && drag==nil)
+        .help(tr("Pasy kinowe ")+number+". "+tr("Przeciągnij brzeg, żeby je wydłużyć albo skrócić.")).accessibilityElement().accessibilityLabel(tr("Pasy kinowe \(number), od \(clock(b.from)) do \(clock(b.to))")).accessibilityAddTraits(on ? [.isButton,.isSelected]:.isButton).accessibilityAction{s.chooseTitle(id)}
         .gesture(pinGrip(id,b.from,w,unit,bars:true))
     }
     private func passage(_ j:Join,_ unit:Double)->some View {
@@ -440,7 +442,7 @@ struct Timeline:View {
                 s.pause()
                 // The blade cuts films and sound. A title is only chosen by it.
                 if tool == .blade {drag=Drag(id:id,layer:false,grab:.seek,from:from,unit:unit);s.chooseTitle(id);return}
-                let x=d.startLocation.x-from*unit,edge=min(8,width/4)
+                let x=d.startLocation.x-from*unit,edge=Rims.reach(width)
                 drag=Drag(id:id,layer:false,grab:x<edge ? .start:(x>width-edge ? .end:.move),from:from,unit:unit,title:!bars,bars:bars)
                 s.chooseTitle(id)
             }
@@ -584,6 +586,16 @@ struct Timeline:View {
             }
             return n
         } catch {return nil}
+    }
+}
+// Shows with the pointer that the ends of a title or of cinema bars can be pulled.
+enum Rims {static func reach(_ w:Double)->Double {min(12,w/4)}}
+extension View {
+    func rims(_ w:Double,_ on:Bool)->some View {
+        onContinuousHover{h in
+            guard on else {return}
+            if case .active(let p)=h,p.x<Rims.reach(w) || p.x>w-Rims.reach(w) {NSCursor.resizeLeftRight.set()} else {NSCursor.arrow.set()}
+        }
     }
 }
 // Tapped beats and the metronome over the clips.

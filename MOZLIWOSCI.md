@@ -5,7 +5,7 @@ Montaż działa bez internetu, a oryginałów Zmora nigdy nie zmienia. Asystent 
 
 Działa na macOS 13 i nowszym, na Macach z procesorem Intel i Apple Silicon.
 
-**Oznaczenia:** 🆕 = nowe w 2.3. Stan z 28 grudnia 2026.
+**Oznaczenia:** 🆕 = nowe w 2.4. Stan z 28 grudnia 2026.
 Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami w [Opis/index.html](Opis/index.html).
 
 ## W skrócie
@@ -26,9 +26,9 @@ Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami
 - Zaznaczanie wielu ujęć, kopiowanie, wklejanie, powielanie.
 - Zdjęcia na osi, z wybranym czasem. Ruch zdjęcia: zbliżenie, oddalenie i ruch w cztery strony.
 - Presety: 20 gotowych pomysłów na film z filmów i zdjęć. Zmora wybiera najlepsze miejsca i tnie do rytmu. Własny czas trwania do 10 minut, „Inne ujęcia” i własne presety.
-- 🆕 Grupy zdjęć: stos, seria, siatka, odbitki, zdjęcie w zdjęciu i taśma.
-- 🆕 Preset „Trzy ekrany” oraz ruch napisów, dźwięki na cięciach i rozmycie do włączenia w presetach.
-- 🆕 Projekty z iPhone'a otwierają się bez strat.
+- Grupy zdjęć: stos, seria, siatka, odbitki, zdjęcie w zdjęciu i taśma.
+- Preset „Trzy ekrany” oraz ruch napisów, dźwięki na cięciach i rozmycie do włączenia w presetach.
+- Projekty z iPhone'a otwierają się bez strat.
 - Live Photos jako zdjęcia albo ruchome filmy.
 - Filmy jeden nad drugim na wielu ścieżkach. Nowa ścieżka powstaje też przy przeciągnięciu ujęcia w dół. Przy przeciąganiu widać trzymany kawałek i miejsce, w które trafi.
 - Kłódka, oko i głośnik przy każdej ścieżce. Ukryta albo wyciszona ścieżka nie trafia do gotowego filmu.
@@ -49,7 +49,7 @@ Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami
 - Stabilizacja z żyroskopu kamery, gdy nagranie ma te dane, np. z DJI O4 Pro. Prostuje obiektyw, trzyma poziom i usuwa falowanie obrazu.
 - Renderowanie ujęć z żyroskopem do płynnego podglądu, do włączenia. Kreska nad ujęciem i procent pokazują postęp.
 - Usuwanie obiektu: ptak, śmieć, słup, plamka. Zmora najpierw robi próbę i mówi, czy wynik jest dobry.
-- Czarne pasy kinowe, które wysuwają się z góry i z dołu.
+- Czarne pasy kinowe, które wysuwają się z góry i z dołu. 🆕 Uchwyty na osi do ich wydłużania i skracania.
 - Powolny najazd i inny ruch kadru w ujęciu.
 
 ## Kolor
@@ -74,14 +74,15 @@ Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami
 - Muzyka na długość filmu: Zmora wycina albo powtarza takty w środku utworu.
 - Muzyka cichnie, gdy ktoś mówi.
 - „Tylko do montażu”: muzyka gra w podglądzie, ale nie trafia do filmu.
-- 🆕 25 wbudowanych dźwięków: świsty, uderzenia, rower i dron.
-- 🆕 „Moje utwory” wspólne dla wszystkich projektów, z przenoszeniem na iPhone'a i drugi Mac.
-- 🆕 Przełącznik „Muzyka z montażu” przy eksporcie dodaje też dźwięki „Tylko do montażu”.
+- 25 wbudowanych dźwięków: świsty, uderzenia, rower i dron.
+- 🆕 Nagrywanie muzyki z innej aplikacji prosto z systemu, bez mikrofonu, do 10 minut.
+- „Moje utwory” wspólne dla wszystkich projektów, z przenoszeniem na iPhone'a i drugi Mac.
+- Przełącznik „Muzyka z montażu” przy eksporcie dodaje też dźwięki „Tylko do montażu”.
 - Wystukiwanie rytmu utworu, który gra np. na telefonie.
 
 ## Napisy
 - Trzy style, miejsce, wielkość, biały lub złoty kolor.
-- 🆕 Sześć animacji i wybór czcionki.
+- Sześć animacji i wybór czcionki.
 - Wczytanie całego pliku SRT.
 - Napis idzie razem z obrazem, gdy przesuwasz lub skracasz ujęcie.
 
@@ -160,7 +161,8 @@ na Twoim abonamencie Claude lub ChatGPT albo na własnym płatnym kluczu API.
 - iMac z procesorem Intel i MacBook z M1.
 
 ## Jeszcze niesprawdzone w praktyce
-- Nowości od 2.0 do 2.3 na prawdziwych filmach. Sprawdzone są na filmach testowych.
+- Nagrywanie dźwięku z systemu z prawdziwej aplikacji.
+- Nowości od 2.0 do 2.4 na prawdziwych filmach. Sprawdzone są na filmach testowych.
 - Mikrofon w czacie z prawdziwym głosem.
 - Wygląd HDR na ekranie HDR.
 - D-Log i D-Log M na prawdziwych nagraniach.

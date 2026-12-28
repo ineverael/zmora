@@ -11,9 +11,7 @@ extension Studio {
             var p=project;p.addMusicSource(c);try p.validate();update(p,at:index,seek:position);return
         }
         attempt{p in
-            p.addMusicSource(c);let id=try p.addMusic(c,at:position)
-            if Tunes.recorded(c.path),let i=p.layers.firstIndex(where:{$0.id==id}) {p.layers[i].guide=true}
-            layer=id
+            p.addMusicSource(c);layer=try p.addMusic(c,at:position)
         }
     }
     func borrow(_ t:Tunes.Tune) async throws->String {
@@ -37,6 +35,7 @@ extension Studio {
 struct SongsSheet:View {
     @ObservedObject var s:Studio
     @StateObject private var ear=Audition()
+    @StateObject private var tape=Catching()
     @AppStorage("songsTab") private var sounds=false
     @State private var group=Bank.Group.whoosh
     @State private var all:[Tunes.Tune]=[]
@@ -50,7 +49,7 @@ struct SongsSheet:View {
         VStack(alignment:.leading,spacing:12) {
             HStack {
                 Text(tr("Utwory i dźwięki")).font(.title2.bold());Spacer()
-                Segments(Binding(get:{sounds},set:{ear.stop();sounds=$0}),[(false,tr("Moje utwory")),(true,tr("Dźwięki"))]).frame(width:250)
+                Segments(Binding(get:{sounds},set:{ear.stop();sounds=$0;if $0 {tape.leave(s)}}),[(false,tr("Moje utwory")),(true,tr("Dźwięki"))]).frame(width:250)
             }
             if sounds {
                 Segments(Binding(get:{group},set:{ear.stop();group=$0}),Bank.Group.allCases.map{($0,$0.title)},widest:150)
@@ -60,10 +59,12 @@ struct SongsSheet:View {
                 Text(tr("Te utwory widać w każdym projekcie. Gwiazdka przy muzyce w bibliotece zapisuje ją tutaj, także dźwięk z filmu.")).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)
                 if all.isEmpty {VStack(spacing:10) {Image(systemName:"music.note.list").font(.system(size:34)).foregroundColor(.copper);Text(tr("Nie masz jeszcze zapisanych utworów."))}.frame(maxWidth:.infinity,maxHeight:.infinity)}
                 else {ScrollView {LazyVStack(spacing:6) {ForEach(all){tune($0)}}.padding(.trailing,10)}}
+                CatchTools(c:tape)
                 if let told {Text(told).font(.small.monospacedDigit()).foregroundColor(bad ? .warn:.copper)}
             }
             HStack(spacing:8) {
                 if !sounds {
+                    Button{record()} label:{Label(tr("Nagraj z Maca"),systemImage:"record.circle")}.disabled(tape.state != .idle).help(tr("Nagrywa muzykę, która gra w innej aplikacji, prosto z systemu, bez mikrofonu. Do 10 minut."))
                     Button(tr("Zapisz wszystko…")){pack()}.disabled(all.isEmpty || work != nil).help(tr("Zapisuje utwory i dźwięki Zmory w folderze „Zmora muzyka”. Wczytasz go na iPhonie i na innym Macu."))
                     Button(tr("Wczytaj…")){bring()}.disabled(work != nil).help(tr("Dodaje utwory z folderu albo z plików. Te, które już masz, pomija."))
                     if work != nil {ProgressView().controlSize(.small);Button(tr("Przerwij")){work?.cancel()}}
@@ -72,7 +73,7 @@ struct SongsSheet:View {
                 Button(tr("Zamknij")){s.showingSongs=false}.keyboardShortcut(.cancelAction)
             }
         }.padding(22).frame(width:640,height:560).background(Color.ground).studioLook()
-        .task{await read()}.onDisappear{ear.stop();work?.cancel()}
+        .task{await read()}.onDisappear{ear.stop();tape.leave(s);work?.cancel()}
         .alert(tr("Nazwa utworu"),isPresented:Binding(get:{naming != nil},set:{if !$0 {naming=nil}})) {
             TextField(tr("Nazwa"),text:$name)
             Button(tr("Zapisz")){if let t=naming {run{try s.tunes.rename(t,name)}}}.keyboardShortcut(.defaultAction)
@@ -104,6 +105,13 @@ struct SongsSheet:View {
                 Button(tr("Pokaż w Finderze")){NSWorkspace.shared.activateFileViewerSelecting([t.url])}
                 Button(tr("Usuń…")){ear.stop();leaving=t}
             }.menuStyle(.borderlessButton).frame(width:34).accessibilityLabel(tr("Więcej"))
+        }
+    }
+    private func record() {
+        ear.stop();s.pause();s.sourceViewer.stop();told=nil
+        tape.start(s.tunes){u in
+            let n=u.deletingPathExtension().lastPathComponent
+            s.note=tr("Zapisano w moich utworach: ")+n;told=s.note;bad=false;Task {await read()}
         }
     }
     private func read() async {all=await s.tunes.all()}

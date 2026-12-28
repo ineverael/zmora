@@ -88,6 +88,28 @@ private func gap(_ a:[Double],_ b:[Double])->Double {var s = 0.0;for (x,y) in zi
     try shelf.rename(song,"Zima");list = await shelf.all();check(list.contains{$0.name=="Zima"} && files.fileExists(atPath:a.path),"zmiana nazwy")
     print("OK • moje utwory: zapis, kopie, paczka, wczytanie bez powtórzeń")
 
+    // 5a. A recording straight from the system: other forms of sound, a hole and silence around the song.
+    func piece(_ rate:Double,_ at:Double,_ long:Double,_ whole:Bool,_ f:(Double)->Double) throws->CMSampleBuffer {
+        let n = Int(rate*long),form = AVAudioFormat(commonFormat:whole ? .pcmFormatInt16:.pcmFormatFloat32,sampleRate:rate,channels:2,interleaved:whole)!,b = AVAudioPCMBuffer(pcmFormat:form,frameCapacity:AVAudioFrameCount(n))!;b.frameLength = AVAudioFrameCount(n)
+        for i in 0..<n {let v = f(at+Double(i)/rate);for c in 0..<2 {if whole {b.int16ChannelData![0][i*2+c] = Int16(v*32767)} else {b.floatChannelData![c][i] = Float(v)}}}
+        var t = CMSampleTimingInfo(duration:CMTime(value:1,timescale:CMTimeScale(rate)),presentationTimeStamp:CMTime(seconds:at+500,preferredTimescale:480000),decodeTimeStamp:.invalid),out:CMSampleBuffer?
+        check(CMSampleBufferCreate(allocator:nil,dataBuffer:nil,dataReady:false,makeDataReadyCallback:nil,refcon:nil,formatDescription:form.formatDescription,sampleCount:n,sampleTimingEntryCount:1,sampleTimingArray:&t,sampleSizeEntryCount:0,sampleSizeArray:nil,sampleBufferOut:&out)==noErr,"próbka")
+        check(CMSampleBufferSetDataBufferFromAudioBufferList(out!,blockBufferAllocator:nil,blockBufferMemoryAllocator:nil,flags:0,bufferList:b.audioBufferList)==noErr,"dane próbki");return out!
+    }
+    for (rate,whole) in [(48000.0,false),(44100,true)] {
+        let u = dir.appendingPathComponent("mac\(Int(rate)).caf"),tape = try Tape(u)
+        // Two seconds of silence, eight of the song with a hole of 0.2 s, a second of silence.
+        for k in 0..<110 where k != 60 && k != 61 {tape.add(try piece(rate,Double(k)/10,0.1,whole){t in t<2 || t>=10 ? 0:{let x = (t-2).truncatingRemainder(dividingBy:0.5);return 0.7*sin(2 * .pi*90*x)*exp(-x*18)+0.05*sin(2 * .pi*440*t)}()})}
+        check(abs(tape.seconds-11)<0.05 && tape.peak>0.3 && tape.level()>0.3 && tape.level()==0 && !tape.full,"taśma \(rate) \(tape.seconds) \(tape.peak)");tape.close();tape.add(try piece(rate,11,0.1,whole){_ in 0.5});check(abs(tape.seconds-11)<0.05,"po zamknięciu")
+        let got = try await shelf.catched(u,Date(timeIntervalSince1970:1_798_000_000)),d = try await AVURLAsset(url:got).load(.duration).seconds,own = await Tunes.free(got)
+        check(abs(d-8)<0.12 && !own && got.lastPathComponent.hasPrefix("Nagranie ") && got.lastPathComponent.contains(" BPM"),"nagranie z Maca \(rate) \(d) \(got.lastPathComponent)")
+        let there = await shelf.all(),copy = try await shelf.lend(there.first{$0.url.lastPathComponent==got.lastPathComponent}!)
+        var film = Project(clips:[p.clips[0]]);film.clips[0].end = 4;let sound = try await Movie.probeSound(copy);film.addMusicSource(sound);try film.addMusic(sound,at:0);check(film.layers[0].guide,"nagranie tylko do montażu")
+    }
+    let still = dir.appendingPathComponent("cisza.caf"),none = try Tape(still);for k in 0..<20 {none.add(try piece(48000,Double(k)/10,0.1,false){_ in 0})};none.close()
+    let before = await shelf.all().count;do {_ = try await shelf.catched(still);check(false,"cisza zapisana")} catch {};let after = await shelf.all().count;check(before==after,"cisza w utworach")
+    print("OK • nagranie z Maca: dwie postaci dźwięku, dziura, ucięta cisza, tylko do montażu")
+
     // 6. Music that is only for editing goes to the file when the user wants it.
     var tune = Project(clips:[p.clips[0]]);tune.clips[0].end = 4;let s = try await Movie.probeSound(foreign);tune.addMusicSource(s);_ = try tune.addMusic(s,at:0);tune.layers[0].guide = true
     let quiet = try await Lab.hear(try await Movie.make(tune)),loud = try await Lab.hear(try await Movie.make(tune.tuned));check(Lab.level(quiet,1,2)<5 && Lab.level(loud,1,2)>1000 && tune.layers[0].guide,"muzyka z montażu")
