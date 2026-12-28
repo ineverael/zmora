@@ -642,6 +642,7 @@ struct Proposal:Identifiable {
         var d:[String]=[],on:[Tile:[String]]=[:]
         for (name,key) in GradeText.simple where abs(a[keyPath:key]-b[keyPath:key])>0.0001 {on[.of(key),default:[]].append(name.replacingOccurrences(of:"swiatla",with:"światła").replacingOccurrences(of:"odcien",with:"odcień")+" "+number(a[keyPath:key])+" → "+number(b[keyPath:key]))}
         if abs(a.haze-b.haze)>0.0001 {on[.light,default:[]].append("zamglenie "+Blur.percent(a.haze)+" → "+Blur.percent(b.haze))}
+        for (name,key) in GradeText.noise where abs(a[keyPath:key]-b[keyPath:key])>0.0001 {on[.source,default:[]].append((name=="szum_jasnosci" ? "odszumianie jasności ":"odszumianie barwy ")+Blur.percent(a[keyPath:key])+" → "+Blur.percent(b[keyPath:key]))}
         for (name,key) in GradeText.wheels where a[keyPath:key] != b[keyPath:key] {on[.colours,default:[]].append("koło "+name.replacingOccurrences(of:"swiatla",with:"światła").replacingOccurrences(of:"srednie",with:"średnie"))}
         for (name,key) in GradeText.curves where a[keyPath:key] != b[keyPath:key] {on[.colours,default:[]].append("krzywa "+name.uppercased())}
         for i in 0..<8 {
@@ -692,6 +693,7 @@ struct Proposal:Identifiable {
 // Names of grade settings in the assistant's language.
 enum GradeText {
     static let simple:[(String,WritableKeyPath<Grade,Double>)]=[("ekspozycja",\.exposure),("temperatura",\.temperature),("odcien",\.tint),("kontrast",\.contrast),("swiatla",\.highlights),("cienie",\.shadows),("nasycenie",\.saturation)]
+    static let noise:[(String,WritableKeyPath<Grade,Double>)]=[("szum_jasnosci",\.quiet),("szum_barwy",\.quietColour)]
     static let wheels:[(String,WritableKeyPath<Grade,Wheel>)]=[("cienie",\.lift),("srednie",\.gamma),("swiatla",\.gain)]
     static let curves:[(String,WritableKeyPath<Grade,[Dot]>)]=[("rgb",\.master),("r",\.red),("g",\.green),("b",\.blue)]
     static let finish:[(String,WritableKeyPath<Grade,Double>,ClosedRange<Double>)]=[("winieta",\.vignette,-1...1),("wielkosc_winiety",\.vignetteSize,0...1),("ziarno",\.grain,0...1),("wielkosc_ziarna",\.grainSize,0...1),("wyostrzenie",\.sharp,0...1)]
@@ -709,6 +711,7 @@ enum GradeText {
         if !b.isEmpty {d["barwy"]=b}
         if !g.masks.isEmpty {d["maski"]=g.masks.map{write($0)}}
         for (n,k,_) in finish where g[keyPath:k] != Grade()[keyPath:k] {d[n]=Assistant.round(g[keyPath:k])}
+        for (n,k) in noise where g[keyPath:k]>0 {d[n]=Assistant.round(g[keyPath:k])}
         if g.haze>0 {d["zamglenie"]=Assistant.round(g.haze)}
         if let p=g.profile {d["profil"]=p.word}
         if let o=g.off {d["wylaczone"]=o.map{$0.rawValue}}
@@ -780,7 +783,7 @@ enum GradeText {
             }
         }
         guard g["maski"]==nil else {throw Failure.message("Maska nie może zawierać kolejnych masek.")}
-        guard (finish.map{$0.0}+["lut","sila_lut","profil","lut_wejsciowy","wylaczone","zamglenie"]).allSatisfy({g[$0]==nil}) else {throw Failure.message("Zamglenie, winieta, ziarno, profil i LUT działają na cały kadr, nie w masce.")}
+        guard (finish.map{$0.0}+["lut","sila_lut","profil","lut_wejsciowy","wylaczone","zamglenie"]+noise.map{$0.0}).allSatisfy({g[$0]==nil}) else {throw Failure.message("Odszumianie, zamglenie, winieta, ziarno, profil i LUT działają na cały kadr, nie w masce.")}
         if !g.isEmpty {m.grade=try read(g,over:Grade())}
         return m
     }
@@ -814,6 +817,7 @@ enum GradeText {
         }
         for (name,v) in d where !["lut","sila_lut","profil","lut_wejsciowy"].contains(name) {
             if let (_,k,limit)=finish.first(where:{$0.0==name}) {g[keyPath:k]=try Assistant.number(v,name,limit)}
+            else if let (_,k)=noise.first(where:{$0.0==name}) {g[keyPath:k]=try Assistant.number(v,name,0...1)}
             else if name=="zamglenie" {g.haze=try Assistant.number(v,name,0...1)}
             else if let (_,k)=simple.first(where:{$0.0==name}) {
                 let limit=name=="ekspozycja" ? 4.0:1.0

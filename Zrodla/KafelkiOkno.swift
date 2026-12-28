@@ -13,7 +13,9 @@ extension Grade {
         var w:[String]=[]
         func number(_ name:String,_ v:Double) {if abs(v)>0.004 {w.append(name+" "+String(format:"%+.2f",v))}}
         switch t {
-        case .source:if let p=profile {w=[p.title]} else if let l=inputLut {w=[tr("Tabela ")+Luts.title(l)]} else {return tr("zwykły film")}
+        case .source:
+            if let p=profile {w=[p.title]} else if let l=inputLut {w=[tr("Tabela ")+Luts.title(l)]} else {w=[tr("zwykły film")]}
+            if noisy {w.append(tr("odszumianie")+" "+Blur.percent(quiet)+" / "+Blur.percent(quietColour))}
         case .white:number(tr("temperatura"),temperature);number(tr("odcień"),tint)
         case .light:number(tr("ekspozycja"),exposure);number(tr("kontrast"),contrast);number(tr("światła"),highlights);number(tr("cienie"),shadows);if haze>0 {w.append(tr("zamglenie")+" "+Blur.percent(haze))}
         case .colours:
@@ -135,6 +137,22 @@ extension Studio {
             m.grades.ask(GradeTable.Pipette(clip:c.id,x:x,y:y,light:{light=$0}){all in let l=light;Task {@MainActor in self.whitened(l,all,c.id)}})
         } else {m.grades.ask(GradeTable.Pipette(clip:c.id,x:x,y:y){all in Task {@MainActor in self.took(all,what,c.id)}})}
         redraw()
+    }
+    // Looks at the recording around a few moments of the clip and sets both strengths.
+    func fitNoise(_ c:Clip) {
+        guard !noising else {return}
+        noising=true;note=tr("Mierzę szum…")
+        Task {
+            defer {noising=false}
+            do {
+                let n=try await Quiet.measure(c.path,[0.15,0.5,0.85].map{c.source(at:c.length*$0)},cpu:cpu)
+                guard let now=target,now.id==c.id else {return}
+                guard let n else {note=tr("Nie udało się zmierzyć szumu.");return}
+                let p=n.power;guard !p.none else {note=tr("To nagranie prawie nie ma szumu.");return}
+                draft=nil;change{$0.eachGrade{g in g.quiet=p.light;g.quietColour=p.colour;g.turn(.source,true)}}
+                note=tr("Dobrano odszumianie")
+            } catch {alert=error.localizedDescription}
+        }
     }
     func pickWhite() {guard ready,let c=target,canPick(c) else {return};pause();picking = .white}
     private func whitened(_ light:[SIMD3<Double>],_ seen:[SIMD3<Double>],_ id:UUID) {

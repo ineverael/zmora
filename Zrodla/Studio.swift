@@ -112,6 +112,7 @@ import Metal
     @Published var tile=Tile.light  // the open tile of the whole picture
     @Published var reveal=false     // the chosen place alone in colour
     @Published var picking:Picking? // waiting for a click on a colour
+    @Published var noising=false         // noise is being measured
     var activeMask:Int? {mask.flatMap{i in (draft ?? target?.grade)?.masks.indices.contains(i) == true ? i:nil}}
     // The target's picture inside the preview, in parts of the frame. Nothing when another picture is on screen.
     func place(of c:Clip)->CGRect? {

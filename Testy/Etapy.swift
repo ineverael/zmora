@@ -185,6 +185,7 @@ enum Lab {
                 case "kafelki":try await testTiles(dir)
                 case "krajobraz":try await testScenery(dir)
                 case "zamglenie":try await testHaze(dir)
+                case "odszumianie":try await testNoise(dir)
                 case "razem":try await testTogether(dir)
                 case "grupykoloru":try await testTeams(dir)
                 case "dopasowanie":try await testMatching(dir)

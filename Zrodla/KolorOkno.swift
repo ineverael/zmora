@@ -217,7 +217,7 @@ struct ColorPanel:View {
                 }
             } else {
                 switch s.tile {
-                case .source:Block {title(.source);profile}
+                case .source:Block {title(.source);profile};if clip.show==nil {Block {noise}.id("n"+side)}
                 case .white:Block {title(.white);whites;picker}.id("w"+side)
                 case .light:Block {title(.light);lights}.id("a"+side);Block {EvenTools(s:s,clip:clip)}
                 case .colours:colours
@@ -249,6 +249,17 @@ struct ColorPanel:View {
             Button{s.pickWhite()} label:{Label(tr("Pipeta bieli"),systemImage:"eyedropper")}.controlSize(.small).disabled(!s.ready || !s.canPick(clip))
                 .help(tr("Kliknij na podglądzie coś szarego lub białego, np. asfalt, chmurę albo beton. Zmora sama ustawi temperaturę i odcień."))
         }
+    }
+    @ViewBuilder private var noise:some View {
+        HStack {
+            Heading(tr("Odszumianie"));Spacer()
+            Button(s.noising ? tr("Mierzę szum…"):tr("Dobierz")){s.fitNoise(clip)}.controlSize(.small).disabled(s.noising || !s.ready || clip.still).help(tr("Mierzy szum w trzech miejscach ujęcia i ustawia oba pokrętła"))
+        }
+        Knobs {
+            percent(tr("Szum jasności"),\.quiet,0...1,0).help(tr("Usuwa ziarno. Zbyt duża wartość zabiera drobne szczegóły."))
+            percent(tr("Plamy koloru"),\.quietColour,0...1,0).help(tr("Usuwa kolorowe plamki, najczęściej z cieni. Szczegóły zostają."))
+        }
+        Text(tr("Działa na nagranie przed całą korekcją i patrzy też na klatkę przed i po. Nagrania większe niż 1920 punktów podgląd odszumia po zmniejszeniu, a eksport w pełnym rozmiarze.")).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)
     }
     private var lights:some View {
         Knobs {
