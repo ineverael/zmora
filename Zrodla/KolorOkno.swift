@@ -140,7 +140,7 @@ struct ColorPanel:View {
     @State private var openProfile=false
     @State private var channel=0
     @AppStorage("colourFamily") private var family=5
-    // The tools below change one grade: of the whole picture or of the chosen mask.
+    // The tools below change one grade: of the whole picture or of the chosen place.
     private var all:Grade {s.draft ?? s.side(clip)}
     private var m:Int? {s.activeMask.flatMap{s.side(clip).masks.indices.contains($0) ? $0:nil}}
     private var saved:Grade {m.map{s.side(clip).masks[$0].grade} ?? s.side(clip)}
@@ -148,7 +148,7 @@ struct ColorPanel:View {
     private func put(_ n:Grade)->Grade {guard let m else {return n};var o=all;o.masks[m].grade=n;return o}
     private func live(_ n:Grade){s.live(put(n))}
     private func commit(_ n:Grade){s.grade(put(n))}
-    private var blank:Grade {var n=Grade();if m==nil {n.masks=s.side(clip).masks};return n}
+    private var blank:Grade {var n=Grade();if m==nil {let a=s.side(clip);n.masks=a.masks;n.order=a.order};return n}
     private let channels:[WritableKeyPath<Grade,[Dot]>]=[\.master,\.red,\.green,\.blue]
     private func dial(_ title:String,_ key:WritableKeyPath<Grade,Double>,_ range:ClosedRange<Double> = -1...1)->some View {
         Dial(title:title,value:saved[keyPath:key],range:range,format:{String(format:"%+.2f",$0)},live:{var n=g;n[keyPath:key]=$0;live(n)}){var n=g;n[keyPath:key]=$0;commit(n)}
@@ -192,24 +192,33 @@ struct ColorPanel:View {
                 ScopesView(s:s)
                 Segments($s.compare,[(GradeTable.Compare.graded,tr("Po")),(.original,tr("Przed")),(.split,tr("Pół na pół"))]).controlSize(.small).help(tr("Porównanie działa tylko w podglądzie. Eksport zawsze zawiera korekcję."))
                 HStack(spacing:4) {
-                    Button(tr("Kopiuj")){s.copied=clip.tint}.help(tr("Kopiuje całą korekcję ujęcia razem z maskami i zmianą w czasie"))
+                    Button(tr("Kopiuj")){s.copied=clip.tint}.help(tr("Kopiuje całą korekcję ujęcia razem z miejscami i zmianą w czasie"))
                     Button(tr("Wklej")){if let c=s.copied {s.paste(c)}}.disabled(s.copied==nil)
-                    Button(tr("Wszędzie")){s.gradeAll(clip.tint)}.help(tr("Ustaw tę korekcję razem z maskami we wszystkich ujęciach i przebitkach"))
-                    Button(tr("Zeruj")){commit(blank)}.disabled(saved==blank).help(tr("Zeruje cały kadr albo wybraną maskę. Maski zostają."))
+                    Button(tr("Wszędzie")){s.gradeAll(clip.tint)}.help(tr("Ustaw tę korekcję razem z miejscami we wszystkich ujęciach i przebitkach"))
+                    Button(tr("Zeruj")){commit(blank)}.disabled(saved==blank).help(tr("Zeruje cały kadr albo korekcję wybranego miejsca. Miejsca zostają."))
                 }.controlSize(.small)
             }
-            if m==nil {Block{profile}}
             Block {over}
-            if m==nil {Block {StyleTools(s:s,clip:clip)}}
+            Block {TileList(s:s,clip:clip)}
+            if let m {
+                Block {PlaceTools(s:s,clip:clip,i:m)}
+                Block {whites;lights}.id("a"+side)
+                colours
+            } else {
+                switch s.tile {
+                case .source:Block {title(.source);profile}
+                case .white:Block {title(.white);whites}.id("w"+side)
+                case .light:Block {title(.light);lights}.id("a"+side)
+                case .colours:colours
+                case .look:Block {title(.look);StyleTools(s:s,clip:clip)};Block {lut};Block {finish}
+                }
+            }
             Block {LookTools(s:s,clip:clip)}
-            Block {MaskBar(s:s,clip:clip)}
-            tools
-            if m==nil {Block{lut};Block{finish}}
             Block {
                 HStack {Heading(tr("Filtry"));Segments($s.cpu,[(false,"Metal"),(true,"CPU")]).controlSize(.small)}
                 Text(s.cpu ? tr("Filtry liczy procesor. Wybierz to przy błędach karty graficznej."):tr("Filtry liczy ")+s.device+".").font(.small).foregroundColor(.faint)
             }
-        }.task(id:clip.path){openProfile=false;log=await Flat.looks(clip.path);let m=try? await MediaCache.shared.get(clip.path);ten=m?.ten ?? false;file=(m?.stated ?? false,m?.recorded)}.onAppear{s.mask=nil;s.showEnd(false,stay:true);s.refreshLuts()}.onDisappear{s.mask=nil}
+        }.task(id:clip.path){openProfile=false;log=await Flat.looks(clip.path);let m=try? await MediaCache.shared.get(clip.path);ten=m?.ten ?? false;file=(m?.stated ?? false,m?.recorded)}.onAppear{s.mask=nil;s.showEnd(false,stay:true);s.refreshLuts()}.onDisappear{s.mask=nil;s.reveal=false;s.picking=nil}
     }
     @ViewBuilder private var over:some View {
         Toggle(tr("Zmiana koloru w ujęciu"),isOn:Binding(get:{clip.gradeEnd != nil},set:{s.changeColour($0)})).font(.small).disabled(!s.ready)
@@ -221,18 +230,28 @@ struct ColorPanel:View {
     }
     // Another mask or end shows other values, so no dial keeps an unfinished one.
     private var side:String {"\(m ?? -1) \(s.atEnd)"}
-    @ViewBuilder private var tools:some View {
+    private func title(_ t:Tile)->some View {
+        HStack {
+            Heading(trName(t.title));Spacer()
+            Button(tr("Zeruj")){s.grade(s.side(clip).without(t))}.controlSize(.small).disabled(!saved.holds(t)).help(tr("Zeruje tylko ten kafelek"))
+        }
+    }
+    private var whites:some View {
+        Knobs {dial(tr("Temperatura"),\.temperature);dial(tr("Odcień"),\.tint)}
+    }
+    private var lights:some View {
+        Knobs {
+            dial(tr("Ekspozycja"),\.exposure,-4...4)
+            dial(tr("Kontrast"),\.contrast)
+            dial(tr("Światła"),\.highlights)
+            dial(tr("Cienie"),\.shadows)
+        }
+    }
+    @ViewBuilder private var colours:some View {
         Block {
-            Knobs {
-                dial(tr("Ekspozycja"),\.exposure,-4...4)
-                dial(tr("Kontrast"),\.contrast)
-                dial(tr("Światła"),\.highlights)
-                dial(tr("Cienie"),\.shadows)
-                dial(tr("Temperatura"),\.temperature)
-                dial(tr("Odcień"),\.tint)
-                dial(tr("Nasycenie"),\.saturation)
-            }
-        }.id(tr("a")+side)
+            if m==nil {title(.colours)}
+            Knobs {dial(tr("Nasycenie"),\.saturation)}
+        }.id("s"+side)
         Block {
             Heading(tr("Koła barw"))
             Knobs(least:78,most:104) {wheel(tr("Cienie"),\.lift);wheel(tr("Średnie"),\.gamma);wheel(tr("Światła"),\.gain)}

@@ -212,6 +212,13 @@ class Renderer:NSObject,AVVideoCompositing {
         func finish(_ i:CIImage)->CIImage {rush.map{$0.draw(i,shown,frame)} ?? i}
         var image = finish(placed)
         let look = compare == .original ? GradeTable.Look():step.grades.look(p.clip,part,p.source)
+        if step.preview,let q = step.grades.asked(p.clip) {
+            // The middle of the picked place lies on a whole pixel.
+            let at = CGPoint(x:(shown.minX+q.x*shown.width).rounded(.down),y:(frame.height-shown.minY-q.y*shown.height).rounded(.down)),n = 7
+            var v = [Float](repeating:0,count:n*n*4)
+            (step.cpu ? Renderer.software:Renderer.gpu).render(placed,toBitmap:&v,rowBytes:n*16,bounds:CGRect(x:at.x-3,y:at.y-3,width:CGFloat(n),height:CGFloat(n)),format:.RGBAf,colorSpace:nil)
+            q.done(step.grades.eyes(p.clip,p.source,stride(from:0,to:v.count,by:4).filter{v[$0+3]>0.5}.map{SIMD3(Double(v[$0]),Double(v[$0+1]),Double(v[$0+2]))}))
+        }
         if !look.empty {
             func one(_ i:CIImage,_ cube:Data?)->CIImage {cube.map{i.applyingFilter("CIColorCube",parameters:["inputCubeDimension":Grader.size,"inputCubeData":$0])} ?? i}
             func colour(_ i:CIImage,_ p:GradeTable.Paint)->CIImage {
@@ -222,17 +229,55 @@ class Renderer:NSObject,AVVideoCompositing {
                 let r = CGRect(x:seen.minX,y:frame.height-seen.maxY,width:seen.width,height:seen.height),e = look.effects.empty ? i:look.effects.draw(i,r,t,white:step.white)
                 return look.polish.empty ? e:look.polish.draw(e,r,t)
             }
-            // A mask on an object goes with it. Others keep their place on the screen.
-            func mask(_ m:Mask)->CIImage {
-                guard m.follow==true,let warp else {return m.image(shown,frame)}
-                let down = CGAffineTransform(a:factor,b:0,c:0,d:-factor,tx:shown.minX,ty:frame.height-shown.minY)
-                return m.image(shown,frame).transformed(by:down.inverted().concatenating(warp).concatenating(down))
+            func turned(_ i:CIImage)->CIImage {
+                let s = CIVector(x:1,y:-1,z:0,w:0);return i.applyingFilter("CIColorPolynomial",parameters:["inputRedCoefficients":s,"inputGreenCoefficients":s,"inputBlueCoefficients":s])
             }
-            var graded = look.base.empty ? placed:colour(placed,look.base)
-            for (m,paint) in look.masks {
-                graded = colour(graded,paint).applyingFilter("CIBlendWithRedMask",parameters:["inputBackgroundImage":graded,"inputMaskImage":mask(m).cropped(to:edge)])
+            // People are found ahead and kept. The mask goes the same way as its frame, so it stays on them in a steadied picture.
+            func person()->CIImage? {
+                if group==nil,let face = step.grades.face(p.clip) {
+                    let all = buffers.now.compactMap{b->CIImage? in
+                        let at = Reel.moment(b) ?? face.source(at:min(1,max(0,part))*face.length)
+                        guard let m = Silhouettes.shared.mask(face.path,at) else {return nil}
+                        let up = upright.concatenating(CGAffineTransform(a:1,b:0,c:0,d:-1,tx:0,ty:abs(rect.height)))        // from the recorded picture to the upright one, both as Core Image measures
+                        let down = CGAffineTransform(a:p.size.width/e.width,b:0,c:0,d:-p.size.height/e.height,tx:0,ty:p.size.height).concatenating(up).inverted()
+                        let i = m.clampedToExtent().transformed(by:CGAffineTransform(scaleX:abs(rect.width)/m.extent.width,y:abs(rect.height)/m.extent.height).concatenating(down)).cropped(to:e)
+                        return laid(glide.map{$0.draw(i,moment(b,$0),cpu:step.cpu)} ?? i)
+                    }
+                    if all.count==buffers.now.count {return Blend.mean(all)}
+                }
+                // The preview never waits for it. A single measured frame may.
+                guard !step.preview else {return nil}
+                let seen = CGRect(x:shown.minX,y:frame.height-shown.maxY,width:shown.width,height:shown.height).intersection(CGRect(origin:.zero,size:frame.size))
+                return People.shared.mask(placed,seen,clip:p.clip,at:t,fine:false,cpu:step.cpu,part:2,stamp:buffers.stamp)
             }
-            graded = polished(finish(colour(graded,look.whole)))
+            func shape(_ a:Area,_ tone:Data?)->CIImage? {
+                if a.drawn {
+                    // A shape on an object goes with it. Others keep their place on the screen.
+                    guard a.follow==true,let warp else {return a.image(shown,frame)}
+                    let down = CGAffineTransform(a:factor,b:0,c:0,d:-factor,tx:shown.minX,ty:frame.height-shown.minY)
+                    return a.image(shown,frame).transformed(by:down.inverted().concatenating(warp).concatenating(down))
+                }
+                guard var i = a.kind == .colour ? one(placed,tone):person() else {return nil}
+                if let b = a.blur,b>0 {i = i.clampedToExtent().applyingGaussianBlur(sigma:b*0.03*min(shown.width,shown.height)).cropped(to:edge)}
+                return a.invert ? turned(i):i
+            }
+            func mask(_ x:GradeTable.Place)->CIImage? {
+                var k = -1
+                return x.mask.image{a in k += 1;return shape(a,x.tones[k])}?.cropped(to:edge)
+            }
+            func scaled(_ i:CIImage,_ k:Double)->CIImage {i.applyingFilter("CIColorMatrix",parameters:["inputRVector":CIVector(x:k,y:0,z:0,w:0),"inputGVector":CIVector(x:0,y:k,z:0,w:0),"inputBVector":CIVector(x:0,y:0,z:k,w:0)])}
+            var graded = look.base.empty ? (look.wide ? scaled(placed,Grader.Fold.white):placed):colour(placed,look.base)
+            for x in look.masks {
+                guard let m = mask(x) else {continue}
+                graded = colour(graded,x.paint).applyingFilter("CIBlendWithRedMask",parameters:["inputBackgroundImage":graded,"inputMaskImage":m])
+            }
+            graded = look.whole.empty && look.wide ? scaled(graded,1/Grader.Fold.white).applyingFilter("CIColorClamp"):colour(graded,look.whole)
+            graded = polished(finish(graded))
+            if let x = look.shown {
+                // The place under the spotlight stays as it is, the rest goes grey and dark.
+                let m = mask(x) ?? CIImage(color:CIColor(red:0,green:0,blue:0)).cropped(to:edge),v = CIVector(x:0.2126*0.4,y:0.7152*0.4,z:0.0722*0.4,w:0)
+                graded = look.plain ? m:graded.applyingFilter("CIBlendWithRedMask",parameters:["inputBackgroundImage":graded.applyingFilter("CIColorMatrix",parameters:["inputRVector":v,"inputGVector":v,"inputBVector":v]),"inputMaskImage":m])
+            }
             if compare == .split {
                 let left = CGRect(x:0,y:0,width:frame.midX-1,height:frame.height)
                 image = finish(placed).cropped(to:left).composited(over:graded.cropped(to:CGRect(x:frame.midX+1,y:0,width:frame.width,height:frame.height)))

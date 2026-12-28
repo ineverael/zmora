@@ -18,10 +18,24 @@ extension Studio {
             var made=false
             do {
                 let clean=EraseStore(folder:store.folder),gone=clean.missing(await p.eraseNeeds())
-                var first=store.missing(await p.smoothNeeds(erased:clean));let prep=PrepStore(folder:store.folder),wants=prep.missing(await p.preps())
+                var first=store.missing(await p.smoothNeeds(erased:clean));let prep=PrepStore(folder:store.folder),all=await p.preps(),people=all.filter{$0.kind == .person}
+                // Found earlier, for another clip or before the program was opened.
+                if !people.isEmpty {await Task.detached{prep.load(people)}.value;redraw()}
+                let wants=nearest(prep.missing(all)),crowd=wants.filter{$0.kind == .person}.count;var found=0
                 if first.isEmpty,wants.isEmpty,gone.isEmpty {if !Task.isCancelled {smoothing=nil;makeCalm()};return}
                 try await Task.sleep(nanoseconds:900_000_000)
+                if crowd>0,let c=target ?? current,c.seeksPerson {
+                    // What is on the screen first, so the place is seen at once.
+                    workStage=Prep.Kind.person.stage;smoothing=(0,1)
+                    try await SilhouetteMaker.first(c.path,c.source(at:part(of:c)*c.length),SilhouetteMaker.rate(c,p.fps));redraw()
+                }
                 for need in wants where prep.find(need)==nil {
+                    if need.kind == .person {
+                        // Many short pieces, one line of progress. They are drawn from memory, so no new preview is needed.
+                        let done=Double(found);workStage=need.kind.stage;smoothing=(done/Double(crowd),1)
+                        try await prep.make(need,rest:{while await self.playing,!Task.isCancelled {try? await Task.sleep(nanoseconds:200_000_000)}},progress:{x in Task {@MainActor in if let was=self.smoothing,self.workStage==need.kind.stage,!(self.smoothTask?.isCancelled ?? true) {self.smoothing=(max((done+x)/Double(crowd),was.part),1)}}})
+                        found+=1;redraw();continue
+                    }
                     workStage=need.kind.stage;smoothing=(0,1)
                     try await prep.make(need,progress:{x in Task {@MainActor in if let was=self.smoothing,self.workStage==need.kind.stage,!(self.smoothTask?.isCancelled ?? true) {self.smoothing=(max(x,was.part),1)}}})
                     made=true
@@ -50,6 +64,13 @@ extension Studio {
             } catch is CancellationError {}
             catch {if !Task.isCancelled {smoothing=nil;smoothProblem=error.localizedDescription}}
         }
+    }
+    // People are looked for around the playhead first.
+    private func nearest(_ all:[Prep])->[Prep] {
+        guard let c=target ?? current else {return all}
+        let t=c.source(at:part(of:c)*c.length)
+        func far(_ p:Prep)->Double {p.path==c.path ? abs((p.from+p.to)/2-t):1e6+p.from}
+        return all.filter{$0.kind != .person}+all.filter{$0.kind == .person}.sorted{far($0)<far($1)}
     }
     func stopSmooth() {smoothTask?.cancel();smoothing=nil;smoothProblem=workStage=="Dorabiam klatki" ? tr("Przerwano dorabianie klatek."):tr("Przerwano. ")+trName(workStage)+tr(" od nowa po „Spróbuj ponownie”.")}
 }

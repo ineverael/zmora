@@ -120,6 +120,10 @@ import Metal
     func paste(_ t:Tint) {mask=nil;draft=nil;atEnd=atEnd && t.to != nil;change{$0.tint=t}}
     // Chosen mask of the target. Nothing means the whole picture.
     @Published var mask:Int?
+    @Published var shape=0          // the shape of that place whose settings are open
+    @Published var tile=Tile.light  // the open tile of the whole picture
+    @Published var reveal=false     // the chosen place alone in colour
+    @Published var picking:Picking? // waiting for a click on a colour
     var activeMask:Int? {mask.flatMap{i in (draft ?? target?.grade)?.masks.indices.contains(i) == true ? i:nil}}
     // The target's picture inside the preview, in parts of the frame. Nothing when another picture is on screen.
     func place(of c:Clip)->CGRect? {
@@ -327,16 +331,16 @@ import Metal
     func rebuild(_ p:Project,at i:Int,seek t:Double,force:Bool=false) {
         // A finished steadied file fits only its own settings.
         let sameEdit = !force && ready && p.sameCuts(project) && !(movie?.calm.contains{p.calmMark($0.key) != $0.value} ?? false)
-        draft=nil;draftFraming=nil;draftPlacing=nil;pointing=false;eraser.aim=nil
+        draft=nil;draftFraming=nil;draftPlacing=nil;pointing=false;picking=nil;eraser.aim=nil
         if let c=caption,!p.titles.contains(where:{$0.id==c}),!p.bars.contains(where:{$0.id==c}) {caption=nil}
         if !picked.isEmpty {picked.formIntersection(p.clips.map{$0.id}+p.layers.map{$0.id}+p.titles.map{$0.id}+p.bars.map{$0.id})}
         sourceViewer.reconcile(p.library)
         if sameEdit {
             let recolor=p.clips != project.clips || p.layers != project.layers || p.titles != project.titles || p.bars != project.bars
             let library=p.library != project.library || p.music != project.music
-            let calmer=p.steadying != project.steadying
+            let calmer=p.steadying != project.steadying || p.seeking != project.seeking
             project=p;missing=p.missing;saveBackup()
-            // Steadying needs the movement of the camera, which has to be worked out although the cuts stay the same.
+            // Steadying needs the movement of the camera, and a place around a person needs that person found, although the cuts stay the same.
             if calmer {makeSmooth()}
             if recolor {movie?.grades.set(p);redraw()} else if library {note=tr("Biblioteka • ")+String(p.library.count)+tr(" filmów")}
             return
@@ -378,7 +382,7 @@ import Metal
             defer {busy=false}
             do {
                 let m = try await Movie.make(shown,proxies:map,preview:true,cpu:cpu,smooth:SmoothStore(folder:proxies.folder))
-                movie=m;m.grades.compare=compare;m.grades.flat=flatClip
+                movie=m;m.grades.compare=compare;m.grades.flat=flatClip;m.grades.spotlight=spot
                 player.replaceCurrentItem(with:m.item());ready=true;seek(position)
                 note=p.format.rawValue+"  •  1080p  •  "+tr("\(p.fps) kl./s")+"  •  "+(map.isEmpty ? tr("Oryginały") : (map.count==p.used.count ? tr("Proxy") : tr("Proxy \(map.count) z \(p.used.count), reszta oryginały")))
                 if let r=replaced {note=r;replaced=nil}
@@ -388,7 +392,7 @@ import Metal
     }
     // A better version of the same preview, without stopping work.
     func show(movie m:Movie) {
-        movie=m;m.grades.flat=flatClip
+        movie=m;m.grades.flat=flatClip;m.grades.spotlight=spot
         player.replaceCurrentItem(with:m.item());player.seek(to:time(position),toleranceBefore:.zero,toleranceAfter:.zero)
     }
     func edit(_ cut:Cut) {

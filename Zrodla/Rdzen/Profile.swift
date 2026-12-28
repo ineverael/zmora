@@ -94,6 +94,10 @@ enum Route:Hashable {
         case .scene:return Light.light(Light.glow(Light.scene(s)))
         }
     }
+    // The picture as an ordinary screen would show it, where hue and brightness mean what people see.
+    func seen(_ h:SIMD3<Double>)->SIMD3<Double> {
+        self == .plain ? h:simd_clamp(Light.each(simd_max(Light.toNarrow*Light.each(h,Light.light),SIMD3(repeating:0)),view),SIMD3(repeating:0),SIMD3(repeating:1))
+    }
     func apply(_ h:SIMD3<Double>,_ grade:(SIMD3<Double>)->SIMD3<Double>)->SIMD3<Double> {
         let e = Light.each(h,Light.light),n = simd_max(Light.toNarrow*e,SIMD3(repeating:0)),rest = e-Light.toWide*n
         let new = Light.each(grade(Light.each(n,view)),back)

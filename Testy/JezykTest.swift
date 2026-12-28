@@ -60,7 +60,7 @@ func testLanguage(_ dir:URL) throws {
     // Names shown from data.
     Language.now = .english
     var names:[String] = Bands.names
-    names += Effects.all.map{$0.title};names += Prep.Kind.allCases.map{$0.stage}
+    names += Tile.allCases.map{$0.title};names += Effects.all.map{$0.title};names += Prep.Kind.allCases.map{$0.stage}
     names += Storage.Piece.Kind.allCases.map{$0.rawValue};names += Erase.Way.allCases.map{$0.title};names += Pane.Layout.allCases.map{$0.title}
     names += [Planned.Kind.added,.changed,.removed].map{$0.rawValue};names += Styles.built.map{$0.name};names += ["Dorabiam klatki","Zapisuję film","Usuwam obiekt"]
     names += Preset.built.map{$0.name}+Vibe.all.map{$0.name}+Preset.Keep.allCases.map{$0.rawValue}+Drift.allCases.map{$0.rawValue}

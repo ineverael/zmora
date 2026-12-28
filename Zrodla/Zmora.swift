@@ -114,6 +114,8 @@ struct Workbench:View {
         .sheet(isPresented:$s.showingProxy){ProxySheet(s:s,q:s.proxies)}
         .background(EraseHost(s:s,d:s.eraser)).background(Keys(s:s)).overlay{HeldView()}
         .onChange(of:s.flatClip){id in s.movie?.grades.flat=id;s.redraw()}
+        .onChange(of:s.spot){x in s.movie?.grades.spotlight=x;s.redraw()}
+        .onChange(of:s.target?.id){_ in s.picking=nil}
         .sheet(isPresented:$s.showingScope){ScopeWindow(s:s)}
     }
     private func studio(_ size:CGSize)->some View {
@@ -187,7 +189,7 @@ struct Monitor:View {
             HStack(spacing:0) {
             ZStack {
                 Color.black
-                if s.ready || (s.busy && s.player.currentItem != nil) {Screen(player:s.player);FramingOverlay(s:s);PlacingOverlay(s:s);MaskOverlay(s:s);TrackOverlay(s:s);EraseOverlay(s:s,d:s.eraser)}
+                if s.ready || (s.busy && s.player.currentItem != nil) {Screen(player:s.player);FramingOverlay(s:s);PlacingOverlay(s:s);MaskOverlay(s:s);PipetteOverlay(s:s);TrackOverlay(s:s);EraseOverlay(s:s,d:s.eraser)}
                 else if !s.busy && !s.missing.isEmpty && s.current != nil {MissingFiles(s:s)}
                 else if !s.busy {
                     VStack(spacing:14) {

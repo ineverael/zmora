@@ -43,11 +43,11 @@ extension Studio {
             track(b)
         }
     }
-    func followMask(_ i:Int,_ on:Bool) {
+    func followMask(_ i:Int,_ k:Int,_ on:Bool) {
         guard let c=target else {return}
         let d=drift(c)
         change{
-            func set(_ g:inout Grade) {guard g.masks.indices.contains(i),(g.masks[i].follow==true) != on else {return};g.masks[i]=on ? Follow.back(g.masks[i],d):Follow.back(g.masks[i],(-d.x,-d.y,1/d.size));g.masks[i].follow=on ? true:nil}
+            func set(_ g:inout Grade) {guard g.masks.indices.contains(i),g.masks[i].areas.indices.contains(k) else {return};let a=g.masks[i].areas[k];guard (a.follow==true) != on else {return};var n=on ? Follow.back(a,d):Follow.back(a,(-d.x,-d.y,1/d.size));n.follow=on ? true:nil;g.masks[i].areas[k]=n}
             set(&$0.grade);if $0.gradeEnd != nil {set(&$0.gradeEnd!)}
         }
     }
@@ -60,7 +60,7 @@ extension Studio {
 extension Clip {
     // Positions become those of a moment with the given movement, before a new way begins there.
     mutating func rebase(_ d:(x:Double,y:Double,size:Double)) {
-        func set(_ g:inout Grade) {for i in g.masks.indices where g.masks[i].follow==true {let f=g.masks[i].follow;g.masks[i]=Follow.back(g.masks[i],(-d.x,-d.y,1/d.size));g.masks[i].follow=f}}
+        func set(_ g:inout Grade) {for i in g.masks.indices {g.masks[i].areas=g.masks[i].areas.map{$0.follow==true ? Follow.back($0,(-d.x,-d.y,1/d.size)):$0}}}
         set(&grade);if gradeEnd != nil {set(&gradeEnd!)}
         if spotFollows {rushX=min(1,max(0,rushX+d.x));rushY=min(1,max(0,rushY+d.y))}
     }
@@ -90,9 +90,9 @@ struct TrackTools:View {
                     Toggle(tr("Kadr jedzie za obiektem"),isOn:Binding(get:{clip.frameFollows},set:{on in s.change{$0.frameFollows=on}}))
                     if clip.frameFollows,!room {text(tr("Obraz nie ma zapasu. Powiększ kadr albo wybierz format 9:16.")).foregroundColor(.warn)}
                     Toggle(tr("Środek pędu idzie za obiektem"),isOn:Binding(get:{clip.spotFollows},set:{s.followSpot($0)})).disabled(clip.rush==0 && clip.rushEnd==0)
-                    if clip.grade.masks.contains(where:{$0.kind == .oval}) {text(tr("Maskę przypniesz w zakładce Kolor, przy masce."))}
+                    if clip.grade.masks.contains(where:{$0.areas.contains{$0.kind == .oval}}) {text(tr("Owal przypniesz w zakładce Kolor, w kafelku miejsca."))}
                     if let l=t.lost,l<clip.end-0.1 {text(tr("Obiekt widać do ")+clock(clip.moment(of:max(clip.start,l)))+tr(" ujęcia. Dalej wszystko stoi w ostatnim miejscu.")).foregroundColor(.warn)}
-                } else {text(tr("Ustaw głowicę tam, gdzie obiekt dobrze widać. Kadr, środek pędu albo maska pójdą potem za nim."))}
+                } else {text(tr("Ustaw głowicę tam, gdzie obiekt dobrze widać. Kadr, środek pędu albo owal w zakładce Kolor pójdą potem za nim."))}
             }
         }.font(.small)
     }

@@ -38,6 +38,30 @@ struct Look {
         p5=level(0.05);p50=level(0.5);p95=level(0.95)
         black=Double(bins[0...4].reduce(0,+))*k;white=Double(bins[251...255].reduce(0,+))*k
     }
+    // The same picture weighted by a mask, inside and outside. A side that takes next to nothing says nothing.
+    static func split(_ image:CGImage,_ mask:CGImage,_ picture:CGRect)->(share:Double,inside:Look?,outside:Look?)? {
+        let w=image.width,h=image.height
+        let box=CGRect(x:picture.minX*Double(w),y:picture.minY*Double(h),width:picture.width*Double(w),height:picture.height*Double(h)).intersection(CGRect(x:0,y:0,width:w,height:h)).insetBy(dx:1,dy:1).integral
+        guard mask.width==w,mask.height==h,!box.isNull,box.width>=2,box.height>=2 else {return nil}
+        func read(_ i:CGImage)->[UInt8]? {
+            guard let cut=i.cropping(to:box) else {return nil}
+            var p=[UInt8](repeating:0,count:cut.width*cut.height*4)
+            guard let c=CGContext(data:&p,width:cut.width,height:cut.height,bitsPerComponent:8,bytesPerRow:cut.width*4,space:cut.colorSpace ?? CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else {return nil}
+            c.draw(cut,in:CGRect(x:0,y:0,width:cut.width,height:cut.height));return p
+        }
+        guard let p=read(image),let q=read(mask),p.count==q.count else {return nil}
+        var sides=[Look(),Look()],sum=[0.0,0.0]
+        for i in stride(from:0,to:p.count,by:4) {
+            let x=Double(p[i])/255,y=Double(p[i+1])/255,z=Double(p[i+2])/255,m=Double(q[i])/255,l=0.2126*x+0.7152*y+0.0722*z
+            for (k,v) in [(0,m),(1,1-m)] where v>0 {
+                sum[k]+=v;sides[k].r+=v*x;sides[k].g+=v*y;sides[k].b+=v*z;sides[k].light+=v*l;sides[k].colour+=v*(max(x,y,z)-min(x,y,z))
+                if l>=251.0/255 {sides[k].white+=v};if l<=4.5/255 {sides[k].black+=v}
+            }
+        }
+        let all=sum[0]+sum[1]
+        for k in 0...1 where sum[k]>0 {for key in [\Look.r,\.g,\.b,\.light,\.colour,\.white,\.black] as [WritableKeyPath<Look,Double>] {sides[k][keyPath:key]/=sum[k]}}
+        return (sum[0]/all,sum[0]>0.002*all ? sides[0]:nil,sum[1]>0.002*all ? sides[1]:nil)
+    }
     static func mean(_ all:[Look])->Look {
         var m=Look();let k=1/Double(max(1,all.count))
         for key in [\Look.r,\.g,\.b,\.light,\.p5,\.p50,\.p95,\.black,\.white,\.colour] as [WritableKeyPath<Look,Double>] {m[keyPath:key]=all.reduce(0){$0+$1[keyPath:key]}*k}
@@ -74,7 +98,11 @@ struct Zone {
     }
     func inside(_ p:CGRect)->CGRect {CGRect(x:p.minX+box.minX*p.width,y:p.minY+box.minY*p.height,width:box.width*p.width,height:box.height*p.height)}
 }
-struct Measured {let item:Reach.Item;let look:Look?;let move:Double;let count:Int;let zones:[(String,Look)]}
+struct Measured {
+    // One place with its own correction: how much of the picture it takes, and the picture inside and outside of it.
+    struct Place {let number:Int,name:String?,words:String,share:Double,inside:Look?,outside:Look?,jumps:Bool}
+    let item:Reach.Item;let look:Look?;let move:Double;let count:Int;let zones:[(String,Look)];var places:[Place]=[]
+}
 enum Probe {
     // Moments well inside the allowed part, only where the item is really visible.
     static func moments(_ i:Reach.Item,_ reach:Reach,_ count:Int,fps:Double,all:Bool=false)->[Double] {
@@ -122,24 +150,43 @@ enum Probe {
     }
     static func look(_ items:[Reach.Item],_ reach:Reach,trial:[(Reach.Item,Tint,Worn?)],samples:Int,zones:[Zone]=[],cpu:Bool) async throws->[Measured] {
         // A placed picture is measured as it was recorded, not where it lies, and what lies over others does not count.
-        let film=project(reach,trial).calm,apart=film.placed,common=apart ? nil:generator(try await Movie.make(film,cpu:cpu),width:zones.isEmpty ? 240:480)
+        let film=project(reach,trial).calm,apart=film.placed,whole=apart ? nil:try await Movie.make(film,cpu:cpu),width=zones.isEmpty ? 240.0:480,common=whole.map{generator($0,width:width)}
         var out:[Measured]=[]
         for i in items {
             try Task.checkCancellation()
-            let g:AVAssetImageGenerator
-            if let common {g=common} else {g=generator(try await Movie.make(film.alone(i.id),cpu:cpu),width:zones.isEmpty ? 240:480)}
+            let g:AVAssetImageGenerator,movie:Movie
+            if let common,let whole {g=common;movie=whole} else {movie=try await Movie.make(film.alone(i.id),cpu:cpu);g=generator(movie,width:width)}
             let m=try await MediaCache.shared.get(i.clip.path),slot=reach.project.slot(i.id),box=picture(m,i.clip.framing(slot),slot)
-            var looks:[Look]=[],moves:[Double]=[],parts=[[Look]](repeating:[],count:zones.count)
+            var looks:[Look]=[],moves:[Double]=[],parts=[[Look]](repeating:[],count:zones.count),shots:[(Double,CGImage)]=[]
+            let masks=(trial.first{$0.0.id==i.id}?.1 ?? i.clip.tint).from.masks
             for t in moments(i,reach,samples,fps:m.fps) {
                 guard let f=frame(g,i,t),let a=Look(f,picture:box) else {continue}
-                looks.append(a)
+                looks.append(a);if !masks.isEmpty {shots.append((t,f))}
                 for (k,z) in zones.enumerated() {if let l=Look(f,picture:z.inside(box)) {parts[k].append(l)}}
                 if t+0.2<i.to-0.04,reach.seen(i,i.start+t+0.2),let f2=frame(g,i,t+0.2),let b=Look(f2,picture:box),a.luma.count==b.luma.count {
                     moves.append(Double(zip(a.luma,b.luma).reduce(Float(0)){$0+abs($1.0-$1.1)})/Double(a.luma.count))
                 }
             }
+            // The mask alone, in the same frames. Found places are looked at in three frames in a row: one that differs from both its neighbours flickers.
+            var places:[Measured.Place]=[]
+            for (n,x) in masks.enumerated() where !x.off {
+                try Task.checkCancellation()
+                movie.grades.spotlight=GradeTable.Spotlight(clip:i.id,place:n,plain:true)
+                defer {movie.grades.spotlight=nil}
+                var all:[(share:Double,inside:Look?,outside:Look?)]=[],jump=0.0,step=1/Double(film.fps)
+                step=max(step,1/max(1,m.fps)/max(0.05,i.clip.slowest))
+                for (t,f) in shots {
+                    guard let q=frame(g,i,t),let s=Look.split(f,q,box) else {continue}
+                    all.append(s)
+                    guard x.areas.contains(where:{!$0.drawn}),t-step>i.from,t+step<i.to,let q0=frame(g,i,t-step),let q2=frame(g,i,t+step),let s0=Look.split(f,q0,box),let s2=Look.split(f,q2,box) else {continue}
+                    jump=max(jump,abs(s0.share-2*s.share+s2.share)/max(0.02,s.share))
+                }
+                guard !all.isEmpty else {continue}
+                func mean(_ l:[Look])->Look? {l.isEmpty ? nil:Look.mean(l)}
+                places.append(Measured.Place(number:n+1,name:x.name,words:x.words,share:all.reduce(0){$0+$1.share}/Double(all.count),inside:mean(all.compactMap{$0.inside}),outside:mean(all.compactMap{$0.outside}),jumps:jump>0.15))
+            }
             out.append(Measured(item:i,look:looks.isEmpty ? nil:Look.mean(looks),move:moves.isEmpty ? 0:moves.reduce(0,+)/Double(moves.count),count:looks.count,
-                                zones:zip(zones,parts).filter{!$0.1.isEmpty}.map{($0.0.name,Look.mean($0.1))}))
+                                zones:zip(zones,parts).filter{!$0.1.isEmpty}.map{($0.0.name,Look.mean($0.1))},places:places))
         }
         return out
     }

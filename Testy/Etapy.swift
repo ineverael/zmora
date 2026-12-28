@@ -182,6 +182,8 @@ enum Lab {
                 case "kadr":try await testFrames(dir)
                 case "rozmycie":try await testBlur(dir)
                 case "maski":try await testMasks(dir)
+                case "kafelki":try await testTiles(dir)
+                case "sylwetki":try await testSilhouettes(dir)
                 case "wykonczenie":try await testFinish(dir)
                 case "barwy":try await testBands(dir)
                 case "proxy":try await testProxy(dir)

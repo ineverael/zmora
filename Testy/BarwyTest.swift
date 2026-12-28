@@ -85,7 +85,7 @@ private func hue(_ c:SIMD3<Double>)->Double {let p=Bands.plane(c),h=atan2(p.y,p.
     r=try await ask("zmierz_obraz",["elementy":["1"],"strefy":zones,"korekcja":change])
     let z=rows(r,0);check(n(z[0]["jasnosc"])<simd_dot(sky,Grader.luma)-0.08 && same(n(z[1]["jasnosc"]),simd_dot(leaf,Grader.luma),0.03) && desk.project==plain,"próba tylko na niebie")
     _=try await ask("zaproponuj_zmiany",["tytul":"Niebo","uzasadnienie":"Za jasne","zmiany":[["typ":"kolor","element":"1","korekcja":change]]])
-    check(desk.got!.lines==["Ujęcie 1 • niebieski: jasność +0.00 → -0.60"] && desk.got!.result.clips[0].grade.bands[5].light == -0.6,"propozycja barwy \(desk.got!.lines)")
+    check(desk.got!.lines==["Ujęcie 1 • Barwy: niebieski: jasność +0.00 → -0.60"] && desk.got!.result.clips[0].grade.bands[5].light == -0.6,"propozycja barwy \(desk.got!.lines)")
     for wrong in [["strefy":[["x":0.8,"y":0,"szerokosc":0.5,"wysokosc":0.5]]],["strefy":[["x":0,"y":0,"szerokosc":0.01,"wysokosc":0.5]]],["siatka":3.5],["korekcja":["barwy":["bezowy":["odcien":0]]]],["korekcja":["barwy":["zielony":["odcien":2]]]]] as [[String:Any]] {
         check(await fails{_=try await ask("zmierz_obraz",wrong)},"przyjęto \(wrong)")
     }

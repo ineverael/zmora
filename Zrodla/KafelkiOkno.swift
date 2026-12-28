@@ -1,0 +1,169 @@
+import SwiftUI
+
+extension Tile {
+    var icon:String {["film","thermometer","sun.max","paintpalette","wand.and.stars"][Tile.allCases.firstIndex(of:self)!]}
+}
+extension Area.Kind {
+    var icon:String {switch self {case .gradient:return "square.tophalf.filled";case .oval:return "oval";case .colour:return "eyedropper";case .person:return "person.fill"}}
+    static var menu:[(Area.Kind,String,String)] {[(.colour,tr("Barwa"),tr("Miejsce o wybranym kolorze, np. niebo albo liście")),(.person,tr("Osoba"),tr("Sylwetka człowieka w każdej klatce")),(.gradient,tr("Gradient"),tr("Przejście przez kadr, np. samo niebo")),(.oval,tr("Owal"),tr("Miejsce w kadrze, np. twarz"))]}
+}
+extension Grade {
+    // A few words about what a tile does now.
+    func line(_ t:Tile,_ worn:Worn?)->String {
+        var w:[String]=[]
+        func number(_ name:String,_ v:Double) {if abs(v)>0.004 {w.append(name+" "+String(format:"%+.2f",v))}}
+        switch t {
+        case .source:if let p=profile {w=[p.title]} else if let l=inputLut {w=[tr("Tabela ")+Luts.title(l)]} else {return tr("zwykły film")}
+        case .white:number(tr("temperatura"),temperature);number(tr("odcień"),tint)
+        case .light:number(tr("ekspozycja"),exposure);number(tr("kontrast"),contrast);number(tr("światła"),highlights);number(tr("cienie"),shadows)
+        case .colours:
+            number(tr("nasycenie"),saturation)
+            if [lift,gamma,gain].contains(where:{$0 != Wheel()}) {w.append(tr("koła"))}
+            if bands.contains(where:{$0 != Band()}) {w.append(tr("wybrane barwy"))}
+            if ![master,red,green,blue].allSatisfy({$0.isEmpty}) {w.append(tr("krzywe"))}
+        case .look:
+            if let worn {w.append(tr("styl ")+trName(worn.style.name))}
+            if lut != nil {w.append("LUT")}
+            for (n,v) in [(tr("wyostrzenie"),sharp),(tr("winieta"),vignette),(tr("ziarno"),grain)] where v != 0 {w.append(n)}
+        }
+        return w.isEmpty ? tr("bez zmian"):w.joined(separator:", ")
+    }
+}
+extension Mask {
+    var icon:String {first.kind.icon}
+    // On a tile a name begins with a capital letter, like the names of the other tiles.
+    var label:String {name ?? title.prefix(1).uppercased()+title.dropFirst()}
+    var line:String {
+        let what=[Tile.white,.light,.colours].filter{grade.holds($0)}.map{grade.line($0,nil)}.joined(separator:", ")
+        return (name==nil ? "":areas.map{$0.title}.joined(separator:" + ")+"  •  ")+(what.isEmpty ? tr("bez zmian"):what)
+    }
+}
+struct TileRow:View {
+    let icon:String,name:String,line:String,on:Bool,chosen:Bool
+    let pick:()->Void,turn:(Bool)->Void
+    var body:some View {
+        HStack(spacing:8) {
+            Button(action:pick) {
+                HStack(spacing:9) {
+                    Image(systemName:icon).font(.system(size:13)).foregroundColor(chosen ? .copper:.faint).frame(width:18)
+                    VStack(alignment:.leading,spacing:1) {
+                        Text(verbatim:name).font(.system(size:12,weight:.medium)).lineLimit(1)
+                        Text(verbatim:on ? line:tr("wyłączony")).font(.small).foregroundColor(.faint).lineLimit(1).truncationMode(.tail)
+                    }.frame(maxWidth:.infinity,alignment:.leading)
+                }.contentShape(Rectangle()).opacity(on ? 1:0.55)
+            }.buttonStyle(.plain).accessibilityLabel(name+", "+(on ? line:tr("wyłączony"))).accessibilityAddTraits(chosen ? .isSelected:[])
+            Toggle(isOn:Binding(get:{on},set:turn)){EmptyView()}.help(on ? tr("Wyłącz. Ustawienia zostaną."):tr("Włącz")).accessibilityLabel(tr("Włączony: ")+name)
+        }.padding(.horizontal,9).padding(.vertical,6)
+        .background(RoundedRectangle(cornerRadius:6).fill(chosen ? Color.copper.opacity(0.17):Color.white.opacity(0.045)))
+        .overlay(RoundedRectangle(cornerRadius:6).stroke(chosen ? Color.copper.opacity(0.6):Color.clear,lineWidth:1))
+    }
+}
+// The whole colour of a clip, step by step, in the order in which it is worked out.
+struct TileList:View {
+    @ObservedObject var s:Studio
+    let clip:Clip
+    private var all:Grade {s.draft ?? s.side(clip)}
+    var body:some View {
+        let g=s.side(clip),now=all
+        VStack(alignment:.leading,spacing:5) {
+            HStack {
+                Heading(tr("Kafelki"));Spacer()
+                Menu(tr("Dodaj miejsce")) {
+                    ForEach(Area.Kind.menu,id:\.0){k,name,help in Button{s.addPlace(k)} label:{Label(name,systemImage:k.icon)}.help(help)}
+                }.menuStyle(.borderlessButton).font(.small).fixedSize().disabled(!s.ready || g.masks.count>=Mask.most || g.shapes>=Mask.shapes)
+                    .help(g.masks.count>=Mask.most ? tr("Ujęcie może mieć najwyżej \(Mask.most) miejsc."):tr("Miejsce w kadrze z własną korekcją"))
+            }
+            ForEach(now.row,id:\.self){step in
+                switch step {
+                case .tile(let t):
+                    TileRow(icon:t.icon,name:trName(t.title),line:now.line(t,clip.worn),on:now.works(t),chosen:s.activeMask==nil && s.tile==t,pick:{s.mask=nil;s.tile=t}){on in var o=g;o.turn(t,on);s.grade(o)}
+                case .place(let i):
+                    if now.masks.indices.contains(i) {
+                        let m=now.masks[i]
+                        TileRow(icon:m.icon,name:m.label,line:m.line,on:!m.off,chosen:s.activeMask==i,pick:{s.mask=i;s.shape=0}){on in var o=g;guard o.masks.indices.contains(i) else {return};o.masks[i].off = !on;s.grade(o)}
+                    }
+                }
+            }
+            if !g.masks.isEmpty,!g.late {Text(tr("W tym ujęciu miejsca działają przed korekcją całego kadru, tak jak w starszych projektach. Dzięki temu obraz się nie zmienił.")).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)}
+            if s.picking != nil {
+                HStack {Text(tr("Kliknij na podglądzie kolor, który ma objąć miejsce.")).font(.small).foregroundColor(.copper).fixedSize(horizontal:false,vertical:true);Spacer();Button(tr("Anuluj")){s.picking=nil}.controlSize(.small)}
+            }
+        }
+    }
+}
+extension Studio {
+    enum Picking:Equatable {case place,area(Int,Int),more(Int)}
+    // The place shown apart from the rest of the picture.
+    var spot:GradeTable.Spotlight? {
+        guard reveal,let i=activeMask,let c=target else {return nil}
+        return GradeTable.Spotlight(clip:c.id,place:i)
+    }
+    func addPlace(_ k:Area.Kind) {
+        guard ready,let c=target else {return}
+        if k == .colour,canPick(c) {pause();picking = .place;return}
+        put(Area.fresh(k))
+    }
+    func canPick(_ c:Clip)->Bool {place(of:c) != nil}
+    private func put(_ a:Area) {
+        guard let c=target else {return}
+        if a.kind == .person {smoothProblem=nil}
+        var g=side(c);g.add(Mask(a));let n=g.masks.count-1;grade(g);mask=n;shape=0
+    }
+    // Another shape of a place that is already there.
+    func addShape(_ i:Int,_ k:Area.Kind) {
+        guard ready,let c=target else {return}
+        if k == .colour,canPick(c) {pause();picking = .more(i);return}
+        put(Area.fresh(k),in:i)
+    }
+    private func put(_ a:Area,in i:Int) {
+        guard let c=target else {return}
+        if a.kind == .person {smoothProblem=nil}
+        var g=side(c);guard g.masks.indices.contains(i),g.masks[i].areas.count<Area.most else {return}
+        var a=a;a.join = .add;g.masks[i].more.append(a);let n=g.masks[i].areas.count-1;grade(g);mask=i;shape=n
+    }
+    // Reads colours around a point of the picture, as it was before any correction.
+    func pick(at x:Double,_ y:Double) {
+        guard let c=target,let m=movie,let what=picking else {return}
+        note=tr("Czytam kolor")
+        m.grades.ask(GradeTable.Pipette(clip:c.id,x:x,y:y){all in Task {@MainActor in self.took(all,what,c.id)}})
+        redraw()
+    }
+    private func took(_ all:[SIMD3<Double>],_ what:Picking,_ id:UUID) {
+        guard picking==what,let c=target,c.id==id else {return}
+        picking=nil
+        guard !all.isEmpty else {note=tr("Tu nie ma obrazu. Kliknij w innym miejscu.");return}
+        var a=Area.fresh(.colour);a.tone=Tone(around:all);note=tr("Wybrano kolor")
+        switch what {
+        case .place:put(a)
+        case .more(let i):put(a,in:i)
+        case .area(let i,let k):
+            var g=side(c);guard g.masks.indices.contains(i),g.masks[i].areas.indices.contains(k),g.masks[i].areas[k].kind == .colour else {return}
+            g.masks[i].areas[k].tone=a.tone;grade(g)
+        }
+    }
+}
+// A click on the preview takes a colour.
+struct PipetteOverlay:View {
+    @ObservedObject var s:Studio
+    @State private var at:CGPoint?
+    var body:some View {
+        if s.ready,!s.playing,s.picking != nil,let c=s.target,let place=s.place(of:c) {
+            GeometryReader {g in
+                let size=s.project.format.size,k=min(g.size.width/size.width,g.size.height/size.height),fw=k*size.width,fh=k*size.height
+                let r=CGRect(x:(g.size.width-fw)/2+place.minX*fw,y:(g.size.height-fh)/2+place.minY*fh,width:place.width*fw,height:place.height*fh)
+                ZStack {
+                    Color.white.opacity(0.001)
+                    if let at {
+                        Circle().stroke(Color.black,lineWidth:3).frame(width:22,height:22).position(at)
+                        Circle().stroke(Color.white,lineWidth:1.5).frame(width:22,height:22).position(at)
+                    }
+                }.contentShape(Rectangle()).onContinuousHover{h in if case .active(let p)=h {at=p} else {at=nil}}
+                .gesture(SpatialTapGesture().onEnded{t in
+                    let x=(t.location.x-r.minX)/r.width,y=(t.location.y-r.minY)/r.height
+                    guard (0...1).contains(x),(0...1).contains(y) else {s.note=tr("Tu nie ma obrazu. Kliknij w innym miejscu.");return}
+                    s.pick(at:x,y)
+                }).accessibilityLabel(tr("Wybierz kolor na podglądzie"))
+            }.clipped()
+        }
+    }
+}

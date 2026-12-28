@@ -11,7 +11,7 @@ extension Grade {
     static let numbers:[WritableKeyPath<Grade,Double>] = [\.exposure,\.temperature,\.tint,\.contrast,\.highlights,\.shadows,\.saturation,\.lutAmount,\.vignette,\.vignetteSize,\.grain,\.grainSize,\.sharp]
     // Both ends must be able to blend: one LUT and the same masks, which may move.
     func matches(_ o:Grade)->Bool {
-        lut==o.lut && profile==o.profile && inputLut==o.inputLut && masks.count==o.masks.count && zip(masks,o.masks).allSatisfy{$0.kind==$1.kind && $0.invert==$1.invert && ($0.follow==true)==($1.follow==true)}
+        lut==o.lut && profile==o.profile && inputLut==o.inputLut && order==o.order && off==o.off && masks.count==o.masks.count && zip(masks,o.masks).allSatisfy{$0.matches($1)}
     }
     // The look at a part of the way to another one. A clip split anywhere keeps exactly these looks at the cut.
     static func mix(_ a:Grade,_ b:Grade,_ t:Double)->Grade {
@@ -33,13 +33,17 @@ extension Grade {
         }
         g.masks = zip(a.masks,b.masks).map{(x:Mask,y:Mask)->Mask in
             var m = x
-            let places:[WritableKeyPath<Mask,Double>] = [\.x,\.y,\.width,\.height,\.soft]
-            for k in places {m[keyPath:k] = mid(x[keyPath:k],y[keyPath:k])}
-            // The shorter way round.
-            var turn = y.angle-x.angle
-            if turn>180 {turn -= 360};if turn < -180 {turn += 360}
-            m.angle = x.angle+turn*t
-            if m.angle>180 {m.angle -= 360};if m.angle < -180 {m.angle += 360}
+            m.areas = zip(x.areas,y.areas).map{p,q in
+                var a = p
+                let places:[WritableKeyPath<Area,Double>] = [\.x,\.y,\.width,\.height,\.soft]
+                for k in places {a[keyPath:k] = mid(p[keyPath:k],q[keyPath:k])}
+                // The shorter way round.
+                var turn = q.angle-p.angle
+                if turn>180 {turn -= 360};if turn < -180 {turn += 360}
+                a.angle = p.angle+turn*t
+                if a.angle>180 {a.angle -= 360};if a.angle < -180 {a.angle += 360}
+                return a
+            }
             m.grade = mix(x.grade,y.grade,t);return m
         }
         return g
@@ -64,7 +68,7 @@ extension Grade {
     func following(_ now:Grade,was:Grade)->Grade {
         var g = self
         if now.lut != was.lut || g.lut != now.lut {g.lut = now.lut;g.lutAmount = now.lutAmount}
-        g.profile = now.profile;g.inputLut = now.inputLut
+        g.profile = now.profile;g.inputLut = now.inputLut;g.order = now.order;g.off = now.off
         if now.masks.count<g.masks.count {
             // The removed one is the first that no longer agrees.
             while g.masks.count>now.masks.count {
@@ -75,8 +79,7 @@ extension Grade {
         }
         for i in now.masks.indices {
             if i>=g.masks.count {g.masks.append(now.masks[i])}
-            else if g.masks[i].kind != now.masks[i].kind {g.masks[i] = now.masks[i]}
-            else {g.masks[i].invert = now.masks[i].invert;g.masks[i].follow = now.masks[i].follow}
+            else {g.masks[i] = g.masks[i].following(now.masks[i])}
         }
         return g
     }

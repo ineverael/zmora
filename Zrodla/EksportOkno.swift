@@ -203,9 +203,13 @@ extension Studio {
             var problem:String?
             do {
                 let prep=PrepStore(folder:store.folder)
-                for need in prep.missing(await p.preps()) {
-                    exportStage=need.kind.stage;exporting=0
-                    try await prep.make(need,progress:{x in Task {@MainActor in if self.exporting != nil,self.exportStage==need.kind.stage {self.exporting=max(self.exporting!,x)}}})
+                let wants=prep.missing(await p.preps()),crowd=Double(wants.filter{$0.kind == .person}.count);var found=0.0
+                for need in wants {
+                    // People are found in many short pieces, which make one line of progress.
+                    let done=found,many=need.kind == .person ? crowd:1,from=need.kind == .person ? done:0
+                    if exportStage != need.kind.stage {exportStage=need.kind.stage;exporting=0;exportStarted=Date()}
+                    try await prep.make(need,progress:{x in Task {@MainActor in if self.exporting != nil,self.exportStage==need.kind.stage {self.exporting=max(self.exporting!,(from+x)/many)}}})
+                    if need.kind == .person {found+=1;if found<crowd {continue}}
                     exportStage="Zapisuję film";exporting=0;exportStarted=Date()
                 }
                 let gone=EraseStore(folder:store.folder)

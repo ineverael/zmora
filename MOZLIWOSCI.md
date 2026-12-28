@@ -11,7 +11,9 @@ Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami
 ## W skrócie
 - Montaż z biblioteki, przebitki, muzyka, napisy, przejścia i podział ekranu.
 - Jeden projekt w kilku formatach: poziomo, na telefon, 4:5 i kwadrat.
-- Kolor od prostych suwaków po krzywe, maski, LUT i nagrania LOG.
+- Kolor od prostych suwaków po krzywe, LUT i nagrania LOG.
+- Kolor w kafelkach: Nagranie, Biel, Światło, Barwy, miejsca w kadrze i Wygląd. Każdy ma opis i wyłącznik, a kolejność na liście jest kolejnością liczenia.
+- Miejsca w kadrze z własną korekcją: po kolorze (pipeta), osoba, gradient i owal. Kształty można dodawać, odejmować i brać ich część wspólną. Do 6 miejsc w ujęciu.
 - Prędkość, płynne zwolnienie, rozmycie ruchu i śledzenie obiektu.
 - Asystent, który mierzy film, proponuje zmiany i czeka na Twoje „Zastosuj”.
 
@@ -44,7 +46,7 @@ Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami
 - Krzywa prędkości z punktami i gotowymi kształtami.
 - Płynne zwolnienie: Zmora dorabia brakujące klatki.
 - Rozmycie ruchu: smuga i pęd z ostrym punktem.
-- Śledzenie osoby lub obiektu. Może za nim iść kadr, maska albo środek pędu.
+- Śledzenie osoby lub obiektu. Może za nim iść kadr, owal w zakładce Kolor albo środek pędu.
 - Stabilizacja drgań.
 - Stabilizacja z żyroskopu kamery, gdy nagranie ma te dane, np. z DJI O4 Pro. Prostuje obiektyw, trzyma poziom i usuwa falowanie obrazu.
 - Renderowanie ujęć z żyroskopem do płynnego podglądu, do włączenia. Kreska nad ujęciem i procent pokazują postęp.

@@ -18,15 +18,15 @@ private func v(_ c:RGB)->SIMD3<Double> {SIMD3(c.0,c.1,c.2)}
 @MainActor func testMasks(_ dir:URL) async throws {
     let wide=CGSize(width:1600,height:900)
     var up=Mask.fresh(.gradient);up.y=0.5;up.soft=0.2
-    check(up.weight(0.3,0.1,wide)==1 && up.weight(0.3,0.9,wide)==0 && same(up.weight(0.9,0.5,wide),0.5),"gradient u góry")
+    check(up.first.weight(0.3,0.1,wide)==1 && up.first.weight(0.3,0.9,wide)==0 && same(up.first.weight(0.9,0.5,wide),0.5),"gradient u góry")
     var side=up;side.angle=90;side.x=0.5
-    check(side.weight(0.9,0.5,wide)==1 && side.weight(0.1,0.5,wide)==0,"gradient w prawo")
+    check(side.first.weight(0.9,0.5,wide)==1 && side.first.weight(0.1,0.5,wide)==0,"gradient w prawo")
     var spot=Mask.fresh(.oval);spot.width=0.4;spot.height=0.4;spot.soft=0.5
-    check(spot.weight(0.5,0.5,wide)==1 && spot.weight(0.71,0.5,wide)==0 && spot.weight(0.69,0.5,wide)>0 && spot.weight(0.5,0.71,wide)==0,"owal")
+    check(spot.first.weight(0.5,0.5,wide)==1 && spot.first.weight(0.71,0.5,wide)==0 && spot.first.weight(0.69,0.5,wide)>0 && spot.first.weight(0.5,0.71,wide)==0,"owal")
     var turned=spot;turned.width=0.8;turned.height=0.2;turned.angle=90
-    check(turned.weight(0.5,0.9,wide)>0.1 && turned.weight(0.7,0.5,wide)==0,"obrócony owal")
+    check(turned.first.weight(0.5,0.9,wide)>0.1 && turned.first.weight(0.7,0.5,wide)==0,"obrócony owal")
     var out=spot;out.invert=true
-    check(out.weight(0.5,0.5,wide)==0 && same(out.weight(0.6,0.55,wide)+spot.weight(0.6,0.55,wide),1),"odwrócenie")
+    check(out.first.weight(0.5,0.5,wide)==0 && same(out.first.weight(0.6,0.55,wide)+spot.first.weight(0.6,0.55,wide),1),"odwrócenie")
     // Core Image draws exactly the formula, on both renderers, also in a tall picture.
     var skew=up;skew.angle = -37;skew.x=0.3;skew.y=0.6;skew.soft=0.7
     var lean=spot;lean.angle=25;lean.x=0.4;lean.y=0.3;lean.width=0.9;lean.soft=1
@@ -36,11 +36,11 @@ private func v(_ c:RGB)->SIMD3<Double> {SIMD3(c.0,c.1,c.2)}
         for m in [up,side,spot,turned,out,skew,lean,sharp] {
             for (name,c) in [("Metal",Renderer.gpu),("CPU",Renderer.software)] {
                 var p=[UInt8](repeating:0,count:480*270*4)
-                c.render(m.image(shown,frame),toBitmap:&p,rowBytes:480*4,bounds:frame,format:.RGBA8,colorSpace:nil)
+                c.render(m.first.image(shown,frame),toBitmap:&p,rowBytes:480*4,bounds:frame,format:.RGBA8,colorSpace:nil)
                 for y in stride(from:3,to:270,by:13) {for x in stride(from:Int(shown.minX)+3,to:Int(shown.maxX),by:11) {
-                    let u=(Double(x)+0.5-shown.minX)/shown.width,w=(Double(y)+0.5)/270,want=m.weight(u,w,shown.size)
+                    let u=(Double(x)+0.5-shown.minX)/shown.width,w=(Double(y)+0.5)/270,want=m.first.weight(u,w,shown.size)
                     // A hard edge may move by half a pixel.
-                    let near=[-0.6,0.6].flatMap{(d:Double)->[Double] in [m.weight(u+d/Double(shown.width),w,shown.size),m.weight(u,w+d/270,shown.size)]}
+                    let near=[-0.6,0.6].flatMap{(d:Double)->[Double] in [m.first.weight(u+d/Double(shown.width),w,shown.size),m.first.weight(u,w+d/270,shown.size)]}
                     let slack=max(abs(near.max()!-want),abs(near.min()!-want))+0.012
                     check(abs(Double(p[(y*480+x)*4])/255-want)<slack,"\(name) \(m.kind) \(x) \(y): \(p[(y*480+x)*4]) zamiast \(want*255)")
                 }}
@@ -63,7 +63,7 @@ private func v(_ c:RGB)->SIMD3<Double> {SIMD3(c.0,c.1,c.2)}
     p.clips[0].grade=look;p.clips[1].grade=look
     func want(_ raw:SIMD3<Double>,_ x:Double,_ y:Double,_ s:CGSize)->SIMD3<Double> {
         var c=raw
-        for m in look.masks {let w=m.weight(x,y,s);c=c*(1-w)+Grader(m.grade)(c)*w}
+        for m in look.masks {let w=m.first.weight(x,y,s);c=c*(1-w)+Grader(m.grade)(c)*w}
         var whole=look;whole.masks=[]
         return Grader(whole)(c)
     }
@@ -99,7 +99,7 @@ private func v(_ c:RGB)->SIMD3<Double> {SIMD3(c.0,c.1,c.2)}
     var cut=p;try cut.cut(0,1,.split);check(cut.clips[0].grade==look && cut.clips[1].grade==look,"podział zachowuje maski")
     func bad(_ f:(inout Mask)->Void)->Bool {var m=up;f(&m);var g=Grade();g.masks=[m];return !g.valid}
     check(bad{$0.x=2} && bad{$0.x = .nan} && bad{$0.width=0} && bad{$0.grade.lut="/a.cube"} && bad{$0.grade.masks=[Mask.fresh(.oval)]} && bad{$0.grade.contrast=3},"błędne maski")
-    var many=Grade();many.masks=[Mask](repeating:up,count:5);check(!many.valid,"za dużo masek")
+    var many=Grade();many.masks=[Mask](repeating:up,count:Mask.most+1);check(!many.valid,"za dużo masek")
     print("OK • zapis masek, starsze projekty, podział ujęcia, błędne dane")
 
     let desk=Desk(plain),s=Assistant(host:desk)
@@ -116,20 +116,20 @@ private func v(_ c:RGB)->SIMD3<Double> {SIMD3(c.0,c.1,c.2)}
     let now=both(try await ask("zmierz_obraz",["elementy":["1"],"strefy":zones,"korekcja":["maski":[one]]]))
     check(now[0]<was[0]-0.12 && same(now[1],was[1],0.004) && desk.project==plain,"próba maski na niebie \(was) \(now)")
     _=try await ask("zaproponuj_zmiany",["tytul":"Niebo","uzasadnienie":"Za jasne","zmiany":[["typ":"kolor","element":"1","korekcja":["maski":[one]]]]])
-    check(desk.got!.lines==["Ujęcie 1 • nowa maska 1 (gradient): ekspozycja +0.00 → -1.00"] && desk.got!.result.clips[0].grade.masks[0].grade.exposure == -1,"propozycja maski \(desk.got!.lines)")
+    check(desk.got!.lines==["Ujęcie 1 • nowe miejsce 1 (gradient): ekspozycja +0.00 → -1.00"] && desk.got!.result.clips[0].grade.masks[0].grade.exposure == -1,"propozycja maski \(desk.got!.lines)")
     // The user's masks come back exact when the assistant repeats them, and a dropped one is named.
     var mine=glow;mine.x=0.123456789;desk.project.clips[0].grade.masks=[mine,dark]
     let r=try await s.call("odczytaj_montaz",[:]),t=((r["content"] as! [[String:Any]])[0]["text"] as! String)
     let seen=((try JSONSerialization.jsonObject(with:Data(t.utf8)) as! [String:Any])["elementy"] as! [[String:Any]])[0]["korekcja"] as! [String:Any]
     let list=seen["maski"] as! [[String:Any]];check(list.count==2 && list[0]["typ"] as! String=="owal","odczyt masek \(list)")
     _=try await ask("zaproponuj_zmiany",["tytul":"Kontrast","uzasadnienie":"Test","zmiany":[["typ":"kolor","element":"1","korekcja":["kontrast":0.2,"maski":list]]]])
-    check(desk.got!.result.clips[0].grade.masks==[mine,dark] && desk.got!.lines==["Ujęcie 1 • kontrast +0.00 → +0.20"],"maski użytkownika \(desk.got!.lines)")
+    check(desk.got!.result.clips[0].grade.masks==[mine,dark] && desk.got!.lines==["Ujęcie 1 • Światło: kontrast +0.00 → +0.20"],"maski użytkownika \(desk.got!.lines)")
     _=try await ask("zaproponuj_zmiany",["tytul":"Mniej","uzasadnienie":"Test","zmiany":[["typ":"kolor","element":"1","korekcja":["maski":[list[0]]]]]])
-    check(desk.got!.lines==["Ujęcie 1 • usunięta maska 2 (gradient)"],"usunięta maska \(desk.got!.lines)")
+    check(desk.got!.lines==["Ujęcie 1 • usunięte miejsce 2 (gradient)"],"usunięta maska \(desk.got!.lines)")
     for wrong in [["typ":"kwadrat","korekcja":["ekspozycja":1]],["typ":"owal"],["typ":"owal","x":3,"korekcja":["ekspozycja":1]],["typ":"gradient","szerokosc":0.5,"korekcja":["ekspozycja":1]],["typ":"owal","odwroc":1,"korekcja":["ekspozycja":1]],["typ":"owal","korekcja":["maski":[one]]],["typ":"owal","korekcja":["lut":"a"]]] as [[String:Any]] {
         check(await fails{_=try await ask("zmierz_obraz",["elementy":["2"],"korekcja":["maski":[wrong]]])},"przyjęto \(wrong)")
     }
-    check(await fails{_=try await ask("zmierz_obraz",["elementy":["2"],"korekcja":["maski":[one,one,one,one,one]]])},"pięć masek")
+    check(await fails{_=try await ask("zmierz_obraz",["elementy":["2"],"korekcja":["maski":[[String:Any]](repeating:one,count:Mask.most+1)]])},"za dużo masek")
     print("OK • asystent mierzy i proponuje maski, nie gubi masek użytkownika")
 
     // Four masks and a grade in full HD.

@@ -24,7 +24,7 @@ struct Storage {
         var own:[URL] {(file.map{[$0]} ?? [])+copies}
     }
     struct Piece:Identifiable,Equatable {
-        enum Kind:String,CaseIterable {case project = "Projekty i kopie robocze",film = "Filmy i zdjęcia skopiowane ze Zdjęć",still = "Zdjęcia przygotowane na oś",sound = "Pobrane dźwięki",proxy = "Proxy",smooth = "Dorobione klatki zwolnień",calm = "Płynny podgląd stabilizacji",erased = "Filmy bez usuniętych obiektów",prepared = "Stabilizacja, wiatr i mowa",broken = "Niedokończone pliki"}
+        enum Kind:String,CaseIterable {case project = "Projekty i kopie robocze",film = "Filmy i zdjęcia skopiowane ze Zdjęć",still = "Zdjęcia przygotowane na oś",sound = "Pobrane dźwięki",proxy = "Proxy",smooth = "Dorobione klatki zwolnień",calm = "Płynny podgląd stabilizacji",erased = "Filmy bez usuniętych obiektów",prepared = "Stabilizacja, wiatr i mowa",people = "Maski osób",broken = "Niedokończone pliki"}
         let url:URL,kind:Kind,bytes:Int64
         var id:String {url.path}
     }
@@ -144,7 +144,7 @@ struct Storage {
         let preps = PrepStore(folder:proxies);var worked:[String:Set<String>] = [:]
         for i in s.items {for p in i.uses {for k in preps.marks(p) {worked[k,default:[]].insert(i.id)}}}
         for u in content(proxies) where Storage.fits(u.lastPathComponent,PrepStore.pattern) {
-            let o = worked[PrepStore.mark(u.lastPathComponent)];if o != nil || whole {add(u,.prepared);s.users[Storage.real(u.path)] = o}
+            let o = worked[PrepStore.mark(u.lastPathComponent)];if o != nil || whole {add(u,u.pathExtension=="maski" ? .people:.prepared);s.users[Storage.real(u.path)] = o}
         }
         for u in content(proxies)+content(photos)+sounds+stills where Storage.fits(u.lastPathComponent,"niepelne-"+id+"(\\.[a-z0-9]+)?") {
             // A file still being written is young.

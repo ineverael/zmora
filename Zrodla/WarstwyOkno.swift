@@ -4,7 +4,7 @@ import SwiftUI
 extension Studio {
     // Handles are for a picture that lies over others or that was already placed. A plain clip is framed by dragging as before.
     var shaping:Bool {
-        guard handles,ready,!playing,!pointing,eraser.aim==nil,eraser.draft==nil,activeMask==nil,caption==nil,let c=target,let at=reach(of:c) else {return false}
+        guard handles,ready,!playing,!pointing,picking==nil,eraser.aim==nil,eraser.draft==nil,activeMask==nil,caption==nil,let c=target,let at=reach(of:c) else {return false}
         return at.contains(position) && (chosen.map{$0.kind == .video && $0.pane==nil} ?? false || !c.covers(slot))
     }
     // When the chosen picture is on screen.
@@ -14,7 +14,7 @@ extension Studio {
     }
     // Tools that work on the recorded picture see it whole and straight.
     var flatClip:UUID? {
-        guard let c=target,!c.covers(slot),pointing || activeMask != nil || (eraser.clip==c.id && (eraser.aim != nil || eraser.draft != nil)) else {return nil}
+        guard let c=target,!c.covers(slot),pointing || picking != nil || activeMask != nil || (eraser.clip==c.id && (eraser.aim != nil || eraser.draft != nil)) else {return nil}
         return c.id
     }
     func placingNow(_ c:Clip)->Placing {draftPlacing ?? c.placing(slot)}

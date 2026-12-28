@@ -632,30 +632,54 @@ struct Proposal:Identifiable {
         self.title=Proposal.text(title,80);self.reason=Proposal.text(reason,600)
         guard !self.title.isEmpty else {throw Failure.message("Podaj krótki tytuł propozycji.")}
     }
-    static func differences(_ a:Grade,_ b:Grade)->[String] {
-        var d:[String]=[]
-        for (name,key) in GradeText.simple where abs(a[keyPath:key]-b[keyPath:key])>0.0001 {d.append(name.replacingOccurrences(of:"swiatla",with:"światła").replacingOccurrences(of:"odcien",with:"odcień")+" "+number(a[keyPath:key])+" → "+number(b[keyPath:key]))}
-        for (name,key) in GradeText.wheels where a[keyPath:key] != b[keyPath:key] {d.append("koło "+name.replacingOccurrences(of:"swiatla",with:"światła").replacingOccurrences(of:"srednie",with:"średnie"))}
-        for (name,key) in GradeText.curves where a[keyPath:key] != b[keyPath:key] {d.append("krzywa "+name.uppercased())}
+    // Changes under the names of the tiles they belong to. A place has no tiles inside, so there they stand alone.
+    static func differences(_ a:Grade,_ b:Grade,inside:Bool=false)->[String] {
+        var d:[String]=[],on:[Tile:[String]]=[:]
+        for (name,key) in GradeText.simple where abs(a[keyPath:key]-b[keyPath:key])>0.0001 {on[.of(key),default:[]].append(name.replacingOccurrences(of:"swiatla",with:"światła").replacingOccurrences(of:"odcien",with:"odcień")+" "+number(a[keyPath:key])+" → "+number(b[keyPath:key]))}
+        for (name,key) in GradeText.wheels where a[keyPath:key] != b[keyPath:key] {on[.colours,default:[]].append("koło "+name.replacingOccurrences(of:"swiatla",with:"światła").replacingOccurrences(of:"srednie",with:"średnie"))}
+        for (name,key) in GradeText.curves where a[keyPath:key] != b[keyPath:key] {on[.colours,default:[]].append("krzywa "+name.uppercased())}
         for i in 0..<8 {
             let x=a.bands.isEmpty ? Band():a.bands[i],y=b.bands.isEmpty ? Band():b.bands[i]
             let parts=[("odcień",x.hue,y.hue),("nasycenie",x.saturation,y.saturation),("jasność",x.light,y.light)].filter{abs($0.1-$0.2)>0.0001}
-            if !parts.isEmpty {d.append(Bands.names[i].lowercased()+": "+parts.map{$0.0+" "+number($0.1)+" → "+number($0.2)}.joined(separator:" i "))}
+            if !parts.isEmpty {on[.colours,default:[]].append(Bands.names[i].lowercased()+": "+parts.map{$0.0+" "+number($0.1)+" → "+number($0.2)}.joined(separator:" i "))}
         }
-        for i in 0..<max(a.masks.count,b.masks.count) {
-            guard i<b.masks.count else {d.append("usunięta maska \(i+1) (\(a.masks[i].title))");continue}
-            let y=b.masks[i],x=i<a.masks.count ? a.masks[i]:nil
+        for (name,key,_) in GradeText.finish where abs(a[keyPath:key]-b[keyPath:key])>0.0001 {on[.look,default:[]].append(name.replacingOccurrences(of:"wielkosc_",with:"wielkość ")+" "+Blur.percent(a[keyPath:key])+" → "+Blur.percent(b[keyPath:key]))}
+        if a.profile != b.profile {on[.source,default:[]].append(b.profile.map{"profil "+$0.title} ?? "bez profilu nagrania")}
+        if a.inputLut != b.inputLut {on[.source,default:[]].append(b.inputLut.map{"tabela od producenta „"+Luts.title($0)+"”"} ?? "bez tabeli od producenta")}
+        if a.lut != b.lut {on[.look,default:[]].append(b.lut.map{"LUT „"+Luts.title($0)+"” "+Blur.percent(b.lutAmount)} ?? "bez LUT")}
+        else if abs(a.lutAmount-b.lutAmount)>0.0001 {on[.look,default:[]].append("siła LUT "+Blur.percent(a.lutAmount)+" → "+Blur.percent(b.lutAmount))}
+        if inside {return Tile.allCases.flatMap{on[$0] ?? []}}
+        for t in Tile.allCases {
+            if t == .look {d+=places(a,b)}
+            if a.works(t) != b.works(t) {d.append(b.works(t) ? "włączony kafelek "+t.title:"wyłączony kafelek "+t.title)}
+            if let all=on[t] {d.append(t.title+": "+all.joined(separator:" i ")+(b.works(t) ? "":" (kafelek jest wyłączony, nic się nie zmieni)"))}
+        }
+        return d
+    }
+    // Which place of the later list came from which place of the earlier one.
+    static func pairs(_ a:[Mask],_ b:[Mask])->[(Int?,Int?)] {
+        var gone=Set<Int>(),need=a.count-b.count
+        for i in a.indices where need>0 && !b.contains(where:{$0==a[i] || ($0.name != nil && $0.name==a[i].name)}) {gone.insert(i);need-=1}
+        for i in a.indices.reversed() where need>0 && !gone.contains(i) {gone.insert(i);need-=1}
+        let left=a.indices.filter{!gone.contains($0)}
+        return b.indices.map{($0<left.count ? left[$0]:nil,$0)}+gone.sorted().map{($0,nil)}
+    }
+    private static func places(_ a:Grade,_ b:Grade)->[String] {
+        var d:[String]=[]
+        func tag(_ i:Int,_ m:Mask)->String {m.name.map{"„"+$0+"”"} ?? "\(i+1) ("+m.words+")"}
+        for (i,j) in pairs(a.masks,b.masks) {
+            guard let j else {if let i {d.append("usunięte miejsce "+tag(i,a.masks[i]))};continue}
+            let y=b.masks[j],x=i.map{a.masks[$0]}
             if x==y {continue}
-            var bare=y;bare.grade=x?.grade ?? Grade()
-            var parts=x != nil && bare != x ? ["nowe miejsce lub kształt"]:[]
-            parts+=differences(x?.grade ?? Grade(),y.grade)
-            d.append((x==nil ? "nowa maska ":"maska ")+"\(i+1) (\(y.title))"+(parts.isEmpty ? "":": "+parts.joined(separator:" i ")))
+            var parts:[String]=[]
+            if let x {
+                if x.off != y.off {parts.append(y.off ? "wyłączone":"włączone")}
+                if x.areas != y.areas || x.outside != y.outside {parts.append("nowe położenie lub kształt")}
+                if x.name != y.name {parts.append("nowa nazwa")}
+            } else if y.name != nil {parts.append(y.words)}
+            parts+=differences(x?.grade ?? Grade(),y.grade,inside:true)
+            d.append((x==nil ? "nowe miejsce ":"miejsce ")+tag(j,y)+(parts.isEmpty ? "":": "+parts.joined(separator:" i ")))
         }
-        for (name,key,_) in GradeText.finish where abs(a[keyPath:key]-b[keyPath:key])>0.0001 {d.append(name.replacingOccurrences(of:"wielkosc_",with:"wielkość ")+" "+Blur.percent(a[keyPath:key])+" → "+Blur.percent(b[keyPath:key]))}
-        if a.profile != b.profile {d.append(b.profile.map{"profil "+$0.title} ?? "bez profilu nagrania")}
-        if a.inputLut != b.inputLut {d.append(b.inputLut.map{"tabela od producenta „"+Luts.title($0)+"”"} ?? "bez tabeli od producenta")}
-        if a.lut != b.lut {d.append(b.lut.map{"LUT „"+Luts.title($0)+"” "+Blur.percent(b.lutAmount)} ?? "bez LUT")}
-        else if abs(a.lutAmount-b.lutAmount)>0.0001 {d.append("siła LUT "+Blur.percent(a.lutAmount)+" → "+Blur.percent(b.lutAmount))}
         return d
     }
 }
@@ -680,29 +704,76 @@ enum GradeText {
         if !g.masks.isEmpty {d["maski"]=g.masks.map{write($0)}}
         for (n,k,_) in finish where g[keyPath:k] != Grade()[keyPath:k] {d[n]=Assistant.round(g[keyPath:k])}
         if let p=g.profile {d["profil"]=p.word}
+        if let o=g.off {d["wylaczone"]=o.map{$0.rawValue}}
         if let l=g.inputLut {d["lut_wejsciowy"]=luts.label(l) ?? "ustawiony przez użytkownika"}
         if let l=g.lut {d["lut"]=luts.label(l) ?? "ustawiony przez użytkownika";d["sila_lut"]=Assistant.round(g.lutAmount)}
         return d
     }
+    // One shape as it was always written. What came later is written only where it is used.
+    static func write(_ a:Area)->[String:Any] {
+        var d:[String:Any]=["typ":a.kind.word,"odwroc":a.invert]
+        if a.drawn {for (n,k) in places where a.kind == .oval || !["szerokosc","wysokosc"].contains(n) {d[n]=Assistant.round(a[keyPath:k])}}
+        if let t=a.tone {d["barwa"]=["odcien":Assistant.round(t.hue),"zakres":Assistant.round(t.width),"nasycenie":[Assistant.round(t.dull),Assistant.round(t.vivid)],"jasnosc":[Assistant.round(t.dark),Assistant.round(t.bright)],"miekkosc":Assistant.round(t.soft)] as [String:Any]}
+        if let b=a.blur {d["rozmycie"]=Assistant.round(b)}
+        if a.follow==true {d["sledz"]=true}
+        if let j=a.join {d["laczenie"]=j.word}
+        return d
+    }
     static func write(_ m:Mask)->[String:Any] {
-        var d:[String:Any]=["typ":m.title,"odwroc":m.invert]
-        for (n,k) in places where m.kind == .oval || !["szerokosc","wysokosc"].contains(n) {d[n]=Assistant.round(m[keyPath:k])}
-        if m.follow==true {d["sledz"]=true}
+        var d=write(m.first)
+        if let n=m.name {d["nazwa"]=n}
+        if !m.more.isEmpty {d["ksztalty"]=m.more.map{(a:Area)->[String:Any] in var x=write(a);x["laczenie"]=(a.join ?? .add).word;return x}}
+        if m.off {d["wlaczone"]=false}
+        if m.outside {d["odwroc_calosc"]=true}
         var g=write(m.grade);for (n,_) in simple where g[n] as? Double==0 {g[n]=nil}
         d["korekcja"]=g;return d
     }
-    static let places:[(String,WritableKeyPath<Mask,Double>)]=[("x",\.x),("y",\.y),("szerokosc",\.width),("wysokosc",\.height),("kat",\.angle),("miekkosc",\.soft)]
+    static let places:[(String,WritableKeyPath<Area,Double>)]=[("x",\.x),("y",\.y),("szerokosc",\.width),("wysokosc",\.height),("kat",\.angle),("miekkosc",\.soft)]
     static func limits(_ n:String)->ClosedRange<Double> {n=="kat" ? -180...180:(["szerokosc","wysokosc"].contains(n) ? 0.05...2:0...1)}
+    private static func flag(_ v:Any,_ n:String) throws->Bool {guard let on=v as? NSNumber,CFGetTypeID(on)==CFBooleanGetTypeID() else {throw Failure.message("Pole \(n): true albo false.")};return on.boolValue}
+    static func tone(_ raw:Any?) throws->Tone {
+        guard let d=raw as? [String:Any],d["odcien"] != nil,d.keys.allSatisfy(["odcien","zakres","nasycenie","jasnosc","miekkosc"].contains) else {throw Failure.message("Pole barwa: odcien w stopniach 0–360, zakres 5–360, nasycenie i jasnosc jako [od, do], miekkosc.")}
+        var t=Tone();t.hue=try Assistant.number(d["odcien"],"odcien",0...360)
+        if let v=d["zakres"] {t.width=try Assistant.number(v,"zakres",5...360)}
+        if let v=d["miekkosc"] {t.soft=try Assistant.number(v,"miekkosc",0...1)}
+        func span(_ n:String) throws->(Double,Double)? {
+            guard let raw=d[n] else {return nil}
+            guard let l=raw as? [Any],l.count==2 else {throw Failure.message("Pole \(n) w barwa: dwie liczby od 0 do 1, np. [0.1, 1].")}
+            let a=try Assistant.number(l[0],n,0...1),b=try Assistant.number(l[1],n,0...1);guard a<=b else {throw Failure.message("Pole \(n) w barwa: pierwsza liczba nie może być większa od drugiej.")};return (a,b)
+        }
+        if let (a,b)=try span("nasycenie") {t.dull=a;t.vivid=b}
+        if let (a,b)=try span("jasnosc") {t.dark=a;t.bright=b}
+        return t
+    }
+    // The first shape is written in the fields of the mask itself, the others in ksztalty.
+    static func area(_ d:[String:Any],besides:[String]) throws->Area {
+        guard let t=d["typ"] as? String,let kind=Area.Kind.allCases.first(where:{$0.word==t}) else {throw Failure.message("Maska ma pola typ (gradient, owal, barwa albo osoba) i korekcja.")}
+        var a=Area.fresh(kind)
+        if kind == .colour {a.tone=try tone(d["barwa"])}
+        for (n,v) in d where n != "typ" && !besides.contains(n) && !(kind == .colour && n=="barwa") {
+            if n=="odwroc" {a.invert=try flag(v,n)}
+            else if n=="sledz",a.drawn {a.follow=try flag(v,n) ? true:nil}
+            else if n=="rozmycie",!a.drawn {a.blur=try Assistant.number(v,n,0...1)}
+            else if a.drawn,let (_,k)=places.first(where:{$0.0==n}),kind == .oval || !["szerokosc","wysokosc"].contains(n) {a[keyPath:k]=try Assistant.number(v,n,limits(n))}
+            else {throw Failure.message("Nieznane pole maski „"+String(n.prefix(20))+"” dla typu \(t).")}
+        }
+        return a
+    }
     static func mask(_ d:[String:Any]) throws->Mask {
-        guard let t=d["typ"] as? String,["gradient","owal"].contains(t),let g=d["korekcja"] as? [String:Any] else {throw Failure.message("Maska ma pola typ (gradient albo owal) i korekcja.")}
-        var m=Mask.fresh(t=="gradient" ? .gradient:.oval)
-        for (n,v) in d where !["typ","korekcja"].contains(n) {
-            if n=="odwroc" || n=="sledz" {guard let on=v as? NSNumber,CFGetTypeID(on)==CFBooleanGetTypeID() else {throw Failure.message("Pole \(n): true albo false.")};if n=="sledz" {m.follow=on.boolValue ? true:nil} else {m.invert=on.boolValue}}
-            else if let (_,k)=places.first(where:{$0.0==n}),m.kind == .oval || !["szerokosc","wysokosc"].contains(n) {m[keyPath:k]=try Assistant.number(v,n,limits(n))}
-            else {throw Failure.message("Nieznane pole maski „"+String(n.prefix(20))+"”.")}
+        guard let g=d["korekcja"] as? [String:Any] else {throw Failure.message("Maska ma pola typ (gradient, owal, barwa albo osoba) i korekcja.")}
+        var m=Mask(try area(d,besides:["korekcja","nazwa","wlaczone","odwroc_calosc","ksztalty"]))
+        if let v=d["nazwa"] {guard let s=v as? String else {throw Failure.message("Pole nazwa: krótki tekst, np. Niebo.")};m.name=Mask.named(s)}
+        if let v=d["wlaczone"] {m.off=try !flag(v,"wlaczone")}
+        if let v=d["odwroc_calosc"] {m.outside=try flag(v,"odwroc_calosc")}
+        if let v=d["ksztalty"] {
+            guard let l=v as? [[String:Any]],l.count<Area.most else {throw Failure.message("Pole ksztalty: najwyżej \(Area.most-1) dalsze kształty.")}
+            m.more=try l.map{x in
+                guard let w=x["laczenie"] as? String,let j=Area.Join.allCases.first(where:{$0.word==w}) else {throw Failure.message("Każdy z ksztalty ma pole laczenie: dodaj, odejmij albo wspolna.")}
+                var a=try area(x,besides:["laczenie"]);a.join=j;return a
+            }
         }
         guard g["maski"]==nil else {throw Failure.message("Maska nie może zawierać kolejnych masek.")}
-        guard (finish.map{$0.0}+["lut","sila_lut","profil","lut_wejsciowy"]).allSatisfy({g[$0]==nil}) else {throw Failure.message("Winieta, ziarno, profil i LUT działają na cały kadr, nie w masce.")}
+        guard (finish.map{$0.0}+["lut","sila_lut","profil","lut_wejsciowy","wylaczone"]).allSatisfy({g[$0]==nil}) else {throw Failure.message("Winieta, ziarno, profil i LUT działają na cały kadr, nie w masce.")}
         if !g.isEmpty {m.grade=try read(g,over:Grade())}
         return m
     }
@@ -756,11 +827,18 @@ enum GradeText {
                 }
             } else if name=="maski" {
                 guard let list=v as? [[String:Any]],list.count<=Mask.most else {throw Failure.message("Pole maski: lista do \(Mask.most) masek.")}
-                g.masks=try list.enumerated().map{i,d in
+                var left=old.masks.map{($0,NSDictionary(dictionary:write($0)))}
+                g.masks=try list.map{d in
                     // A mask sent back unchanged keeps the user's exact values, without rounding.
-                    if i<old.masks.count,NSDictionary(dictionary:d)==NSDictionary(dictionary:write(old.masks[i])) {return old.masks[i]}
+                    if let i=left.firstIndex(where:{$0.1==NSDictionary(dictionary:d)}) {return left.remove(at:i).0}
                     return try mask(d)
                 }
+                guard g.shapes<=Mask.shapes else {throw Failure.message("Wszystkie maski ujęcia mogą mieć razem najwyżej \(Mask.shapes) kształtów.")}
+                // Places of an older project keep their order. New ones come after the colours of the whole picture.
+                if old.masks.isEmpty {g.order=g.masks.isEmpty ? nil:.after} else if g.masks.isEmpty {g.order=nil}
+            } else if name=="wylaczone" {
+                guard let list=v as? [String],list.allSatisfy({Tile(rawValue:$0) != nil}) else {throw Failure.message("Pole wylaczone: lista z nagranie, biel, swiatlo, barwy, wyglad. Pusta włącza wszystkie.")}
+                let all=Tile.allCases.filter{list.contains($0.rawValue)};g.off=all.isEmpty ? nil:all
             } else if name=="krzywe",let all=v as? [String:Any] {
                 for (part,raw) in all {
                     guard let (_,k)=curves.first(where:{$0.0==part}),let list=raw as? [[Any]],list.isEmpty || (2...16).contains(list.count),list.allSatisfy({$0.count==2}) else {throw Failure.message("Krzywe: rgb, r, g, b jako lista 2–16 punktów [x, y].")}
@@ -777,7 +855,7 @@ enum GradeText {
         if let end {
             guard let d=end as? [String:Any],d["lut"]==nil,d["profil"]==nil,d["lut_wejsciowy"]==nil else {throw Failure.message("LUT jest wspólny dla całego ujęcia. W korekcja_koniec możesz zmienić tylko sila_lut.")}
             let to=try read(end,over:from,luts:luts)
-            guard to.matches(from) else {throw Failure.message("W korekcja_koniec podaj tyle samo masek tego samego typu co na początku. Mogą mieć inne miejsce i ustawienia.")}
+            guard to.matches(from) else {throw Failure.message("W korekcja_koniec podaj tyle samo masek tego samego typu co na początku. Mogą mieć inne miejsce i ustawienia, ale tę samą barwę, nazwę i te same kafelki.")}
             return Tint(from:from,to:to==from ? nil:to)
         }
         guard let was=old.to else {return Tint(from:from)}
