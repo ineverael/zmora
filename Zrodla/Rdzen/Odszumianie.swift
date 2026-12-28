@@ -142,10 +142,12 @@ enum Quiet {
         var s:[String] = [];for (n,k) in all {if k.new==nil {s.append(n+" metal")};if k.old==nil {s.append(n+" cpu")}}
         return s
     }
-    private static func run(_ k:(new:CIKernel?,old:CIKernel?),_ cpu:Bool,_ r:CGRect,_ all:[Any])->CIImage? {
-        let rooms = all.compactMap{($0 as? CIImage)?.extent}
+    // reach: for every picture, how its points lie against the result and how far around a place is read. A large picture is drawn in pieces, and each piece asks only for what it needs.
+    private static func run(_ k:(new:CIKernel?,old:CIKernel?),_ cpu:Bool,_ r:CGRect,_ all:[Any],_ reach:[(scale:Double,pad:Double)])->CIImage? {
         let ends = all.map{($0 as? CIImage).map{$0.clampedToExtent()} ?? $0}
-        return (cpu ? k.old:(k.new ?? k.old))?.apply(extent:r,roiCallback:{i,_ in rooms[Int(i)]},arguments:ends)?.cropped(to:r)
+        return (cpu ? k.old:(k.new ?? k.old))?.apply(extent:r,roiCallback:{i,d in
+            let (s,p) = reach[Int(i)];return CGRect(x:d.minX*s,y:d.minY*s,width:d.width*s,height:d.height*s).insetBy(dx:-p-1,dy:-p-1).integral
+        },arguments:ends)?.cropped(to:r)
     }
     // Two strengths, 0...1: grain of brightness and patches of colour.
     struct Power:Equatable {var light = 0.0,colour = 0.0;var none:Bool {light<=0 && colour<=0}}
@@ -173,25 +175,26 @@ enum Quiet {
         let sy = spread(light)*scale,sc = spread(colour)*scale.squareRoot();var t = i
         if near.0 != nil || near.1 != nil {
             let a = near.0 ?? i,b = near.1 ?? i
-            guard let h = run(pack,cpu,box(2),[i,a,b]),let q = run(half,cpu,box(4),[h]),let e = run(half,cpu,box(8),[q]),let s = run(half,cpu,box(16),[e]),
-                  let m0 = run(begin,cpu,box(16),[s]),let m1 = run(follow,cpu,box(8),[e,m0]),let m2 = run(settle,cpu,box(4),[q,m1]),
-                  let out = run(merge,cpu,r,[i,a,b,m2,CIVector(x:sy,y:sc,z:near.0==nil ? 0:1,w:near.1==nil ? 0:1),CIVector(x:0.25,y:4,z:0,w:0)]) else {return i}
+            // The longest shift grows with the picture: 3 points in the smallest one, then twice that and a point or so in every next.
+            guard let h = run(pack,cpu,box(2),[i,a,b],[(2,1),(2,1),(2,1)]),let q = run(half,cpu,box(4),[h],[(2,1)]),let e = run(half,cpu,box(8),[q],[(2,1)]),let s = run(half,cpu,box(16),[e],[(2,1)]),
+                  let m0 = run(begin,cpu,box(16),[s],[(1,4)]),let m1 = run(follow,cpu,box(8),[e,m0],[(1,9),(0.5,2)]),let m2 = run(settle,cpu,box(4),[q,m1],[(1,18),(0.5,2)]),
+                  let out = run(merge,cpu,r,[i,a,b,m2,CIVector(x:sy,y:sc,z:near.0==nil ? 0:1,w:near.1==nil ? 0:1),CIVector(x:0.25,y:4,z:0,w:0)],[(1,1),(1,66),(1,66),(0.25,1)]) else {return i}
             t = out
         }
         var y = t,small = t,soft = t
         if light>0 {
-            guard let f = run(signs,cpu,r,[t]),let o = run(alike,cpu,r,[t,f,CIVector(x:sy,y:0,z:0,w:0)]) else {return i}
+            guard let f = run(signs,cpu,r,[t],[(1,1)]),let o = run(alike,cpu,r,[t,f,CIVector(x:sy,y:0,z:0,w:0)],[(1,1),(1,3)]) else {return i}
             y = o
         }
         if colour>0 {
-            guard let l = run(low,cpu,box(4),[t]) else {return i}
+            guard let l = run(low,cpu,box(4),[t],[(4,2)]) else {return i}
             small = l;soft = l
             for (step,wide) in [(1.0,2.2),(2.0,1.6),(4.0,1.2)] {
                 let k = sc*wide,b = max(sy,sc*0.5)*0.8+0.012
-                guard let n = run(calm,cpu,box(4),[soft,CIVector(x:1/(2*k*k),y:1/(2*b*b),z:step,w:0)]) else {return i}
+                guard let n = run(calm,cpu,box(4),[soft,CIVector(x:1/(2*k*k),y:1/(2*b*b),z:step,w:0)],[(1,step*2)]) else {return i}
                 soft = n
             }
         }
-        return run(join,cpu,r,[i,t,y,small,soft,CIVector(x:sy,y:sc,z:0,w:0)]) ?? i
+        return run(join,cpu,r,[i,t,y,small,soft,CIVector(x:sy,y:sc,z:0,w:0)],[(1,0),(1,0),(1,0),(0.25,1),(0.25,1)]) ?? i
     }
 }

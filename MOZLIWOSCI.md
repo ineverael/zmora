@@ -59,6 +59,7 @@ Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami
 - Koła barw, krzywe, osobna zmiana ośmiu barw i tabele LUT (.cube).
 - Do 4 masek w ujęciu: gradient (np. niebo) i owal (np. twarz).
 - Usuwanie zamglenia: jedno pokrętło oczyszcza daleki plan, bliski zostaje prawie bez zmian.
+- Odszumianie nagrania: osobno ziarno i kolorowe plamy. Zmora porównuje też sąsiednie klatki i sama może dobrać siłę.
 - Kolor zmieniający się w czasie, z punktami w dowolnych chwilach ujęcia (do 12 w środku).
 - Wyrównanie skaczącej jasności, np. gdy dron sam zmienia ekspozycję. Powolne zmiany światła zostają.
 - Pipeta bieli: kliknięcie czegoś szarego lub białego ustawia temperaturę i odcień, także w LOG.
@@ -164,6 +165,7 @@ na Twoim abonamencie Claude lub ChatGPT albo na własnym płatnym kluczu API.
 - Nie zawsze zmienia tempo dźwięku bez śladu: przy przejściu na inną prędkość czasem słychać krótki trzask.
 - Bardzo szybki obrót kamery ku słońcu może wziąć za skok jasności. Wtedy wyłącz wyrównanie w tym ujęciu.
 - Usuwanie zamglenia nie odtworzy szczegółów, których mgła całkiem zakryła.
+- Odszumianie nie odtworzy szczegółów słabszych od szumu. Mocno ustawione wygładza liście, trawę i tkaniny.
 - Nie usunie czysto wody, gałęzi tuż przy kamerze ani obiektu na pół kadru. Mówi o tym przy próbie.
 
 ## Sprawdzone przez autora na prawdziwych filmach
@@ -177,6 +179,7 @@ na Twoim abonamencie Claude lub ChatGPT albo na własnym płatnym kluczu API.
 - Nagrywanie dźwięku z systemu z prawdziwej aplikacji.
 - Nowości od 2.0 do 2.4 na prawdziwych filmach. Sprawdzone są na filmach testowych.
 - Usuwanie zamglenia i wyrównanie skaczącej jasności na prawdziwych nagraniach z drona.
+- Odszumianie na prawdziwych nagraniach nocnych. Sprawdzone jest na sztucznym szumie.
 - Mikrofon w czacie z prawdziwym głosem.
 - Wygląd HDR na ekranie HDR.
 - D-Log i D-Log M na prawdziwych nagraniach.
