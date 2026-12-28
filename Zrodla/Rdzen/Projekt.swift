@@ -55,6 +55,7 @@ struct Clip:Identifiable,Codable,Equatable {
     var tricks:[Trick] = []             // weather, camera movement, accents and what is done with a person
     var gyro:Gyro?                      // steadied by the camera's own gyroscope
     var show:Show?                      // several photos shown together in place of this one
+    var team:UUID?                      // the group whose correction lies over its own colour
     var blurred:Bool {blend>0 || rush>0 || rushEnd>0}
     func rushing(at t:Double)->Double {rush==rushEnd ? rush : rush+(rushEnd-rush)*t/length}
     // How many different source frames fall into one open shutter.
@@ -122,6 +123,7 @@ extension Clip {
         gyro = try c.decodeIfPresent(Gyro.self,forKey:.gyro)
         // A group from a newer version may be of an unknown kind. Then the first photo stands alone.
         show = (try? c.decodeIfPresent(Show.self,forKey:.show)).flatMap{$0?.valid == true ? $0:nil}
+        team = try c.decodeIfPresent(UUID.self,forKey:.team)
     }
 }
 // Overlay picture or separate sound. Anchored layers travel with their main clip.
@@ -189,6 +191,7 @@ struct Project:Codable,Equatable {
     var main = MainTrack()
     var chosen:Fragment?    // only this much goes to the finished film
     var picks:[Pick] = []
+    var teams:[Team] = []   // corrections shared by several clips
     var library:[Clip] {
         if let sources {return sources}
         var paths=Set<String>()
@@ -296,7 +299,7 @@ struct Project:Codable,Equatable {
         let files = sources ?? []
         let all = clips+files+music+layers.map{$0.clip}
         let ids = Set(clips.map{$0.id})
-        guard (1...20).contains(version),all.allSatisfy({$0.tricksValid}),Project.rates.contains(fps),all.allSatisfy({$0.trail?.valid ?? true}),all.allSatisfy({$0.erased.count<=Erase.most && Set($0.erased.map{$0.id}).count==$0.erased.count && $0.erased.allSatisfy{$0.valid}}), Set(music.map{$0.path}).count==music.count, name?.count ?? 0<=120, Set(files.map{$0.id}).count==files.count,
+        guard (1...21).contains(version),all.allSatisfy({$0.tricksValid}),Project.rates.contains(fps),all.allSatisfy({$0.trail?.valid ?? true}),all.allSatisfy({$0.erased.count<=Erase.most && Set($0.erased.map{$0.id}).count==$0.erased.count && $0.erased.allSatisfy{$0.valid}}), Set(music.map{$0.path}).count==music.count, name?.count ?? 0<=120, Set(files.map{$0.id}).count==files.count,
             Set(files.map{$0.path}).count==files.count, length < 360000, ids.count == clips.count,
             Set(layers.map{$0.id}).count==layers.count,
             layers.allSatisfy({$0.at.isFinite && abs($0.at)<360000 && ($0.anchor.map(ids.contains) ?? true) && ($0.pane.map{$0.valid} ?? true)}),
@@ -310,7 +313,7 @@ struct Project:Codable,Equatable {
                 && $0.frames.allSatisfy{Slot.known($0.key) && $0.value.valid} && $0.fresh
                 && [$0.blend,$0.rush,$0.rushEnd,$0.rushX,$0.rushY].allSatisfy((0...1).contains)})
         else {throw Failure.message(tr("Nieobsługiwana wersja lub błędne dane projektu."))}
-        guard extras else {throw Failure.message(tr("Nieobsługiwana wersja lub błędne dane projektu."))}
+        guard extras,teamsValid else {throw Failure.message(tr("Nieobsługiwana wersja lub błędne dane projektu."))}
     }
     // Older versions would silently drop these edits, so they must refuse the file instead.
     var stamped:Project {
@@ -353,6 +356,8 @@ struct Project:Codable,Equatable {
         if tiled {p.version=19}
         // Haze, points of colour in time and evened brightness before 2.6.
         if scenic {p.version=20}
+        // Corrections shared by a group of clips.
+        if teamed {p.version=21}
         return p
     }
     func save(_ url:URL)throws {
@@ -368,10 +373,10 @@ struct Project:Codable,Equatable {
     func sameCuts(_ o:Project)->Bool {
         func bare(_ p:Project)->Project {
             var n=p;n.version=1;n.sources=nil;n.music=[];n.name=nil;n.titles=[];n.bars=[];n.marks=[];n.four=false;n.suit=false;n.past=[];n.taps=[];n.home=nil;if n.metro?.click != true {n.metro=nil}
-            func bare(_ c:Clip)->Clip {var b=c.calm;b.blend=c.blend;b.grade=Grade();b.gradeEnd=nil;b.shades=nil;b.even=false;b.frames=[:];b.trail=nil;b.frameFollows=false;b.spotFollows=false;b.ends=[:];b.steady=0;b.gyro=nil;b.looks=[];b.worn=nil;b.spots=c.spots.mapValues{_ in Placing(turn:1)};b.tricks=c.echo>0 ? [Trick(.echo,1)]:[];return b}
+            func bare(_ c:Clip)->Clip {var b=c.calm;b.blend=c.blend;b.grade=Grade();b.gradeEnd=nil;b.shades=nil;b.even=false;b.frames=[:];b.trail=nil;b.frameFollows=false;b.spotFollows=false;b.ends=[:];b.steady=0;b.gyro=nil;b.looks=[];b.worn=nil;b.team=nil;b.spots=c.spots.mapValues{_ in Placing(turn:1)};b.tricks=c.echo>0 ? [Trick(.echo,1)]:[];return b}
             for i in n.clips.indices {n.clips[i]=bare(n.clips[i])}
             for i in n.layers.indices {n.layers[i].clip=bare(n.layers[i].clip);n.layers[i].guide=false;n.layers[i].row=nil;n.layers[i].locked=false}
-            n.main.locked=false;n.chosen=nil;n.picks=[]
+            n.main.locked=false;n.chosen=nil;n.picks=[];n.teams=[]
             return n
         }
         return bare(self)==bare(o)
@@ -430,7 +435,7 @@ extension Project {
                   music:try c.decodeIfPresent([Clip].self,forKey:.music) ?? [],name:try c.decodeIfPresent(String.self,forKey:.name),
                   titles:try c.decodeIfPresent([Title].self,forKey:.titles) ?? [],marks:try c.decodeIfPresent([Marker].self,forKey:.marks) ?? [],fps:try c.decodeIfPresent(Int.self,forKey:.fps) ?? 30,
                   four:try c.decodeIfPresent(Bool.self,forKey:.four) ?? false,suit:try c.decodeIfPresent(Bool.self,forKey:.suit) ?? false,past:try c.decodeIfPresent([Past].self,forKey:.past) ?? [],
-                  taps:try c.decodeIfPresent([Tap].self,forKey:.taps) ?? [],metro:try c.decodeIfPresent(Metro.self,forKey:.metro),home:try c.decodeIfPresent(String.self,forKey:.home),bars:try c.decodeIfPresent([Bars].self,forKey:.bars) ?? [],main:try c.decodeIfPresent(MainTrack.self,forKey:.main) ?? MainTrack(),chosen:try c.decodeIfPresent(Fragment.self,forKey:.chosen),picks:(try? c.decodeIfPresent([Pick].self,forKey:.picks)) ?? [])
+                  taps:try c.decodeIfPresent([Tap].self,forKey:.taps) ?? [],metro:try c.decodeIfPresent(Metro.self,forKey:.metro),home:try c.decodeIfPresent(String.self,forKey:.home),bars:try c.decodeIfPresent([Bars].self,forKey:.bars) ?? [],main:try c.decodeIfPresent(MainTrack.self,forKey:.main) ?? MainTrack(),chosen:try c.decodeIfPresent(Fragment.self,forKey:.chosen),picks:(try? c.decodeIfPresent([Pick].self,forKey:.picks)) ?? [],teams:try c.decodeIfPresent([Team].self,forKey:.teams) ?? [])
     }
 }
 enum Cut {case first,last,split}

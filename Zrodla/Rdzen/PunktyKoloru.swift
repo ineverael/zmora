@@ -65,6 +65,8 @@ extension Clip {
 }
 extension Array {var nonempty:[Element]? {isEmpty ? nil:self}}
 extension Tint {
+    // The same change in every look.
+    func each(_ f:(Grade)->Grade)->Tint {Tint(from:f(from),to:to.map(f),mid:mid.map{Shade(at:$0.at,grade:f($0.grade))})}
     var looks:[Grade] {[from]+mid.map{$0.grade}+(to.map{[$0]} ?? [])}
     var valid:Bool {from.valid && (to.map{$0.valid && $0.matches(from)} ?? true) && Clip.valid(mid.isEmpty ? nil:mid,over:from,end:to)}
 }

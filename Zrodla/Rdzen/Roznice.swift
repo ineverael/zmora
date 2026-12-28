@@ -26,7 +26,7 @@ extension Change {
         case .title,.untitle,.join,.mark:return .text
         case .more(let x):
             switch x {
-            case .style,.keepStyle,.keepLook,.wearLook,.even:return .colour
+            case .shared,.style,.keepStyle,.keepLook,.wearLook,.even:return .colour
             case .frameEnd,.steady,.place,.turn,.lock,.fragment:return .frame
             case .wind,.duck,.guide,.metro,.song,.sound:return .sound
             case .swap,.replace,.erase,.unerase,.row:return .shots
@@ -90,7 +90,7 @@ extension Project {
                 let n = new.clips[k],a = max(0,min(c.length,c.moment(of:max(c.start,min(c.end,n.start))))),b = max(a,min(c.length,c.moment(of:max(c.start,min(c.end,n.end)))))
                 if a-edge>0.01 {add(.removed,.item(c.id),at+edge,at+a,"Wycięte "+Planned.seconds(a-edge))}
                 edge = b
-                var what = Planned.words(c.part(a,b),n,whole:here.count==1 && a<0.01 && c.length-b<0.01)
+                var what = Planned.words(c.part(a,b),n,whole:here.count==1 && a<0.01 && c.length-b<0.01)+painted(c,n,what:new)
                 if moved.contains(i) {what.insert("miejsce",at:0)}
                 if !what.isEmpty {add(.changed,.item(c.id),at+a,at+b,"Zmiana: "+what.joined(separator:", "))}
             }
@@ -108,7 +108,7 @@ extension Project {
             if new.clips.contains(where:{$0.id==l.clip.id}) {add(.changed,.item(l.id),at,at+c.length,"Zmiana: ścieżka");continue}
             let word = l.kind == .video ? "Przebitka":"Dźwięk"
             if let n = new.layers.first(where:{$0.id==l.id}) {
-                var what = Planned.words(l.clip,n.clip,whole:true)
+                var what = Planned.words(l.clip,n.clip,whole:true)+painted(l.clip,n.clip,what:new)
                 if abs(l.clip.start-n.clip.start)>0.002 || abs(l.clip.end-n.clip.end)>0.002 {what.append("długość")}
                 if l.duck != n.duck {what.append("ściszanie pod mową")};if l.guide != n.guide {what.append("tylko do montażu")}
                 if l.off != n.off || l.locked != n.locked || (n.row != nil && rows(l.kind)[l.id] != new.rows(n.kind)[n.id]) {what.append("ścieżka")}

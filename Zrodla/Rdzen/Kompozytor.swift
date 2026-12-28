@@ -312,6 +312,8 @@ struct ScopeData:Equatable {
     static let bins = 128, columns = 160, rows = 100
     var histogram = [[Float]](repeating:[Float](repeating:0,count:bins),count:3)
     var wave = [Float](repeating:0,count:columns*rows)   // row 0 is black level
+    var picture:Chart.Picture?                           // a chart that is ready to be shown, in place of the two above
+    init(_ p:Chart.Picture?) {picture = p}
     // Tightly packed RGBA rows.
     init(_ pixels:[UInt8],width:Int,height:Int) {
         guard width>0,height>0 else {return}
@@ -335,6 +337,9 @@ final class Scopes:@unchecked Sendable {
     private var last = Date.distantPast
     private var handler:((ScopeData)->Void)?
     private var owner:ObjectIdentifier?
+    private var kind = 0
+    // Which chart is on screen: the histogram and the waveform, 2 a parade, 3 a vectorscope. Only that one is worked out.
+    var chart:Int {get {lock.lock();defer{lock.unlock()};return kind} set {lock.lock();kind = newValue;last = .distantPast;lock.unlock()}}
     func listen(_ who:AnyObject,_ h:@escaping (ScopeData)->Void) {
         lock.lock();owner = ObjectIdentifier(who);handler = h;last = .distantPast;lock.unlock()
     }
@@ -346,14 +351,15 @@ final class Scopes:@unchecked Sendable {
     func offer(_ image:CIImage,_ frame:CGRect) {
         lock.lock()
         guard let handler,Date().timeIntervalSince(last)>0.08 else {lock.unlock();return}
-        last = Date();lock.unlock()
-        handler(Scopes.measure(image,frame))
+        last = Date();let kind = kind;lock.unlock()
+        handler(Scopes.measure(image,frame,chart:kind))
     }
-    static func measure(_ image:CIImage,_ frame:CGRect,context:CIContext = Renderer.gpu)->ScopeData {
+    static func measure(_ image:CIImage,_ frame:CGRect,context:CIContext = Renderer.gpu,chart:Int = 0)->ScopeData {
         let w = 320, h = 180
         var pixels = [UInt8](repeating:0,count:w*h*4)
         let small = image.transformed(by:CGAffineTransform(scaleX:Double(w)/frame.width,y:Double(h)/frame.height))
         context.render(small,toBitmap:&pixels,rowBytes:w*4,bounds:CGRect(x:0,y:0,width:w,height:h),format:.RGBA8,colorSpace:nil)
+        if chart>1 {return ScopeData(Chart.draw(chart,pixels,width:w,height:h))}
         return ScopeData(pixels,width:w,height:h)
     }
 }

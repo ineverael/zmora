@@ -51,6 +51,7 @@ extension Project {
     struct Piece:Equatable {
         var clips:[Clip] = []
         var layers:[(layer:Layer,at:Double)] = []
+        var teams:[Team] = []       // groups of colour that the copied clips belong to
         static func ==(a:Piece,b:Piece)->Bool {a.clips==b.clips && a.layers.map{$0.layer}==b.layers.map{$0.layer} && a.layers.map{$0.at}==b.layers.map{$0.at}}
         var count:Int {clips.count+layers.count}
     }
@@ -61,7 +62,7 @@ extension Project {
         var at:[UUID:Double] = [:],sum = 0.0
         for c in mine {at[c.id] = sum;sum += c.length}
         let loose = more.filter{l in l.anchor.map{at[$0]==nil} ?? true},first = mine.isEmpty ? loose.map(origin).min() ?? 0:offset(clips.firstIndex{$0.id==mine[0].id}!)
-        return Piece(clips:mine,layers:more.map{l in (l,(l.anchor.flatMap{at[$0]}).map{$0+l.at} ?? max(0,origin(l)-first))})
+        return Piece(clips:mine,layers:more.map{l in (l,(l.anchor.flatMap{at[$0]}).map{$0+l.at} ?? max(0,origin(l)-first))},teams:teams.filter{t in (mine+more.map{$0.clip}).contains{$0.team==t.id}})
     }
     // Clips go in at the nearest cut. Says what is new, so it can be selected.
     mutating func paste(_ x:Piece,at t:Double) throws->Set<UUID> {
@@ -82,6 +83,7 @@ extension Project {
             else {l.at = start+at}
             layers.append(l);new.insert(l.id)
         }
+        welcome(x.teams)
         try validate();return new
     }
     mutating func remove(_ ids:Set<UUID>) {

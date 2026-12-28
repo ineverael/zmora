@@ -84,9 +84,16 @@ import Metal
     // The place of the chosen clip on screen.
     var slot:Slot {Slot(format:project.format,pane:chosen?.pane)}
     // Colour under a moving slider, not yet in history.
-    @Published var draft:Grade?
+    @Published var draft:Grade? {didSet{if draft==nil,teamDraft != nil {teamDraft=nil}}}
     // The clip whose colour was copied.
     @Published var copied:Clip?
+    // The shared correction of a group: is it open, its colour under a moving dial, and its open tile.
+    @Published var onTeam=false {didSet{if onTeam,picking == .white {picking=nil}}}
+    @Published var teamDraft:Grade?
+    @Published var teamTile=Tile.white
+    // The clip that others are matched to, and what came of it.
+    @Published var modelClip:UUID?
+    @Published var matched:String?
     // Which look of a clip with changing colour the tools edit: 0 is the beginning, then its points and the end.
     @Published var stop=0
     @Published private(set) var luts=LutShelf()
@@ -100,7 +107,7 @@ import Metal
         if new.items != luts.items {luts=new}
     }
     // Chosen mask of the target. Nothing means the whole picture.
-    @Published var mask:Int?
+    @Published var mask:Int? {didSet{if mask != nil,onTeam {onTeam=false}}}
     @Published var shape=0          // the shape of that place whose settings are open
     @Published var tile=Tile.light  // the open tile of the whole picture
     @Published var reveal=false     // the chosen place alone in colour
@@ -297,7 +304,9 @@ import Metal
     }
     // free: another montage or its whole history, where a lock has no say.
     func update(_ p:Project,at i:Int,seek t:Double,free:Bool=false) {
+        var p=p;p.tidyTeams()
         guard !busy,p != project else {return}
+        if matched != nil {matched=nil}
         if !free,p.breaks(project) {draft=nil;draftFraming=nil;draftPlacing=nil;movie?.grades.set(project);redraw();alert=Project.shut;return}
         writing=nil
         undo = Array((undo+[project]).suffix(60));redo.removeAll()
@@ -317,7 +326,7 @@ import Metal
         if !picked.isEmpty {picked.formIntersection(p.clips.map{$0.id}+p.layers.map{$0.id}+p.titles.map{$0.id}+p.bars.map{$0.id})}
         sourceViewer.reconcile(p.library)
         if sameEdit {
-            let recolor=p.clips != project.clips || p.layers != project.layers || p.titles != project.titles || p.bars != project.bars
+            let recolor=p.clips != project.clips || p.layers != project.layers || p.titles != project.titles || p.bars != project.bars || p.teams != project.teams
             let library=p.library != project.library || p.music != project.music
             let calmer=p.steadying != project.steadying || p.seeking != project.seeking
             project=p;missing=p.missing;saveBackup()

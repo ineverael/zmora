@@ -65,6 +65,10 @@ Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami
 - Winieta, ziarno.
 - Wyostrzenie obrazu.
 - Histogram, przebieg, porównanie przed i po.
+- Parada RGB i wektoroskop z kreską naturalnej skóry.
+- Dopasowanie ujęć do wzoru: Zmora sama ustawia w innych biel, światło i nasycenie. Ujęcia zbyt inne zostawia i mówi dlaczego.
+- Grupy koloru: wspólna korekcja kilku ujęć. Jedna zmiana działa od razu we wszystkich.
+- Zakres skóry dla każdej karnacji, z podpowiedzią, czy ma naturalny odcień.
 - Nagrania LOG z iPhone'a: Apple Log i Apple Log 2.
 - Sześć stylów: Mroczny, Filmowy, Zachód słońca, Reklama, Mgła, Czarno-biały. Można zapisać własne.
 - Efekty: poświata, czerwona obwódka świateł, przebłyski, kurz, rozjechane kolory, kaseta.
@@ -100,6 +104,7 @@ na Twoim abonamencie Claude lub ChatGPT albo na własnym płatnym kluczu API.
 - „Wybierz najlepsze fragmenty i zrób 40 sekund na telefon”.
 - „Dopasuj cięcia do muzyki”.
 - „Wyrównaj kolory i zrób ciemny, filmowy wygląd”.
+- „Dopasuj ujęcia 2–6 do pierwszego” albo „Zrób z ujęć w lesie jedną grupę i ociepl ją”.
 - „Przyspiesz nudny fragment, a tu zwolnij”.
 - „Dodaj rozmycie w ujęciu 12”.
 - „Dodaj napis na początku”.

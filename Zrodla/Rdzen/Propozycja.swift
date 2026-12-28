@@ -201,6 +201,7 @@ struct Proposal:Identifiable {
     }
     init(title:String,reason:String,changes:[Change],reach:Reach) throws {
         guard !changes.isEmpty,changes.count<=200 else {throw Failure.message("Podaj od 1 do 200 zmian.")}
+        try Extra.clash(changes)
         let p=reach.project
         var n=p,lines:[String]=[],ops:[(item:Reach.Item,from:Double,to:Double,speed:Ramp?)]=[],rough=false,graded=Set<String>(),heard=Set<String>(),gone=Set<String>(),paced=Set<String>()
         var tunes:[(Reach.Film,Track)]=[]
@@ -628,7 +629,7 @@ struct Proposal:Identifiable {
         }
         guard gone.isDisjoint(with:heard),gone.isDisjoint(with:paced) else {throw Failure.message("Ten sam dźwięk jest w tej propozycji usuwany i zmieniany.")}
         names=Dictionary((added.map{$0.0}+tunes.map{$0.0}+filmed).map{($0.label,$0.clip.name)},uniquingKeysWith:{a,_ in a}).merging(known){a,_ in a}
-        self.keeps=keeps
+        self.keeps=keeps;n.tidyTeams()
         guard n != p || !keeps.isEmpty else {throw Failure.message("Te ustawienia już obowiązują. Nie ma czego zmieniać.")}
         guard !n.breaks(p) else {throw Failure.message("Ta propozycja zmienia coś na zablokowanej ścieżce. Pomiń te elementy albo poproś użytkownika, żeby kliknął kłódkę przy ścieżce.")}
         try n.validate()
