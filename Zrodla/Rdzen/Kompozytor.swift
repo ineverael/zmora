@@ -18,10 +18,11 @@ final class Step:NSObject,AVVideoCompositionInstructionProtocol {
         enum Source {case sdr,hdr,raw}      // raw: numbers of a log recording, untouched by the system
         var source = Source.sdr
         var ghosts:[CMPersistentTrackID] = []   // earlier frames for the echo, the newest first
+        var near:[CMPersistentTrackID] = []     // the recorded frame before and the one after, for taking noise out
         var calm = false                    // steadied already, in a file of its own
         var dense = 1                       // pictures made out of every recorded one
         struct Turn {let kind:Join.Kind;let start:Double;let length:Double}
-        var all:[CMPersistentTrackID] {tracks+ghosts+under.flatMap{$0.tracks+$0.ghosts}}
+        var all:[CMPersistentTrackID] {tracks+ghosts+near+under.flatMap{$0.tracks+$0.ghosts+$0.near}}
         var tracks:[CMPersistentTrackID] {[track]+later}
     }
     let timeRange:CMTimeRange
@@ -93,9 +94,14 @@ class Renderer:NSObject,AVVideoCompositing {
     }
     // Frames of one clip for one finished frame.
     struct Feed {
-        var now:[CVPixelBuffer],ghosts:[CVPixelBuffer] = []
+        var now:[CVPixelBuffer],ghosts:[CVPixelBuffer] = [],near:(CVPixelBuffer?,CVPixelBuffer?) = (nil,nil)
         init(_ all:[CVPixelBuffer]) {now = all}
-        init(_ p:Step.Picture,_ source:(CMPersistentTrackID)->CVPixelBuffer?) {now = p.tracks.compactMap(source);ghosts = p.ghosts.compactMap(source)}
+        init(_ p:Step.Picture,_ source:(CMPersistentTrackID)->CVPixelBuffer?) {now = p.tracks.compactMap(source);ghosts = p.ghosts.compactMap(source)
+            guard p.near.count==2,let b = source(p.track) else {return}
+            // When decoding is late, or time stands still, a neighbour may be the very same frame. It would only look like less noise.
+            func other(_ id:CMPersistentTrackID)->CVPixelBuffer? {source(id).flatMap{n in if let x = Reel.moment(n),let y = Reel.moment(b),abs(x-y)<0.002 {return nil};return n}}
+            near = (other(p.near[0]),other(p.near[1]))
+        }
         // Tells one decoded frame from another, also when its memory is used again.
         var stamp:Int {
             var h = Hasher()
@@ -176,12 +182,14 @@ class Renderer:NSObject,AVVideoCompositing {
         let part = (t-p.start)/p.length,glide = step.grades.glide(p.clip)
         // With a gyroscope every frame is put right first, for the moment in which it was recorded. All the rest sees a calm recording.
         func moment(_ b:CVPixelBuffer?,_ g:Glide)->Double {g.shown(b.flatMap(Reel.moment) ?? g.clip.source(at:min(1,max(0,part))*g.clip.length),dense:p.dense)}
-        func calm(_ b:CVPixelBuffer)->CIImage {
-            let i = CIImage(cvPixelBuffer:b,options:[.colorSpace:NSNull()]);if p.calm {return i};return glide.map{$0.draw(i,moment(b,$0),cpu:step.cpu)} ?? i
+        let compare = step.preview ? step.grades.compare : .graded,power = compare == .original ? Quiet.Power():step.grades.quiet(p.clip,part)
+        // Noise goes first, from the frame as it was recorded.
+        func calm(_ b:CVPixelBuffer,_ power:Quiet.Power,_ near:(CVPixelBuffer?,CVPixelBuffer?) = (nil,nil))->CIImage {
+            let i = power.none ? CIImage(cvPixelBuffer:b,options:[.colorSpace:NSNull()]):Quiet.frame(b,near,power,size:p.size,preview:step.preview,cpu:step.cpu);if p.calm {return i};return glide.map{$0.draw(i,moment(b,$0),cpu:step.cpu)} ?? i
         }
         // A group of photos is drawn from the photos themselves and goes on like any other picture.
         let group = step.grades.show(p.clip,t-p.start).map{s,at in ShowArt(show:s,frame:frame.size,white:step.white,hdr:step.grades.hdr,cpu:step.cpu).draw(at)}
-        let sources = buffers.now.map(calm)
+        let sources = buffers.now.enumerated().map{calm($1,power,$0==0 ? buffers.near:(nil,nil))}
         guard let source = sources.first else {return clear ? CIImage.empty():black}
         let e = source.extent
         let rect = CGRect(origin:.zero,size:p.size).applying(p.transform)
@@ -202,11 +210,10 @@ class Renderer:NSObject,AVVideoCompositing {
         let edge = whole.integral.intersection(rush.map{$0.reach(shown,frame)} ?? frame)
         func laid(_ i:CIImage)->CIImage {(fit.isIdentity ? i:i.clampedToExtent().transformed(by:fit)).cropped(to:edge)}
         var placed = group ?? Blend.mean(sources.map(laid))
-        let compare = step.preview ? step.grades.compare : .graded
         let tricks = compare == .graded ? step.grades.tricks(p.clip,t-p.start):[]
         if let echo = tricks.first(where:{$0.kind == .echo}),!buffers.ghosts.isEmpty {
             // Older frames lie deeper and show through the newer ones.
-            let old = buffers.ghosts.reversed().map{laid(calm($0))}
+            let old = buffers.ghosts.reversed().map{laid(calm($0,power))}
             placed = TrickArt.mix(old.dropFirst().reduce(old[0]){TrickArt.mix($0,$1,0.55)},placed,1-0.62*echo.power).cropped(to:edge)
         }
         func finish(_ i:CIImage)->CIImage {rush.map{$0.draw(i,shown,frame)} ?? i}
@@ -221,6 +228,14 @@ class Renderer:NSObject,AVVideoCompositing {
             // The light goes first, so whoever asks has both when it is done.
             q.light?(step.grades.lights(p.clip,p.source,all));q.done(step.grades.eyes(p.clip,p.source,all))
         }
+        // In a preview cut in half the left side is the recording, with its noise.
+        func halves(_ right:CIImage)->CIImage {
+            // The quiet picture may be smaller than the recording.
+            func rough(_ i:CIImage)->CIImage {laid(i.extent.size==e.size ? i:i.clampedToExtent().transformed(by:CGAffineTransform(scaleX:e.width/i.extent.width,y:e.height/i.extent.height)).cropped(to:e))}
+            let left = CGRect(x:0,y:0,width:frame.midX-1,height:frame.height),was = power.none || group != nil ? placed:Blend.mean(buffers.now.map{calm($0,Quiet.Power())}.map(rough))
+            return finish(was).cropped(to:left).composited(over:right.cropped(to:CGRect(x:frame.midX+1,y:0,width:frame.width,height:frame.height)))
+        }
+        if look.empty,!power.none,compare == .split {image = halves(image)}
         if !look.empty {
             func one(_ i:CIImage,_ cube:Data?)->CIImage {cube.map{i.applyingFilter("CIColorCube",parameters:["inputCubeDimension":Grader.size,"inputCubeData":$0])} ?? i}
             func colour(_ i:CIImage,_ p:GradeTable.Paint)->CIImage {
@@ -291,8 +306,7 @@ class Renderer:NSObject,AVVideoCompositing {
                 graded = look.plain ? m:graded.applyingFilter("CIBlendWithRedMask",parameters:["inputBackgroundImage":graded.applyingFilter("CIColorMatrix",parameters:["inputRVector":v,"inputGVector":v,"inputBVector":v]),"inputMaskImage":m])
             }
             if compare == .split {
-                let left = CGRect(x:0,y:0,width:frame.midX-1,height:frame.height)
-                image = finish(placed).cropped(to:left).composited(over:graded.cropped(to:CGRect(x:frame.midX+1,y:0,width:frame.width,height:frame.height)))
+                image = halves(graded)
             } else {image = graded}
         }
         if !tricks.isEmpty {

@@ -5,7 +5,7 @@ enum Tile:String,Codable,CaseIterable {
     // The words are written in projects and used by the assistant.
     case source = "nagranie",white = "biel",light = "swiatlo",colours = "barwy",look = "wyglad"
     var title:String {["Nagranie","Biel","Światło","Barwy","Wygląd"][Tile.allCases.firstIndex(of:self)!]}
-    static let numbers:[Tile:[WritableKeyPath<Grade,Double>]] = [.white:[\.temperature,\.tint],.light:[\.exposure,\.contrast,\.highlights,\.shadows,\.haze],.colours:[\.saturation],.look:[\.vignette,\.grain,\.sharp]]
+    static let numbers:[Tile:[WritableKeyPath<Grade,Double>]] = [.source:[\.quiet,\.quietColour],.white:[\.temperature,\.tint],.light:[\.exposure,\.contrast,\.highlights,\.shadows,\.haze],.colours:[\.saturation],.look:[\.vignette,\.grain,\.sharp]]
     // Which step a number belongs to.
     static func of(_ k:WritableKeyPath<Grade,Double>)->Tile {
         if k == \.lutAmount || k == \.vignetteSize || k == \.grainSize {return .look}
@@ -66,6 +66,7 @@ extension Grade {
     }
     // Written with something that versions before 2.5 do not know.
     var recent:Bool {order != nil || off != nil || masks.count>4 || masks.contains{$0.recent}}
+    var noisy:Bool {quiet>0 || quietColour>0}
     var hazy:Bool {haze != 0 || masks.contains{$0.grade.haze != 0}}
     // Parts of the newer order: the whole picture before the places, and what lies over them.
     var body:Grade {var g = plain;g.lut = nil;g.lutAmount = 1;return g}
@@ -74,7 +75,17 @@ extension Grade {
 extension Clip {
     var seeksPerson:Bool {show==nil && grades.contains{$0.masks.contains{$0.seeksPerson && !$0.off}}}
 }
+extension Clip {
+    // Noise is really taken out somewhere in this clip. Photos shown together have no recording.
+    var quieted:Bool {show==nil && grades.contains{$0.works(.source) && $0.noisy}}
+}
 extension Project {
+    // Written with noise taken out, also in versions of colour and in the history.
+    var hushed:Bool {
+        func on(_ c:Clip)->Bool {c.grades.contains{$0.noisy} || c.looks.contains{l in l.tint.looks.contains{$0.noisy}}}
+        func on(_ p:Project)->Bool {(p.clips+p.library+p.layers.map{$0.clip}).contains(where:on)}
+        return on(self) || past.contains{on($0.was)}
+    }
     var tiled:Bool {
         func on(_ p:Project)->Bool {(p.clips+p.library+p.layers.map{$0.clip}).contains{$0.grade.recent || $0.gradeEnd?.recent==true || $0.looks.contains{$0.from.recent || $0.to?.recent==true}}}
         return on(self) || past.contains{on($0.was)}

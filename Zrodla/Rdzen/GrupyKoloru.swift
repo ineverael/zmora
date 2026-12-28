@@ -10,7 +10,7 @@ struct Team:Codable,Hashable,Identifiable {
     var grade = Grade()
     var off = false         // keeps its settings, but changes no clip
     var valid:Bool {
-        !name.isEmpty && name.count<=60 && grade.valid && grade.masks.isEmpty && grade.order==nil && !grade.log && grade.haze==0 && grade.lut==nil && Polish(grade).empty
+        !name.isEmpty && name.count<=60 && grade.valid && grade.masks.isEmpty && grade.order==nil && !grade.log && grade.haze==0 && !grade.noisy && grade.lut==nil && Polish(grade).empty
             && (grade.off ?? []).allSatisfy(Team.tiles.contains)
     }
     // What is really drawn over a clip. Nothing when the group changes nothing.
@@ -19,7 +19,7 @@ struct Team:Codable,Hashable,Identifiable {
 extension Grade {
     // The part of a correction that a group can take.
     var sharable:Grade {
-        var g = plain;g.profile = nil;g.inputLut = nil;g.lut = nil;g.lutAmount = 1;g.haze = 0
+        var g = plain;g.profile = nil;g.inputLut = nil;g.lut = nil;g.lutAmount = 1;g.haze = 0;g.quiet = 0;g.quietColour = 0
         for t in Team.tiles where !works(t) {g.turn(t,false)}
         return g
     }

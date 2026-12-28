@@ -99,19 +99,19 @@ struct Movie {
         let end = track.segments.isEmpty ? CMTime.zero : track.timeRange.end
         if t > end {track.insertEmptyTimeRange(CMTimeRange(start:end,end:t))}
     }
-    private static func lay(_ c:Clip,_ source:AVAssetTrack,_ range:CMTimeRange,on track:AVMutableCompositionTrack,at:CMTime,lasting:CMTime,fill:Bool) throws {
+    private static func lay(_ c:Clip,_ source:AVAssetTrack,_ range:CMTimeRange,on track:AVMutableCompositionTrack,at:CMTime,lasting:CMTime,fill:Bool,shift:Double = 0) throws {
         // Sound loses short taps where its pieces meet, so it gets longer ones, as long as it stays within 0.02 s of the picture.
         let slope = max(0.0001,c.steepest)
         let step = fill ? 0.1 : min(0.5,max(0.1,(0.16*c.slowest/slope).squareRoot()))
         let steps = c.constant ? 1 : min(400,max(2,Int((c.length/step).rounded(.up))))
         func out(_ k:Int)->CMTime {k==steps ? at+lasting : at+time(lasting.seconds*Double(k)/Double(steps))}
-        func from(_ k:Int)->CMTime {k==0 ? time(c.start) : (k==steps ? time(c.end) : time(c.source(at:c.length*Double(k)/Double(steps))))}
+        func from(_ k:Int)->CMTime {k==0 ? time(c.start+shift) : (k==steps ? time(c.end+shift) : time(c.source(at:c.length*Double(k)/Double(steps))+shift))}
         for k in 0..<steps {
             let want = CMTimeRange(start:from(k),end:from(k+1))
             let piece = CMTimeRangeGetIntersection(want,otherRange:range)
             guard piece.duration.seconds > 0 else {continue}
             var start = out(k), lasts = out(k+1)-out(k)
-            if !fill && piece != want {
+            if (!fill || shift != 0) && piece != want {
                 let ratio = lasts.seconds/want.duration.seconds
                 if c.speed==1 && c.constant {start = start+(piece.start-want.start);lasts = piece.duration}
                 else {start = start+time((piece.start-want.start).seconds*ratio);lasts = time(piece.duration.seconds*ratio)}
@@ -217,8 +217,20 @@ struct Movie {
                 return l.track.trackID
             }
         }
+        // Taking noise out reads the recorded frame before and the one after, also from outside the clip. Where the recording ends there is none.
+        func near(_ c:Clip,_ source:AVAssetTrack,_ range:CMTimeRange,_ m:Media,at:CMTime,lasting:CMTime,before:CMTime = .zero,after:CMTime = .zero) throws->[CMPersistentTrackID] {
+            guard c.quieted,m.fps>=1 else {return []}
+            return try [-1/m.fps,1/m.fps].map{d in
+                let l = try lane(.video,&more,at:at-before)
+                if before.seconds>0 {try tail(c,source,range,on:l.track,at:at-before,lasting:before,head:true,freeze:true,shift:d)}
+                try lay(c,source,range,on:l.track,at:at,lasting:lasting,fill:true,shift:d)
+                if after.seconds>0 {try tail(c,source,range,on:l.track,at:at+lasting,lasting:after,head:false,freeze:true,shift:d)}
+                l.end = at+lasting+after
+                return l.track.trackID
+            }
+        }
         // The clip goes on past its edges for a dissolve. Where the recording ends, its last frame stands.
-        func tail(_ c:Clip,_ source:AVAssetTrack,_ range:CMTimeRange,on track:AVMutableCompositionTrack,at:CMTime,lasting:CMTime,head:Bool,freeze:Bool) throws {
+        func tail(_ c:Clip,_ source:AVAssetTrack,_ range:CMTimeRange,on track:AVMutableCompositionTrack,at:CMTime,lasting:CMTime,head:Bool,freeze:Bool,shift:Double = 0) throws {
             let v = head ? c.speed:c.speedEnd,need = lasting.seconds*v
             let room = max(0,head ? c.start-range.start.seconds:range.end.seconds-c.end)
             // Leftovers shorter than a frame join the moving part.
@@ -229,10 +241,10 @@ struct Movie {
             func put() throws {
                 guard use>0,moving.seconds>0.001 else {return}
                 var p = c;p.start = head ? c.start-use:c.end;p.end = head ? c.start:c.end+use;p.steadyPace(v,v)
-                try lay(p,source,range,on:track,at:live,lasting:moving,fill:freeze)
+                try lay(p,source,range,on:track,at:live,lasting:moving,fill:freeze,shift:shift)
             }
             func hold() throws {
-                guard freeze,still.seconds>0.001 else {return}
+                guard freeze,shift==0,still.seconds>0.001 else {return}
                 let edge = head ? max(range.start.seconds,c.start-use):min(range.end.seconds,c.end+use)-1.0/30
                 pad(track,to:stand)
                 let r = CMTimeRange(start:time(max(range.start.seconds,edge)),duration:time(1.0/30))
@@ -308,7 +320,7 @@ struct Movie {
             l.end = cursor+lasting+after
             let later = try smear(c,track,range,m,rate,at:cursor,lasting:lasting)
             var now = Step.Picture(track:l.track.trackID,later:later,clip:c.id,size:m.size,transform:m.transform,start:cursor.seconds,length:lasting.seconds)
-            now.calm = calm[c.id] != nil;now.source = source;now.ghosts = try ghosts(c,track,range,at:cursor,lasting:lasting);now.dense = m.fps>0 ? max(1,Int((rate/m.fps).rounded())):1
+            now.calm = calm[c.id] != nil;now.source = source;now.ghosts = try ghosts(c,track,range,at:cursor,lasting:lasting);now.near = try near(c,track,range,m,at:cursor,lasting:lasting,before:before,after:after);now.dense = m.fps>0 ? max(1,Int((rate/m.fps).rounded())):1
             if let into,let old = previous {
                 let h = time(into.length/2),a = cursor-h,b = cursor+h
                 var x = now;x.turn = Step.Picture.Turn(kind:into.kind,start:a.seconds,length:(b-a).seconds)
@@ -339,7 +351,7 @@ struct Movie {
                 let later = try smear(c,track,range,m,rate,at:start,lasting:lasting)
                 // The strength runs over the whole overlay, also over a part hidden before the start of the film.
                 var top = Step.Picture(track:l.track.trackID,later:later,clip:c.id,size:m.size,transform:m.transform,start:project.origin(layer),length:layer.clip.length,pane:layer.pane)
-                top.calm = calm[c.id] != nil;top.source = source;top.ghosts = try ghosts(c,track,range,at:start,lasting:lasting);top.dense = m.fps>0 ? max(1,Int((rate/m.fps).rounded())):1
+                top.calm = calm[c.id] != nil;top.source = source;top.ghosts = try ghosts(c,track,range,at:start,lasting:lasting);top.near = try near(c,track,range,m,at:start,lasting:lasting);top.dense = m.fps>0 ? max(1,Int((rate/m.fps).rounded())):1
                 tops.append((CMTimeRange(start:start,duration:lasting),top,layer))
             }
             try await hear(c,at:start,lasting:lasting,duck:layer.duck)

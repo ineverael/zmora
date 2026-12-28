@@ -9,7 +9,7 @@ struct Tint:Equatable {
     var mid:[Shade] = []    // by moments of the recording
 }
 extension Grade {
-    static let numbers:[WritableKeyPath<Grade,Double>] = [\.exposure,\.temperature,\.tint,\.contrast,\.highlights,\.shadows,\.saturation,\.lutAmount,\.vignette,\.vignetteSize,\.grain,\.grainSize,\.sharp,\.haze]
+    static let numbers:[WritableKeyPath<Grade,Double>] = [\.exposure,\.temperature,\.tint,\.contrast,\.highlights,\.shadows,\.saturation,\.lutAmount,\.vignette,\.vignetteSize,\.grain,\.grainSize,\.sharp,\.haze,\.quiet,\.quietColour]
     // Both ends must be able to blend: one LUT and the same masks, which may move.
     func matches(_ o:Grade)->Bool {
         lut==o.lut && profile==o.profile && inputLut==o.inputLut && order==o.order && off==o.off && masks.count==o.masks.count && zip(masks,o.masks).allSatisfy{$0.matches($1)}

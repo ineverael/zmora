@@ -45,12 +45,17 @@ struct Grade:Codable,Hashable {
     var off:[Tile]?         // steps switched off, which keep their settings
     var clearing:Double?    // how much haze is taken out, 0...1. Nothing is written when there is none
     var haze:Double {get {clearing ?? 0} set {clearing = newValue==0 ? nil:newValue}}
+    // Noise taken out of the recording before everything else, 0...1: grain of brightness and patches of colour. Written like haze.
+    var cleanLight:Double?
+    var cleanColour:Double?
+    var quiet:Double {get {cleanLight ?? 0} set {cleanLight = newValue==0 ? nil:newValue}}
+    var quietColour:Double {get {cleanColour ?? 0} set {cleanColour = newValue==0 ? nil:newValue}}
     var valid:Bool {
         let one = [temperature,tint,contrast,highlights,shadows,saturation]
         let wheels = [lift,gamma,gain].flatMap{[$0.x,$0.y,$0.level]}
         return (-6...6).contains(exposure) && (one+wheels).allSatisfy{(-1...1).contains($0)} && (0...1).contains(lutAmount)
             && (bands.isEmpty || bands.count==8) && bands.allSatisfy{(-1...1).contains($0.hue) && (-1...1).contains($0.saturation) && (-1...1).contains($0.light)}
-            && (-1...1).contains(vignette) && [vignetteSize,grain,grainSize,sharp,haze].allSatisfy{(0...1).contains($0)}
+            && (-1...1).contains(vignette) && [vignetteSize,grain,grainSize,sharp,haze,quiet,quietColour].allSatisfy{(0...1).contains($0)}
             && !(profile != nil && inputLut != nil) && masks.count<=Mask.most && shapes<=Mask.shapes && masks.allSatisfy{$0.valid} && (off.map{!$0.isEmpty && Set($0).count==$0.count} ?? true)
             && [master,red,green,blue].allSatisfy{$0.count<=Grade.mostDots && $0.allSatisfy{(0...1).contains($0.x) && (0...1).contains($0.y)}}
     }
@@ -75,6 +80,7 @@ extension Grade {
         sharp = try c.decodeIfPresent(Double.self,forKey:.sharp) ?? 0
         order = try c.decodeIfPresent(Order.self,forKey:.order);off = try c.decodeIfPresent([Tile].self,forKey:.off)
         clearing = try c.decodeIfPresent(Double.self,forKey:.clearing)
+        cleanLight = try c.decodeIfPresent(Double.self,forKey:.cleanLight);cleanColour = try c.decodeIfPresent(Double.self,forKey:.cleanColour)
     }
 }
 struct Curve {
@@ -369,6 +375,7 @@ final class GradeTable:@unchecked Sendable {
         let glides=Dictionary((project.clips.map{($0,project.beyond($0))}+project.layers.filter{$0.kind == .video}.map{($0.clip,(0,0))}).compactMap{c,b in GyroShelf.shared.glide(c,beyond:b).map{(c.id,$0)}},uniquingKeysWith:{a,_ in a})
         let evens=Dictionary((project.clips+project.layers.filter{$0.kind == .video}.map{$0.clip}).compactMap{c in PrepShelf.shared.even(c).map{(c.id,$0)}},uniquingKeysWith:{a,_ in a})
         let hazy=(project.clips+project.layers.map{$0.clip}).contains{$0.grades.contains{$0.hazy}}
+        if (project.clips+project.layers.map{$0.clip}).contains(where:{$0.quieted}) {DispatchQueue.global(qos:.userInitiated).async{Quiet.warm()}}
         if hazy || !evens.isEmpty {DispatchQueue.global(qos:.userInitiated).async{if hazy {Clearing.warm()};if !evens.isEmpty {Lamp.warm()}}}
         lock.lock();defer{lock.unlock()}
         changes&+=1
@@ -414,6 +421,14 @@ final class GradeTable:@unchecked Sendable {
         // The steadied picture has the object in another place.
         if let spot {p=spot} else if let warp {let q=CGPoint(x:p.x*picture.width,y:p.y*picture.height).applying(warp);p=CGPoint(x:q.x/picture.width,y:q.y/picture.height)}
         return v.centred(p,picture,frame)
+    }
+    // Noise to be taken out at a part of the clip's time.
+    func quiet(_ id:UUID,_ part:Double)->Quiet.Power {
+        lock.lock();let stops=tints[id] ?? [];lock.unlock()
+        guard stops.contains(where:{$0.grade.noisy}) else {return Quiet.Power()}
+        let at=min(1,max(0,part)),k=max(0,min(stops.count-2,stops.lastIndex{$0.part<=at} ?? 0)),a=stops[k],b=stops[min(stops.count-1,k+1)]
+        let t=b.part>a.part ? min(1,max(0,(at-a.part)/(b.part-a.part))):0
+        return Quiet.Power(light:a.grade.quiet+(b.grade.quiet-a.grade.quiet)*t,colour:a.grade.quietColour+(b.grade.quietColour-a.grade.quietColour)*t)
     }
     // Two cubes and how far the picture is from the first to the second. One cube when colour stands still.
     struct Paint {
@@ -521,7 +536,7 @@ final class GradeTable:@unchecked Sendable {
 }
 extension Grade {
     // Only what one cube can hold.
-    var plain:Grade {var g=self;g.masks=[];g.order=nil;g.off=nil;g.clearing=nil;g.vignette=0;g.vignetteSize=0.5;g.grain=0;g.grainSize=0.3;g.sharp=0;return g}
+    var plain:Grade {var g=self;g.masks=[];g.order=nil;g.off=nil;g.clearing=nil;g.cleanLight=nil;g.cleanColour=nil;g.vignette=0;g.vignetteSize=0.5;g.grain=0;g.grainSize=0.3;g.sharp=0;return g}
     // A log recording with masks: first its light, then the masks, then the rest.
     // A table gives an ordinary picture, whose light is corrected with the rest, as in every other clip.
     var log:Bool {profile != nil || inputLut != nil}
