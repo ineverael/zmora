@@ -149,9 +149,22 @@ extension Studio {
 struct DriftTools:View {
     @ObservedObject var s:Studio
     let clip:Clip
-    var body:some View {
+    @ViewBuilder var body:some View {
+        if let g=clip.show {
+            VStack(alignment:.leading,spacing:6) {
+                Text(tr("Grupa zdjęć: \(g.photos.count)")).font(.small).foregroundColor(.faint)
+                LazyVGrid(columns:[GridItem(.adaptive(minimum:96),spacing:4)],spacing:4) {
+                    ForEach(Show.Kind.allCases,id:\.self){k in
+                        Button{s.change{$0.show?.kind=k}} label:{Text(trName(k.title)).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth:.infinity)}
+                            .buttonStyle(KeyStyle(tone:g.kind==k ? .steel:.plain)).controlSize(.small).accessibilityAddTraits(g.kind==k ? .isSelected:[])
+                    }
+                }
+            }.disabled(!s.ready)
+        } else {single}
+    }
+    private var single:some View {
         let (d,p)=clip.drifting(s.slot),pick=Binding(get:{d},set:{s.drift($0,p)})
-        VStack(alignment:.leading,spacing:6) {
+        return VStack(alignment:.leading,spacing:6) {
             Text(tr("Ruch zdjęcia")).font(.small).foregroundColor(.faint)
             Segments(pick,[Drift.none,.closer,.away].map{($0,trName($0.rawValue))}).controlSize(.small)
             Segments(pick,[Drift.left,.right,.up,.down].map{($0,trName($0.rawValue))}).controlSize(.small)

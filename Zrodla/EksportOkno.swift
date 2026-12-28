@@ -21,6 +21,7 @@ struct ExportSheet:View {
     @State private var checkup:Checkup?
     @State private var checking:Double?=0
     @State private var unchecked:String?
+    private var guided:Bool {s.project.layers.contains{$0.guide && !$0.off}}
     private var f:Format {s.project.format}
     private var d:Delivery {s.delivery}
     private var own:Bool {d.preset == .own}
@@ -63,6 +64,7 @@ struct ExportSheet:View {
                     Toggle(tr("Równa głośność, jak na Instagramie i YouTube"),isOn:$s.delivery.even).help(tr("Ustawia głośność całego filmu na około −14 LUFS. Montaż i oryginały zostają bez zmian."))
                     if let t=loudness {Text(t).font(.small.monospacedDigit()).foregroundColor(.faint).padding(.leading,2)}
                 }
+                if guided {Toggle(tr("Muzyka z montażu"),isOn:$s.exportGuide).help(tr("Dodaje do pliku także dźwięki oznaczone „Tylko do montażu”"))}
                 review
                 Toggle(tr("Dodaj też do Zdjęć"),isOn:$s.exportToPhotos)
                 HStack {
@@ -83,15 +85,16 @@ struct ExportSheet:View {
             // A film enlarged only by 4K has a remark of its own.
             quick=await Checkup.quick(s.project,d.large && widest>1200 ? d.size(f):f.size)
         }
-        .task(id:s.exporting==nil) {
+        .task(id:"\(s.exporting==nil)|\(s.exportGuide && guided)") {
             // Writing needs the whole computer, so the check gives way.
-            guard s.exporting==nil,checkup==nil else {return}
+            guard s.exporting==nil else {return}
+            checkup=nil
             checking=0;unchecked=nil
             do {
-                let p=s.project,m=try await Movie.make(p,proxies:s.useProxy ? s.proxies.store.map(p.used):[:],cpu:s.cpu,smooth:s.smoothStore)
+                let p=s.exportGuide ? s.project.tuned:s.project,m=try await Movie.make(p,proxies:s.useProxy ? s.proxies.store.map(p.used):[:],cpu:s.cpu,smooth:s.smoothStore)
                 checkup=try await Checkup.run(p,m){x in Task {@MainActor in if let c=checking {checking=max(c,x)}}}
             } catch {if !Task.isCancelled {unchecked=error.localizedDescription}}
-            checking=nil
+            if !Task.isCancelled {checking=nil}
         }
     }
     // The whole film or only a part of it. The part is kept with the project.
@@ -191,7 +194,7 @@ extension Studio {
     }
     func export(to url:URL,add:((URL) async throws->Void)?) {
         guard ready,!busy else {return}
-        let p=project,d=delivery,cpu=cpu
+        let p=exportGuide ? project.tuned:project,d=delivery,cpu=cpu
         smoothTask?.cancel();smoothing=nil
         let store=smoothStore
         exportStage="Zapisuję film";busy=true;exporting=0;exportStarted=Date();note=tr("Eksportuję ")+url.lastPathComponent

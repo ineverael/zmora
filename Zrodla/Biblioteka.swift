@@ -466,7 +466,8 @@ struct Strip:View {
         let count=max(1,min(60,Int((width/(height*16/9)).rounded(.up))))
         HStack(spacing:0){
             ForEach(0..<count,id:\.self){i in
-                Tile(path:clip.path,at:clip.source(at:min(clip.length*0.98,clip.length*(Double(i)+0.1)/Double(count))))
+                let at=clip.source(at:min(clip.length*0.98,clip.length*(Double(i)+0.1)/Double(count)))
+                Tile(path:clip.show?.photo(at) ?? clip.path,at:clip.show==nil ? at:Still.middle)
                     .frame(width:width/Double(count),height:height).clipped()
             }
         }.frame(width:width,height:height,alignment:.leading).allowsHitTesting(false)

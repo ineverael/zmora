@@ -85,14 +85,15 @@ struct Segments<T:Hashable>:View {
     @Binding var selection:T
     let items:[(T,String)]
     @Environment(\.controlSize) private var size
-    init(_ s:Binding<T>,_ i:[(T,String)]){_selection=s;items=i}
+    var widest=118.0
+    init(_ s:Binding<T>,_ i:[(T,String)],widest:Double=118){_selection=s;items=i;self.widest=widest}
     var body:some View {
         HStack(spacing:4) {
             ForEach(items,id:\.0){v,name in
                 Button{selection=v} label:{Text(name).frame(maxWidth:.infinity)}
                     .buttonStyle(KeyStyle(tone:v==selection ? (size == .small ? .steel:.copper):.plain)).accessibilityAddTraits(v==selection ? .isSelected:[])
             }
-        }.frame(maxWidth:Double(items.count)*118)
+        }.frame(maxWidth:Double(items.count)*widest)
     }
 }
 // A thin fader. Clicking anywhere moves it there.

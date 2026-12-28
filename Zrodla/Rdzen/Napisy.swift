@@ -14,6 +14,13 @@ struct Title:Identifiable,Codable,Equatable {
         var word:String {["gora","srodek","dol"][Place.allCases.firstIndex(of:self)!]}
         var title:String {[tr("Góra"),tr("Środek"),tr("Dół")][Place.allCases.firstIndex(of:self)!]}
     }
+    // How the text comes in. It always ends in its usual place.
+    enum Move:String,Codable,CaseIterable {case rise,side,pop,stamp,type,words
+        var word:String {["z_dolu","z_boku","wyskok","stempel","pisanie","slowa"][Move.allCases.firstIndex(of:self)!]}
+        var title:String {[tr("Z dołu"),tr("Z boku"),tr("Wyskok"),tr("Stempel"),tr("Pisanie"),tr("Słowa")][Move.allCases.firstIndex(of:self)!]}
+    }
+    // The name for the assistant, the PostScript name and the name for people. All are on the iPhone and on the Mac and have Polish letters.
+    static let fonts:[(word:String,face:String?,title:String)] = [("zwykla",nil,"Zwykła"),("avenir","AvenirNext-Bold","Avenir"),("impact","Impact","Impact"),("waska","DINCondensed-Bold","Wąska"),("futura","Futura-CondensedExtraBold","Futura"),("georgia","Georgia-Bold","Georgia"),("didot","Didot-Bold","Didot"),("maszyna","AmericanTypewriter-Bold","Maszyna"),("pisak","MarkerFelt-Wide","Pisak"),("notatka","Noteworthy-Bold","Notatka"),("odreczna","SnellRoundhand-Bold","Odręczna")]
     var id = UUID()
     var text:String
     var pin:Pin
@@ -26,6 +33,7 @@ struct Title:Identifiable,Codable,Equatable {
     // Set on the phone. Older programs do not know them and use the place and the usual font.
     var spotX:Double?,spotY:Double?     // the middle of the text as a part of the frame, from the top left corner
     var font:String?                    // PostScript name, nil is the font of the system
+    var move:Move?                      // nil stands still
     var behind = false      // a person in the picture covers it
     static let most = 300
     var valid:Bool {!text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && text.count<=Title.most && pin.src.isFinite && (0.2...3600).contains(length) && (0.5...2).contains(size) && [spotX,spotY].allSatisfy{$0.map{(0...1).contains($0)} ?? true}}
@@ -36,7 +44,7 @@ extension Title {
         let c = try decoder.container(keyedBy:CodingKeys.self)
         self.init(id:try c.decode(UUID.self,forKey:.id),text:try c.decode(String.self,forKey:.text),pin:try c.decode(Pin.self,forKey:.pin),length:try c.decode(Double.self,forKey:.length),
                   look:try c.decode(Look.self,forKey:.look),place:try c.decode(Place.self,forKey:.place),size:try c.decode(Double.self,forKey:.size),gold:try c.decode(Bool.self,forKey:.gold),
-                  soft:try c.decode(Bool.self,forKey:.soft),spotX:try c.decodeIfPresent(Double.self,forKey:.spotX),spotY:try c.decodeIfPresent(Double.self,forKey:.spotY),font:try c.decodeIfPresent(String.self,forKey:.font),behind:try c.decodeIfPresent(Bool.self,forKey:.behind) ?? false)
+                  soft:try c.decode(Bool.self,forKey:.soft),spotX:try c.decodeIfPresent(Double.self,forKey:.spotX),spotY:try c.decodeIfPresent(Double.self,forKey:.spotY),font:try c.decodeIfPresent(String.self,forKey:.font),move:(try? c.decodeIfPresent(Move.self,forKey:.move)) ?? nil,behind:try c.decodeIfPresent(Bool.self,forKey:.behind) ?? false)
     }
 }
 struct Marker:Identifiable,Codable,Equatable {
@@ -119,13 +127,13 @@ enum Subtitles {
 // Finished pictures of titles. The same drawing for every size of the film.
 final class TitleArt:@unchecked Sendable {
     static let shared = TitleArt()
-    private struct Key:Hashable {let text:String,look:String,place:String,x:Double?,y:Double?,font:String?,size:Double,gold:Bool,w:Int,h:Int,clear:Double}
+    private struct Key:Hashable {let text:String,look:String,place:String,x:Double?,y:Double?,font:String?,size:Double,gold:Bool,w:Int,h:Int,clear:Double,first:Int?}
     private let lock = NSLock()
     private var made:[Key:CIImage] = [:],order:[Key] = []
-    func image(_ t:Title,_ frame:CGSize,clear:Double = 0)->CIImage? {
-        let k = Key(text:t.text,look:t.look.rawValue,place:t.place.rawValue,x:t.spotX,y:t.spotY,font:t.font,size:t.size,gold:t.gold,w:Int(frame.width),h:Int(frame.height),clear:clear)
+    func image(_ t:Title,_ frame:CGSize,clear:Double = 0,first:Int? = nil)->CIImage? {
+        let k = Key(text:t.text,look:t.look.rawValue,place:t.place.rawValue,x:t.spotX,y:t.spotY,font:t.font,size:t.size,gold:t.gold,w:Int(frame.width),h:Int(frame.height),clear:clear,first:first)
         lock.lock();if let i = made[k] {lock.unlock();return i};lock.unlock()
-        guard let i = TitleArt.draw(t,frame,clear) else {return nil}
+        guard let i = TitleArt.draw(t,frame,clear,first) else {return nil}
         lock.lock();defer {lock.unlock()}
         if made[k]==nil {order.append(k)};made[k] = i
         if order.count>24 {made[order.removeFirst()] = nil}
@@ -133,7 +141,7 @@ final class TitleArt:@unchecked Sendable {
     }
     // Where the text lies, from the bottom left corner. Phone films keep clear of the buttons that apps draw over them.
     // clear is the part of the height taken by cinema bars at each edge. The text stands still, away from bars that are fully in.
-    static func layout(_ t:Title,_ frame:CGSize,clear:Double = 0)->(CTFramesetter,CGRect,Double) {
+    static func layout(_ t:Title,_ frame:CGSize,clear:Double = 0,first:Int? = nil)->(CTFramesetter,CGRect,Double) {
         let short = min(frame.width,frame.height),tall = frame.height>frame.width*1.5,wide = frame.width*(tall ? 0.8:0.84),away = clear>0 ? frame.height*(clear+0.03):0
         var points = short*(t.look == .big ? 0.1:0.05)*t.size
         while true {
@@ -144,7 +152,12 @@ final class TitleArt:@unchecked Sendable {
                 CTParagraphStyleCreate([CTParagraphStyleSetting(spec:.alignment,valueSize:MemoryLayout<CTTextAlignment>.size,value:a.baseAddress!),
                     CTParagraphStyleSetting(spec:.lineSpacingAdjustment,valueSize:MemoryLayout<CGFloat>.size,value:g.baseAddress!)],2)}}
             let colour = t.gold ? CGColor(red:1,green:0.84,blue:0.3,alpha:1):CGColor(red:1,green:1,blue:1,alpha:1)
-            let text = NSAttributedString(string:t.text,attributes:[NSAttributedString.Key(kCTFontAttributeName as String):font,NSAttributedString.Key(kCTForegroundColorAttributeName as String):colour,NSAttributedString.Key(kCTParagraphStyleAttributeName as String):style])
+            let text = NSMutableAttributedString(string:t.text,attributes:[NSAttributedString.Key(kCTFontAttributeName as String):font,NSAttributedString.Key(kCTForegroundColorAttributeName as String):colour,NSAttributedString.Key(kCTParagraphStyleAttributeName as String):style])
+            // Letters still to come keep their place, so nothing jumps while the text is being written.
+            if let first,first<t.text.count {
+                let from = t.text.prefix(max(0,first)).utf16.count
+                text.addAttribute(NSAttributedString.Key(kCTForegroundColorAttributeName as String),value:colour.copy(alpha:0)!,range:NSRange(location:from,length:text.length-from))
+            }
             let setter = CTFramesetterCreateWithAttributedString(text),s = CTFramesetterSuggestFrameSizeWithConstraints(setter,CFRange(),nil,CGSize(width:wide,height:100_000),nil)
             // A word wider than the line would be broken in the middle.
             let word = t.text.split(whereSeparator:{$0.isWhitespace}).map{w in CTLineGetTypographicBounds(CTLineCreateWithAttributedString(NSAttributedString(string:String(w),attributes:[NSAttributedString.Key(kCTFontAttributeName as String):font])),nil,nil,nil)}.max() ?? 0
@@ -161,8 +174,8 @@ final class TitleArt:@unchecked Sendable {
             points *= 0.92
         }
     }
-    private static func draw(_ t:Title,_ frame:CGSize,_ clear:Double)->CIImage? {
-        let (setter,text,points) = layout(t,frame,clear:clear),pad = points*0.7,box = text.insetBy(dx:-pad,dy:-pad*0.8).integral
+    private static func draw(_ t:Title,_ frame:CGSize,_ clear:Double,_ first:Int?)->CIImage? {
+        let (setter,text,points) = layout(t,frame,clear:clear,first:first),pad = points*0.7,box = text.insetBy(dx:-pad,dy:-pad*0.8).integral
         guard let c = CGContext(data:nil,width:Int(box.width),height:Int(box.height),bitsPerComponent:8,bytesPerRow:0,space:CGColorSpace(name:CGColorSpace.sRGB)!,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else {return nil}
         c.translateBy(x:-box.minX,y:-box.minY)
         if t.look == .box {
@@ -178,8 +191,40 @@ struct ShownTitle {
     let from:Double,to:Double,title:Title
     var clear = 0.0
     func strength(_ t:Double)->Double {
-        guard title.soft else {return 1}
-        let f = min(0.25,(to-from)/3);return min(1,max(0,min((t-from+1.0/60)/f,(to-t)/f)))
+        let f = min(0.25,(to-from)/3),out = title.soft ? (to-t)/f:1
+        let enter:Double = switch title.move {
+        case .type,.words,.side:1
+        case .rise,.pop,.stamp:(t-from+1.0/60)/min(0.15,f)
+        case nil:title.soft ? (t-from+1.0/60)/f:1
+        }
+        return min(1,max(0,min(enter,out)))
+    }
+    // How many letters are written by now, nil for the whole text.
+    func letters(_ t:Double)->Int? {
+        let now = max(0,t-from),span = to-from,s = title.text
+        switch title.move {
+        case .type:
+            let all = s.count,n = Int(now/min(0.06,span*0.5/Double(max(1,all))))+1;return n<all ? n:nil
+        case .words:
+            let ends = s.indices.filter{!s[$0].isWhitespace && (s.index(after:$0)==s.endIndex || s[s.index(after:$0)].isWhitespace)}
+            let n = Int(now/min(0.28,span*0.6/Double(max(1,ends.count))));return n<ends.count-1 ? s.distance(from:s.startIndex,to:ends[n])+1:nil
+        default:return nil
+        }
+    }
+    // The finished picture on its way to its place.
+    func moved(_ i:CIImage,_ t:Double,_ frame:CGSize)->CIImage {
+        guard let move = title.move,move != .type,move != .words else {return i}
+        let long = min(move == .stamp ? 0.22:0.45,(to-from)/3),k = min(1,max(0,(t-from+1.0/60)/long));guard k<1 else {return i}
+        let left = pow(1-k,3),e = i.extent
+        func grown(_ s:Double)->CIImage {i.transformed(by:CGAffineTransform(translationX:e.midX,y:e.midY).scaledBy(x:s,y:s).translatedBy(x:-e.midX,y:-e.midY))}
+        switch move {
+        case .rise:return i.transformed(by:CGAffineTransform(translationX:0,y:-frame.height*0.09*left))
+        case .side:return i.transformed(by:CGAffineTransform(translationX:-e.maxX*left,y:0))
+        // Slightly too large for a moment, then back.
+        case .pop:return grown(0.3+0.7*(1-2.7*left+1.7*(1-k)*(1-k)))
+        case .stamp:return grown(1+1.3*(1-k*k))
+        case .type,.words:return i
+        }
     }
 }
 // Changes made by hand on the timeline.

@@ -9,7 +9,7 @@ struct TrickShot {
     static func power(_ k:Trick.Kind)->Double {[.soft,.rays,.shake,.push,.punch].contains(k) ? 1:k.usual}
     static let frames = 16,pace = 0.08
     // Those that change in time play under the pointer.
-    static func moves(_ k:Trick.Kind)->Bool {![.soft,.solo,.echo,.comic,.pixels,.mirror,.rays].contains(k)}
+    static func moves(_ k:Trick.Kind)->Bool {![.soft,.solo,.echo,.comic,.pixels,.mirror,.rays,.ascii].contains(k)}
     private func one(_ k:Trick.Kind,_ t:Double,_ since:Double?)->CIImage {
         TrickArt.draw(base,[TrickNow(kind:k,power:TrickShot.power(k),side:k == .rays ? 0.4:0,behind:false,since:since)],TrickArt.Scene(seen:area,t:t,white:1){person})
     }

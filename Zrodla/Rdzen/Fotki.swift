@@ -77,11 +77,12 @@ extension Clip {
     }
 }
 extension Project {
-    var stillCount:Int {clips.filter{$0.still}.count+layers.filter{$0.clip.still}.count}
+    // Groups move in their own way.
+    var stillCount:Int {(clips+layers.map{$0.clip}).filter{$0.still && $0.show==nil}.count}
     mutating func driftAll(_ known:[String:Still.Sight]) {
         var n = 0
         func move(_ c:inout Clip,_ slot:Slot) {
-            guard c.still,let v = known[c.path] else {return}
+            guard c.still,c.show==nil,let v = known[c.path] else {return}
             c.drift(Drift.next(n,v,slot.size),Drift.power(c.length),v,slot,c.framing(slot).fills(slot.size) ? .fill:.whole);n += 1
         }
         for i in clips.indices {move(&clips[i],Slot(format:format,pane:nil))}

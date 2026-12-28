@@ -27,7 +27,7 @@ private func reason(_ f:() throws->Any)->String? {do {_ = try f();return nil} ca
 
 func testPresets(_ dir:URL) async throws {
     Seen.folder = dir.appendingPathComponent("Obejrzane")
-    check(Set(Preset.built.map{$0.id}).count==19 && Preset.built.allSatisfy{$0.valid} && Set(Vibe.all.map{$0.id}).count==Vibe.all.count && Preset.built.allSatisfy{$0.look==nil || Vibe.find($0.look) != nil},"lista presetów")
+    check(Set(Preset.built.map{$0.id}).count==20 && Preset.built.allSatisfy{$0.valid} && Set(Vibe.all.map{$0.id}).count==Vibe.all.count && Preset.built.allSatisfy{$0.look==nil || Vibe.find($0.look) != nil},"lista presetów")
     check(Vibe.all.filter{$0.id != "bez"}.allSatisfy{$0.worn != nil},"wyglądy")
     // 1. Every preset with every choice.
     let long = [41.0,33,75,28,120,64,52],full = Pantry(films:long,song:95),mute = Pantry(films:long);var made = 0
@@ -106,7 +106,8 @@ func testPresets(_ dir:URL) async throws {
 }
 // 10–12. Photos alone, films alone and both.
 private func testMixing(_ long:[Double]) throws {
-    func same(_ a:Clip,_ b:Clip)->Bool {a.still && b.still && a.path==b.path}
+    // A group ends with its last photo, and the next clip must not begin with it.
+    func same(_ a:Clip,_ b:Clip)->Bool {a.still && b.still && (a.show?.photo(a.end-0.001) ?? a.path)==(b.show?.photo(b.start) ?? b.path)}
     for x in Preset.built where !x.pairs {
         for (films,photos) in [([],2),([],3),([],9),(long,2),(long,12),([8.0],4)] as [([Double],Int)] {for song in [95.0,nil] {for shape in Format.allCases {
             var s = Pantry(films:films,photos:photos,song:song);s.p.format = shape;var share:[Double] = [];let what = "\(x.id) \(films.count) \(photos) \(song ?? 0) \(shape)"
@@ -116,19 +117,26 @@ private func testMixing(_ long:[Double]) throws {
                 check(zip(seen,seen.dropFirst()).allSatisfy{!same($0,$1)},"to samo zdjęcie obok siebie: \(what) \(want) \(p.clips.map{$0.name})")
                 for c in p.clips+p.layers.filter({$0.kind == .video}).map({$0.clip}) where c.still {check(c.start>=Still.middle-0.001 && c.end<Still.middle+130 && c.speed==1,"fragment zdjęcia \(what)")}
                 // Before a photo comes back, all others were shown.
-                if films.isEmpty,x.shots.allSatisfy({$0.wall==nil}) {let k = seen.prefix(photos).map{$0.path};check(Set(k).count==k.count,"powtórka przed czasem \(what)")}
+                if films.isEmpty,x.shots.allSatisfy({$0.wall==nil}) {let k = seen.flatMap{c->[String] in c.show.map{g in g.moments.filter{$0<c.end-0.001}.map{g.photo($0)}} ?? {let l = p.layers.filter{$0.anchor==c.id && $0.pane != nil}.map{$0.clip.path};return l.isEmpty ? [c.path]:l}()}.prefix(photos);check(Set(k).count==k.count,"powtórka przed czasem \(what)")}
                 // 12. Panes with white lines, each photo moving on its own, all ending with their clip.
                 for c in p.clips {
                     let l = p.layers.filter{$0.anchor==c.id && $0.pane != nil};guard !l.isEmpty else {continue}
+                    if x.panes != nil {
+                        // Many films at once: white lines, all as long as their clip, one recording never twice when there are enough of them.
+                        let n = films.count+photos;check((2...3).contains(l.count) && l.allSatisfy{$0.pane!.white && $0.pane!.gap>0 && abs($0.clip.length-c.length)<0.001 && abs($0.at)<0.001} && (n<l.count || Set(l.map{$0.clip.path}).count==l.count),"pola \(what) \(l.map{($0.clip.name,$0.clip.length,$0.at)}) \(c.length)");continue
+                    }
                     check((2...3).contains(l.count) && Set(l.map{$0.clip.path}).count==l.count && l.allSatisfy{$0.pane!.white && $0.pane!.gap>0 && abs($0.clip.length-c.length)<0.001 && abs($0.at)<0.001 && $0.clip.framingEnd(Slot(format:shape,pane:$0.pane)) != nil && $0.clip.framingEnd(Slot(format:shape,pane:$0.pane)) != $0.clip.framing(Slot(format:shape,pane:$0.pane))},"album \(what)")
                 }
             }
+            // With fields every film takes its turn, so the window has no choice between films and photos.
+            if x.panes != nil {continue}
             if films.count==1 {check(share.allSatisfy{$0>0},"zdjęcia przy krótkim filmie \(what) \(share)")}
             if films.count>1 {check(share[0]<=share[1]+0.001 && share[1]<=share[2]+0.001 && share[2]>0,"udział zdjęć \(what) \(share)")}
             if films.count>1,photos==12 {check(share[0]<share[2]-0.1 && share[0]>0,"udział zdjęć rośnie \(what) \(share)")}
         }}}
     }
-    let a = try Pantry(films:[],photos:9).cook(built("album")).make().project,n = Set(a.clips.map{c in a.layers.filter{$0.anchor==c.id && $0.pane != nil}.count});check(n==[0,2,3],"album na zmianę \(n)")
+    let a = try Pantry(films:[],photos:9).cook(built("album")) {$0.way = .single}.make().project,n = Set(a.clips.map{c in a.layers.filter{$0.anchor==c.id && $0.pane != nil}.count});check(n==[0,2,3],"album na zmianę \(n)")
+    let groups = try Pantry(films:[],photos:9).cook(built("album")).make().project.clips;check(groups.contains{$0.show != nil} && Set(groups.compactMap{$0.show?.kind}).count>1,"album mieszany")
     // The person stays inside the frame, wherever the photo goes.
     for size in [CGSize(width:3000,height:4000),CGSize(width:4000,height:3000)] {for f in Format.allCases {for m in [CGPoint(x:0.5,y:0.3),CGPoint(x:0.25,y:0.6)] {for d in Drift.allCases {
         let s = Still.Sight(size:size,middle:m),(u,v) = d.frames(Drift.power(4),s,f.size)
@@ -165,10 +173,10 @@ private func testStop(_ dir:URL) async throws {
 // 9. Presets of the user.
 private func testShelf(_ dir:URL,_ s:Pantry) throws {
     let folder = dir.appendingPathComponent("Presety")
-    var shelf = PresetShelf(folder);check(shelf.own.isEmpty && shelf.all.count==19,"pusta półka")
+    var shelf = PresetShelf(folder);check(shelf.own.isEmpty && shelf.all.count==20,"pusta półka")
     let d = try s.cook(built("sport")).make(),mine = Preset(d.project,"Mój rower",Set(Preset.Keep.allCases),beats:d.beats.map{$0.t})
     check(mine.valid && mine.own && mine.shots.count==d.project.clips.count && mine.shots.contains{!$0.knots.isEmpty} && mine.shots.allSatisfy{$0.beats>0 && $0.worn?.style.id==d.project.clips[0].worn?.style.id},"zapamiętane ujęcia")
-    try shelf.save(mine);let again = PresetShelf(folder);check(again.own==[mine] && again.all.count==20,"odczyt")
+    try shelf.save(mine);let again = PresetShelf(folder);check(again.own==[mine] && again.all.count==21,"odczyt")
     // The same length in beats gives the same cuts.
     let e = try s.cook(mine).make();check(zip(ends(d.project),ends(e.project)).allSatisfy{abs($0-$1)<0.01} && e.project.clips[0].worn==d.project.clips[0].worn,"własny preset układa tak samo")
     let few = Preset(d.project,"Tylko kolor",[.colour],beats:[]);check(few.shots.allSatisfy{$0.speed==1 && $0.tricks.isEmpty && $0.join==nil && $0.beats==0 && $0.worn != nil} && few.captions.isEmpty,"wybrane rzeczy")

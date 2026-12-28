@@ -120,6 +120,7 @@ enum TrickArt {
         let seen:CGRect            // the visible picture
         let t:Double               // seconds on the timeline
         let white:Double
+        var cpu = false
         let person:()->CIImage?    // asked only when needed
     }
     static func draw(_ image:CIImage,_ all:[TrickNow],_ s:Scene)->CIImage {
@@ -197,6 +198,8 @@ enum TrickArt {
             return mix(i,drawn.clampedToExtent().transformed(by:CGAffineTransform(scaleX:1/q,y:1/q)).cropped(to:seen),min(1,p*1.6))
         case .pixels:
             return i.clampedToExtent().applyingFilter("CIPixellate",parameters:["inputCenter":CIVector(x:seen.minX,y:seen.minY),"inputScale":max(2,(short*(0.006+0.05*p)).rounded())]).cropped(to:seen)
+        case .cloud:return Dots.cloud(i,seen,t,p,s.white,cpu:s.cpu)
+        case .ascii:return Dots.text(i,seen,t,p,s.white,cpu:s.cpu)
         case .kaleidoscope:
             let n = 4+Int((p*8).rounded())
             return moved(i,seen,scale:1.05).clampedToExtent().applyingFilter("CIKaleidoscope",parameters:["inputCount":n,"inputCenter":CIVector(x:seen.midX,y:seen.midY),"inputAngle":t*0.15]).cropped(to:seen)
@@ -286,5 +289,5 @@ enum TrickArt {
 }
 extension Trick.Kind {
     // The scene, the air in it, the camera, then the finished picture.
-    static let order:[Trick.Kind] = [.echo,.soft,.solo,.rays,.fog,.rain,.snow,.lightning,.mirror,.kaleidoscope,.shake,.punch,.push,.comic,.pixels,.glitch,.negative,.film,.flash,.strobe]
+    static let order:[Trick.Kind] = [.echo,.soft,.solo,.rays,.fog,.rain,.snow,.lightning,.mirror,.kaleidoscope,.shake,.punch,.push,.comic,.pixels,.cloud,.ascii,.glitch,.negative,.film,.flash,.strobe]
 }

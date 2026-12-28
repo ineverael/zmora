@@ -119,7 +119,7 @@ private func bad(_ r:[String:Any])->Bool {r["isError"] as? Bool==true}
     }
     let hello=ask(["jsonrpc":"2.0","id":1,"method":"initialize","params":["protocolVersion":"2025-03-26"]])!["result"] as! [String:Any]
     check(hello["protocolVersion"] as! String=="2025-03-26" && ask(["jsonrpc":"2.0","method":"notifications/initialized"])==nil,"powitanie")
-    check(((ask(["jsonrpc":"2.0","id":"a","method":"tools/list"])!["result"] as! [String:Any])["tools"] as! [[String:Any]]).map{$0["name"] as! String}==["odczytaj_montaz","zmierz_obraz","sledz_obiekt","sprawdz_usuniecie","odczytaj_biblioteke","zmierz_filmy","pokaz_klatki_filmu","zmierz_dzwiek","zmierz_rytm","szukaj_dzwieku","pokaz_klatki","zaproponuj_zmiany","odczytaj_luty","odczytaj_style","stan_propozycji","zaproponuj_zasade"],"lista narzędzi, bez zatwierdzania i eksportu")
+    check(((ask(["jsonrpc":"2.0","id":"a","method":"tools/list"])!["result"] as! [String:Any])["tools"] as! [[String:Any]]).map{$0["name"] as! String}==["odczytaj_montaz","zmierz_obraz","sledz_obiekt","sprawdz_usuniecie","odczytaj_biblioteke","zmierz_filmy","pokaz_klatki_filmu","zmierz_dzwiek","zmierz_rytm","odczytaj_dzwieki","szukaj_dzwieku","pokaz_klatki","zaproponuj_zmiany","odczytaj_luty","odczytaj_style","stan_propozycji","zaproponuj_zasade"],"lista narzędzi, bez zatwierdzania i eksportu")
     check(ask(["jsonrpc":"2.0","id":2,"method":"tools/call","params":["name":"usun_plik"]])!["error"] != nil && ask(["jsonrpc":"2.0","id":2,"method":"inne"])!["error"] != nil,"nieznane metody")
     let path=NSTemporaryDirectory()+"lum\(getpid()).sock"
     check(bad(Bridge.forward("odczytaj_montaz",[:],to:path)),"zamknięta Zmora")

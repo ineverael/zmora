@@ -35,6 +35,7 @@ struct MusicShelf:View {
             HStack {
                 Heading(tr("Muzyka"));Spacer()
                 if !s.project.music.isEmpty {Text(String(s.project.music.count)).font(.small.monospacedDigit()).foregroundColor(.faint)}
+                Button{s.pause();s.sourceViewer.dismiss();ear.stop();s.showingSongs=true} label:{Image(systemName:"music.note.list")}.controlSize(.small).help(tr("Moje utwory i dźwięki")).accessibilityLabel(tr("Moje utwory i dźwięki"))
                 Button{s.pickMusic(toTimeline:false)} label:{Image(systemName:"plus")}.controlSize(.small).help(tr("Dodaj muzykę do biblioteki")).accessibilityLabel(tr("Dodaj muzykę do biblioteki"))
             }
             ForEach(s.project.music){c in row(c)}
@@ -49,9 +50,11 @@ struct MusicShelf:View {
             HStack(spacing:6) {
                 Button{s.pause();s.sourceViewer.stop();ear.toggle(c)} label:{Image(systemName:on ? "stop.fill":"play.fill").frame(width:12)}
                     .controlSize(.small).help(on ? tr("Zatrzymaj"):tr("Odsłuchaj")).accessibilityLabel((on ? tr("Zatrzymaj "):tr("Odsłuchaj "))+c.name).disabled(s.missing.contains(c.path))
-                Text(c.name).font(.small).lineLimit(1).truncationMode(.middle)
+                Text(Tunes.title(c.path)).font(.small).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength:2)
                 Text(String(clock(c.length).prefix(5))).font(.small.monospacedDigit()).foregroundColor(.faint).fixedSize()
+                if s.savingTunes.contains(c.path) {ProgressView().controlSize(.mini).frame(width:16)}
+                else {Button{s.keepTune(c)} label:{Image(systemName:"star").font(.system(size:11)).foregroundColor(.copper).frame(width:16,height:16).contentShape(Rectangle())}.buttonStyle(.plain).disabled(s.missing.contains(c.path)).help(tr("Zapisz w moich utworach")).accessibilityLabel(tr("Zapisz w moich utworach"))}
             }
             GeometryReader {g in
                 ZStack(alignment:.leading) {
@@ -67,6 +70,7 @@ struct MusicShelf:View {
         .draggable(c.path)
         .contextMenu {
             Button(tr("Dodaj na oś przy głowicy")){s.placeMusic(c)}
+            Button(tr("Zapisz w moich utworach")){s.keepTune(c)}
             Button(tr("Usuń z biblioteki")){s.removeSource(c.path)}.disabled(s.project.used.contains(c.path))
         }
     }

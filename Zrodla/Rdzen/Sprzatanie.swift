@@ -106,6 +106,8 @@ struct Storage {
         let id = "[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}",sounds = content(app.appendingPathComponent("Dzwieki")),stills = content(app.appendingPathComponent(Storage.stills))
         for u in stills where Storage.fits(u.lastPathComponent,Still.pattern) {add(u,.still)}
         for u in sounds where Storage.fits(u.lastPathComponent,id+"\\.[a-z0-9]+") {add(u,.sound)}
+        // So do copies of the user's own songs. The songs themselves are never touched.
+        for u in content(app.appendingPathComponent("Muzyka")) where Storage.fits(u.lastPathComponent,Tunes.pattern) {add(u,.sound)}
         // A description goes together with its sound.
         for m in s.media where m.kind == .sound && m.url.pathExtension != "json" {
             let j = m.url.deletingPathExtension().appendingPathExtension("json").path
@@ -172,7 +174,7 @@ struct Storage {
 extension Project {
     static let mediaFolder = "Media"
     mutating func repath(_ f:(String)->String) {
-        func one(_ c:Clip)->Clip {var n = c;n.grade.inputLut = c.grade.inputLut.map(f);n.gradeEnd?.inputLut = c.gradeEnd?.inputLut.map(f);n.path = f(c.path);n.grade.lut = c.grade.lut.map(f);n.gradeEnd?.lut = c.gradeEnd?.lut.map(f);n.worn?.style.grade.lut = c.worn?.style.grade.lut.map(f)
+        func one(_ c:Clip)->Clip {var n = c;n.grade.inputLut = c.grade.inputLut.map(f);n.gradeEnd?.inputLut = c.gradeEnd?.inputLut.map(f);n.path = f(c.path);if var s = c.show {for i in s.photos.indices {s.photos[i].path = f(s.photos[i].path)};n.show = s};n.grade.lut = c.grade.lut.map(f);n.gradeEnd?.lut = c.gradeEnd?.lut.map(f);n.worn?.style.grade.lut = c.worn?.style.grade.lut.map(f)
             n.looks = c.looks.map{l in var x = l;x.from.inputLut = l.from.inputLut.map(f);x.to?.inputLut = l.to?.inputLut.map(f);x.from.lut = l.from.lut.map(f);x.to?.lut = l.to?.lut.map(f);x.worn?.style.grade.lut = l.worn?.style.grade.lut.map(f);return x};return n}
         clips = clips.map(one);sources = sources.map{$0.map(one)};music = music.map(one)
         for i in layers.indices {layers[i].clip = one(layers[i].clip)}

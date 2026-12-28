@@ -109,6 +109,7 @@ struct Workbench:View {
         .sheet(isPresented:$s.showingExport){ExportSheet(s:s)}
         .sheet(isPresented:$s.showingPresets){PresetSheet(s:s)}
         .sheet(isPresented:$s.savingPreset){PresetSave(s:s)}
+        .sheet(isPresented:$s.showingSongs){SongsSheet(s:s)}
         .sheet(isPresented:$s.showingStorage){if let m=s.storageModel {StorageSheet(s:s,m:m)}}
         .sheet(isPresented:$s.showingProxy){ProxySheet(s:s,q:s.proxies)}
         .background(EraseHost(s:s,d:s.eraser)).background(Keys(s:s)).overlay{HeldView()}

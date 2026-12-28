@@ -10,6 +10,12 @@ extension Studio {
         attempt{caption=try $0.addTitle(tr("Napis"),at:position)}
         UserDefaults.standard.set(0,forKey:"inspectorTab")
     }
+    // Plays the beginning of a title, so its movement can be seen.
+    func preview(_ id:UUID) {
+        guard ready,!busy,let t=project.titles.first(where:{$0.id==id}),t.move != nil,let at=project.shown(t)?.from else {return}
+        seek(max(0,at-0.3));player.play();playing=true;glance?.cancel()
+        glance=Task {try? await Task.sleep(nanoseconds:1_900_000_000);if !Task.isCancelled,playing {pause()}}
+    }
     // The picture follows at once, history gets one step.
     func liveTitle(_ t:Title) {
         guard let i=project.titles.firstIndex(where:{$0.id==t.id}) else {return}
@@ -28,7 +34,7 @@ extension Studio {
         if writing==id {redo.removeAll();rebuild(p,at:index,seek:position)} else {update(p,at:index,seek:position);writing=id}
     }
     func styleAll(_ t:Title) {
-        attempt{p in for i in p.titles.indices {p.titles[i].look=t.look;p.titles[i].place=t.place;p.titles[i].spotX=t.spotX;p.titles[i].spotY=t.spotY;p.titles[i].font=t.font;p.titles[i].size=t.size;p.titles[i].gold=t.gold;p.titles[i].soft=t.soft;p.titles[i].behind=t.behind}}
+        attempt{p in for i in p.titles.indices {p.titles[i].look=t.look;p.titles[i].place=t.place;p.titles[i].spotX=t.spotX;p.titles[i].spotY=t.spotY;p.titles[i].font=t.font;p.titles[i].move=t.move;p.titles[i].size=t.size;p.titles[i].gold=t.gold;p.titles[i].soft=t.soft;p.titles[i].behind=t.behind}}
     }
     func pickSubtitles() {
         pause();sourceViewer.dismiss()
@@ -91,6 +97,17 @@ struct TitleTools:View {
                 Heading(tr("Wygląd napisu"))
                 Segments(Binding(get:{title.place},set:{v in change{$0.place=v;$0.spotX=nil;$0.spotY=nil}}),Title.Place.allCases.map{($0,$0.title)}).controlSize(.small)
                 Segments(Binding(get:{title.look},set:{v in change{$0.look=v}}),Title.Look.allCases.map{($0,$0.title)}).controlSize(.small)
+                LazyVGrid(columns:[GridItem(.adaptive(minimum:72),spacing:4)],spacing:4) {
+                    ForEach([Title.Move?.none]+Title.Move.allCases.map{Optional($0)},id:\.self){m in
+                        let on=title.move==m
+                        Button{change{$0.move=m};s.preview(title.id)} label:{Text(m?.title ?? tr("Bez animacji")).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth:.infinity)}
+                            .buttonStyle(KeyStyle(tone:on ? .steel:.plain)).controlSize(.small).accessibilityAddTraits(on ? .isSelected:[])
+                    }
+                }.help(tr("Jak napis wchodzi na ekran"))
+                Picker(tr("Czcionka"),selection:Binding(get:{title.font},set:{v in change{$0.font=v}})) {
+                    ForEach(Title.fonts,id:\.word){f in Text(trName(f.title)).tag(f.face)}
+                    if let f=title.font,!Title.fonts.contains(where:{$0.face==f}) {Text(f).tag(Optional(f))}
+                }.controlSize(.small)
                 Knobs() {
                     Dial(title:tr("Wielkość"),value:title.size,range:0.5...2,standard:1,scale:100,format:Blur.percent,live:{v in live{$0.size=v}}){v in change{$0.size=v}}
                     Dial(title:tr("Czas"),value:min(title.length,20),range:0.2...20,standard:3,log:true,format:{String(format:"%.1f s",$0)}){v in change{$0.length=v}}

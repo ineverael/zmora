@@ -19,9 +19,9 @@ struct Trick:Codable,Hashable {
         case soft,solo
         case shake,push,punch
         case flash,glitch,strobe,negative,echo
-        case film,comic,pixels,kaleidoscope,mirror
+        case film,comic,pixels,kaleidoscope,mirror,cloud,ascii
         var word:String {
-            ["snieg","deszcz","mgla","blyskawica","promienie","rozmyte_tlo","kolorowa_osoba","trzesienie","najazd","uderzenie","blysk","glitch","stroboskop","negatyw","echo","film_8mm","komiks","piksele","kalejdoskop","lustro"][Kind.allCases.firstIndex(of:self)!]
+            ["snieg","deszcz","mgla","blyskawica","promienie","rozmyte_tlo","kolorowa_osoba","trzesienie","najazd","uderzenie","blysk","glitch","stroboskop","negatyw","echo","film_8mm","komiks","piksele","kalejdoskop","lustro","chmura_punktow","kolorowe_ascii"][Kind.allCases.firstIndex(of:self)!]
         }
         var title:String {
             switch self {
@@ -30,6 +30,7 @@ struct Trick:Codable,Hashable {
             case .shake:return tr("Trzęsienie kamery");case .push:return tr("Szybki najazd");case .punch:return tr("Uderzenie obrazu")
             case .flash:return tr("Błysk");case .glitch:return tr("Glitch");case .strobe:return tr("Stroboskop");case .negative:return tr("Negatyw");case .echo:return tr("Echo ruchu")
             case .film:return tr("Stary film 8 mm");case .comic:return tr("Komiks");case .pixels:return tr("Piksele");case .kaleidoscope:return tr("Kalejdoskop");case .mirror:return tr("Lustro")
+            case .cloud:return tr("Chmura punktów");case .ascii:return tr("Kolorowe ASCII")
             }
         }
         var group:Group {
@@ -49,7 +50,10 @@ struct Trick:Codable,Hashable {
         var timed:Bool {[.shake,.glitch,.negative,.lightning].contains(self) || short}
         // Without moments it happens once, at the start of the clip.
         var short:Bool {[.push,.punch,.flash].contains(self)}
-        var usual:Double {self == .snow || self == .rain ? 0.6:0.5}
+        // Half of a negative over the picture is only grey.
+        var usual:Double {self == .negative ? 1:self == .snow || self == .rain || self == .cloud ? 0.6:self == .ascii ? 0.4:0.5}
+        // Older Zmoras refuse a whole project with an effect they do not know, so they are told of a similar one.
+        var elder:Kind? {self == .cloud ? .rays:self == .ascii ? .pixels:nil}
     }
     var kind:Kind
     var power:Double
@@ -58,9 +62,15 @@ struct Trick:Codable,Hashable {
     var hits:[Double] = []        // moments of the recording, so cuts and speed do not move them away from the picture
     static let most = 6,mostHits = 200
     init(_ k:Kind,_ power:Double? = nil,side:Double = 0,behind:Bool = false,hits:[Double] = []) {kind = k;self.power = power ?? k.usual;self.side = side;self.behind = behind;self.hits = hits}
+    private enum CodingKeys:String,CodingKey {case kind,power,side,behind,hits,newer}
+    func encode(to encoder:Encoder) throws {
+        var c = encoder.container(keyedBy:CodingKeys.self)
+        try c.encode(kind.elder ?? kind,forKey:.kind);if kind.elder != nil {try c.encode(kind,forKey:.newer)}
+        try c.encode(power,forKey:.power);try c.encode(side,forKey:.side);try c.encode(behind,forKey:.behind);try c.encode(hits,forKey:.hits)
+    }
     init(from decoder:Decoder) throws {
         let c = try decoder.container(keyedBy:CodingKeys.self)
-        self.init(try c.decode(Kind.self,forKey:.kind),try c.decode(Double.self,forKey:.power),side:try c.decodeIfPresent(Double.self,forKey:.side) ?? 0,
+        self.init(try (try? c.decodeIfPresent(Kind.self,forKey:.newer)) ?? c.decode(Kind.self,forKey:.kind),try c.decode(Double.self,forKey:.power),side:try c.decodeIfPresent(Double.self,forKey:.side) ?? 0,
                   behind:try c.decodeIfPresent(Bool.self,forKey:.behind) ?? false,hits:try c.decodeIfPresent([Double].self,forKey:.hits) ?? [])
     }
     var valid:Bool {

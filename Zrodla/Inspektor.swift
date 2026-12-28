@@ -89,7 +89,7 @@ struct ClipTools:View {
         if let l=layer,l.kind == .video,l.pane==nil {Button(tr("Pasy na tę przebitkę")){s.addBars(over:l)}.help(tr("Czarne pasy zamkną się dokładnie na jej początku i zaczną chować na jej końcu"))}
         }
         if layer==nil,s.index>0,s.index<s.project.clips.count {Block{JoinTools(s:s,clip:clip)}}
-        if let l=layer,l.kind == .video {Block{PaneTools(s:s,layer:l)}}
+        if let l=layer,l.kind == .video,clip.show==nil {Block{PaneTools(s:s,layer:l)}}
         if clip.still {
             Block {
                 Heading(tr("Zdjęcie na osi"))
@@ -97,7 +97,8 @@ struct ClipTools:View {
                 HStack(spacing:4) {ForEach(Still.lengths,id:\.self){k in Button("\(Int(k)) s"){s.attempt{try $0.showStill(clip.id,for:k)}}.controlSize(.small)}}
                 DriftTools(s:s,clip:clip)
             }
-            Block{FramingTools(s:s,clip:clip).id(s.frameEnd)};Block{PlacingTools(s:s,clip:clip,layer:layer)}
+            // A group fills the whole frame by itself.
+            if clip.show==nil {Block{FramingTools(s:s,clip:clip).id(s.frameEnd)};Block{PlacingTools(s:s,clip:clip,layer:layer)}}
         } else {moving}
     }
     @ViewBuilder private var moving:some View {

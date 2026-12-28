@@ -12,7 +12,7 @@ private func grid(_ m:Movie,_ t:Double,_ w:Int = 64,_ h:Int = 36) throws->[Doubl
     c.interpolationQuality = .medium;c.draw(i,in:CGRect(x:0,y:0,width:w,height:h))
     return p.enumerated().filter{$0.offset%4 != 3}.map{Double($0.element)/255}
 }
-private func far(_ a:[Double],_ b:[Double])->Double {zip(a,b).map{abs($0-$1)}.reduce(0,+)/Double(a.count)}
+private func far(_ a:[Double],_ b:[Double])->Double {var sum = 0.0;for (x,y) in zip(a,b) {sum += abs(x-y)};return sum/Double(a.count)}
 // The small pictures of effects: each differs from the frame, those that move do move, and nothing leaves the frame's size.
 func testTrickShots() throws {
     let area = CGRect(x:0,y:0,width:160,height:90)

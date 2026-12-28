@@ -51,9 +51,9 @@ Jedno kliknięcie zmienia nastrój, a siłę ustawiasz pokrętłem. Gdy chcesz w
 
 | | |
 |---|---|
-| **Presety** | 19 gotowych i własne, z filmów i zdjęć, od 5 sekund do 10 minut |
+| **Presety** | 20 gotowych i własne, z filmów i zdjęć, od 5 sekund do 10 minut |
 | **Zdjęcia** | Powolny ruch w wybraną stronę, Live Photos jako zdjęcia albo filmy |
-| **Montaż** | Przeciąganie, przebitki, podział ekranu, przejścia, napisy i pliki SRT |
+| **Montaż** | Przeciąganie, przebitki, podział ekranu, przejścia, animowane napisy i pliki SRT |
 | **Ruch** | Zmienna prędkość, płynne zwolnienie, stabilizacja, także z żyroskopu DJI, śledzenie obiektu |
 | **Efekty** | Śnieg, deszcz, błysk, glitch, stary film, rozmyte tło za osobą |
 | **Porządki w kadrze** | Usuwanie ptaka, śmiecia albo plamki, z próbą przed zmianą |

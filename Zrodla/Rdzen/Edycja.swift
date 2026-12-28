@@ -36,7 +36,8 @@ extension Project {
     }
     private func limits(_ path:String,_ c:Clip,_ limit:Double)->(Double,Double) {
         if let s = library.first(where:{$0.path==path}) {return (s.start,max(s.end,c.end))}
-        return (0,max(limit,c.end))
+        // A stopped frame is not in the library, but it can last as long as any photo.
+        return (0,max(c.still ? Still.span:limit,c.end))
     }
     // Returns the trimmed clip and how much timeline it lost at the start.
     private func trimmed(_ c:Clip,_ edge:Edge,_ delta:Double,_ low:Double,_ high:Double)->(Clip,Double) {

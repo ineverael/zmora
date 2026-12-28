@@ -5,7 +5,7 @@ Montaż działa bez internetu, a oryginałów Zmora nigdy nie zmienia. Asystent 
 
 Działa na macOS 13 i nowszym, na Macach z procesorem Intel i Apple Silicon.
 
-**Oznaczenia:** 🆕 = nowe w 2.2. Stan z 27 grudnia 2026.
+**Oznaczenia:** 🆕 = nowe w 2.3. Stan z 28 grudnia 2026.
 Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami w [Opis/index.html](Opis/index.html).
 
 ## W skrócie
@@ -24,10 +24,13 @@ Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami
 - Znaczniki na osi, cofanie i ponawianie, kopie robocze.
 - Zamiana dwóch ujęć miejscami i podmiana filmu z zachowaniem długości, koloru i prędkości.
 - Zaznaczanie wielu ujęć, kopiowanie, wklejanie, powielanie.
-- Zdjęcia na osi, z wybranym czasem. 🆕 Ruch zdjęcia: zbliżenie, oddalenie i ruch w cztery strony.
-- 🆕 Presety: 19 gotowych pomysłów na film z filmów i zdjęć. Zmora wybiera najlepsze miejsca i tnie do rytmu. Własny czas trwania do 10 minut, „Inne ujęcia” i własne presety.
-- 🆕 Live Photos jako zdjęcia albo ruchome filmy.
-- Filmy jeden nad drugim na wielu ścieżkach. 🆕 Nowa ścieżka powstaje też przy przeciągnięciu ujęcia w dół. Przy przeciąganiu widać trzymany kawałek i miejsce, w które trafi.
+- Zdjęcia na osi, z wybranym czasem. Ruch zdjęcia: zbliżenie, oddalenie i ruch w cztery strony.
+- Presety: 20 gotowych pomysłów na film z filmów i zdjęć. Zmora wybiera najlepsze miejsca i tnie do rytmu. Własny czas trwania do 10 minut, „Inne ujęcia” i własne presety.
+- 🆕 Grupy zdjęć: stos, seria, siatka, odbitki, zdjęcie w zdjęciu i taśma.
+- 🆕 Preset „Trzy ekrany” oraz ruch napisów, dźwięki na cięciach i rozmycie do włączenia w presetach.
+- 🆕 Projekty z iPhone'a otwierają się bez strat.
+- Live Photos jako zdjęcia albo ruchome filmy.
+- Filmy jeden nad drugim na wielu ścieżkach. Nowa ścieżka powstaje też przy przeciągnięciu ujęcia w dół. Przy przeciąganiu widać trzymany kawałek i miejsce, w które trafi.
 - Kłódka, oko i głośnik przy każdej ścieżce. Ukryta albo wyciszona ścieżka nie trafia do gotowego filmu.
 - Przesuwanie zawartości ujęcia i samego cięcia bez zmiany długości filmu.
 - Klawisze: strzałki o klatkę, J K L do przewijania, Q i W do przycinania.
@@ -71,10 +74,14 @@ Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami
 - Muzyka na długość filmu: Zmora wycina albo powtarza takty w środku utworu.
 - Muzyka cichnie, gdy ktoś mówi.
 - „Tylko do montażu”: muzyka gra w podglądzie, ale nie trafia do filmu.
+- 🆕 25 wbudowanych dźwięków: świsty, uderzenia, rower i dron.
+- 🆕 „Moje utwory” wspólne dla wszystkich projektów, z przenoszeniem na iPhone'a i drugi Mac.
+- 🆕 Przełącznik „Muzyka z montażu” przy eksporcie dodaje też dźwięki „Tylko do montażu”.
 - Wystukiwanie rytmu utworu, który gra np. na telefonie.
 
 ## Napisy
 - Trzy style, miejsce, wielkość, biały lub złoty kolor.
+- 🆕 Sześć animacji i wybór czcionki.
 - Wczytanie całego pliku SRT.
 - Napis idzie razem z obrazem, gdy przesuwasz lub skracasz ujęcie.
 
@@ -142,7 +149,7 @@ na Twoim abonamencie Claude lub ChatGPT albo na własnym płatnym kluczu API.
 - Nie eksportuje ProRes.
 - Nie rozpoznaje słów w filmach i nie robi napisów z mowy. Mikrofon służy tylko do czatu.
 - Nie pobiera muzyki z Instagrama.
-- Nie ma wersji na telefon.
+- Nie zawsze zmienia tempo dźwięku bez śladu: przy przejściu na inną prędkość czasem słychać krótki trzask.
 - Nie usunie czysto wody, gałęzi tuż przy kamerze ani obiektu na pół kadru. Mówi o tym przy próbie.
 
 ## Sprawdzone przez autora na prawdziwych filmach
@@ -153,7 +160,7 @@ na Twoim abonamencie Claude lub ChatGPT albo na własnym płatnym kluczu API.
 - iMac z procesorem Intel i MacBook z M1.
 
 ## Jeszcze niesprawdzone w praktyce
-- Nowości z 2.0, 2.1 i 2.2 na prawdziwych filmach. Sprawdzone są na filmach testowych.
+- Nowości od 2.0 do 2.3 na prawdziwych filmach. Sprawdzone są na filmach testowych.
 - Mikrofon w czacie z prawdziwym głosem.
 - Wygląd HDR na ekranie HDR.
 - D-Log i D-Log M na prawdziwych nagraniach.

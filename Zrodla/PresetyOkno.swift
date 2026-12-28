@@ -87,7 +87,10 @@ extension Preset {var shownName:String {own ? name:trName(name)}}
         return s.presets.own.reversed()+(mostly ? photos+rest:rest+photos)
     }
     private var mostly:Bool {films.filter{$0.still}.count*2>films.count}
-    var mixed:Bool {films.contains{$0.still} && films.contains{!$0.still} && !preset.pairs}
+    var mixed:Bool {films.contains{$0.still} && films.contains{!$0.still} && !preset.pairs && preset.panes==nil}
+    // What happens with the photos. The choice of the preset is not written down.
+    var ways:Bool {films.filter{$0.still}.count>1 && !preset.pairs && preset.panes==nil}
+    var way:Way {recipe.way ?? preset.way}
     var preset:Preset {choices.first{$0.id==recipe.preset} ?? Preset.built[0]}
     var song:Clip? {recipe.song.flatMap{p in s.project.music.first{$0.path==p}}}
     var hearing:Bool {recipe.song.map(s.measuring.contains) ?? false}
@@ -238,6 +241,7 @@ struct PresetSheet:View {
     @FocusState private var writing:Bool
     @State private var long=""
     @FocusState private var timing:Bool
+    @State private var tunes:[Tunes.Tune]=[]
     init(s:Studio,_ chef:Chef?=nil) {self.s=s;_c=StateObject(wrappedValue:chef ?? Chef(s))}
     private var status:String? {
         if c.laying {return c.seen<c.films.count ? tr("Szukam najlepszych miejsc \(c.seen+1) z \(c.films.count)"):c.hearing ? tr("Mierzę rytm…"):tr("Układam film")}
@@ -327,6 +331,17 @@ struct PresetSheet:View {
                 GridRow {Text(tr("Tempo"));Segments(Binding(get:{c.recipe.tempo},set:{v in c.set{$0.tempo=v}}),[(0,tr("Spokojniej")),(1,tr("Zwykłe")),(2,tr("Szybciej"))])}
                 GridRow {Text(tr("Kształt"));Segments($c.format,Format.allCases.map{($0,$0.rawValue)})}
                 if c.mixed {GridRow {Text(tr("Zdjęcia"));Segments(Binding(get:{c.recipe.photos},set:{v in c.set{$0.photos=v}}),[(0,tr("Mniej zdjęć")),(1,tr("Po równo")),(2,tr("Więcej zdjęć"))])}}
+                if c.ways {
+                    GridRow(alignment:.top) {
+                        Text(tr("Układ zdjęć"))
+                        LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:4),count:3),spacing:4) {
+                            ForEach(Way.allCases,id:\.self){w in
+                                Button{c.set{$0.way=w==c.preset.way ? nil:w}} label:{Text(trName(w.title)).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth:.infinity)}
+                                    .buttonStyle(KeyStyle(tone:c.way==w ? .steel:.plain)).controlSize(.small).accessibilityAddTraits(c.way==w ? .isSelected:[])
+                            }
+                        }
+                    }
+                }
                 if c.preset.words != .none {
                     GridRow(alignment:.top) {
                         Text(tr("Tekst"))
@@ -334,6 +349,14 @@ struct PresetSheet:View {
                             .onChange(of:writing){on in Typing.shared.on=on;if !on {keepWords()}}
                             .task(id:words){try? await Task.sleep(nanoseconds:600_000_000);if !Task.isCancelled {keepWords()}}
                     }
+                }
+                GridRow {
+                    Text(tr("Dodatki"))
+                    HStack(spacing:14) {
+                        Toggle(tr("Ruch napisów"),isOn:Binding(get:{c.recipe.moving},set:{v in c.set{$0.moving=v}}))
+                        Toggle(tr("Dźwięki na cięciach"),isOn:Binding(get:{c.recipe.sounds},set:{v in c.set{$0.sounds=v}}))
+                        Toggle(tr("Rozmycie"),isOn:Binding(get:{c.recipe.blur},set:{v in c.set{$0.blur=v}}))
+                    }.font(.small)
                 }
             }.font(.system(size:12))
             Heading(tr("Wygląd"))
@@ -350,13 +373,15 @@ struct PresetSheet:View {
     // What cannot be read goes back to the last good length.
     private func keepLong() {if let v=Recipe.length(long) {c.last(v)};long=brief(c.recipe.seconds)}
     private var music:some View {
-        Menu(c.song?.name ?? tr("Bez muzyki")) {
-            ForEach(s.project.music) {m in Button(m.name){c.use(m.path)}.disabled(!FileManager.default.fileExists(atPath:m.path))}
+        Menu(c.song.map{Tunes.title($0.path)} ?? tr("Bez muzyki")) {
+            ForEach(s.project.music) {m in Button(Tunes.title(m.path)){c.use(m.path)}.disabled(!FileManager.default.fileExists(atPath:m.path))}
             Divider()
+            if !tunes.isEmpty {Menu(tr("Moje utwory")){ForEach(tunes){t in Button(t.name){borrow(t)}}}}
             Button(tr("Z pliku…")){pick()}
             Button(tr("Bez muzyki")){c.use(nil)}
-        }.frame(maxWidth:300)
+        }.frame(maxWidth:300).task{tunes=await s.tunes.all()}
     }
+    private func borrow(_ t:Tunes.Tune) {c.rest();Task {do {c.use(try await s.borrow(t))} catch {s.alert=error.localizedDescription}}}
     private func pick() {
         c.rest()
         let panel=NSOpenPanel();panel.allowedContentTypes=[.audio,.movie];panel.prompt=tr("Dodaj muzykę");panel.allowsMultipleSelection=false

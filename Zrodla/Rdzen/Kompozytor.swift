@@ -76,6 +76,7 @@ class Renderer:NSObject,AVVideoCompositing {
                 if self.native {for id in Set(step.pictures.flatMap{$0.all}) {if let b = request.sourceFrame(byTrackID:id) {ready[id] = self.conform.frame(b,hdr:step.grades.hdr,deep:self.deep)}}}
                 // The moment is written on the frame that is drawn, so after its colours have been converted.
                 func pick(_ id:CMPersistentTrackID)->CVPixelBuffer? {let b = request.sourceFrame(byTrackID:id);return Reel.mark(self.native ? ready[id]:b,step.grades.reel?.source(id,now,shown:b.flatMap(Reel.shown)))}
+                if let s = step.grades.coming(now) {ShowArt(show:s,frame:frame.size,white:step.white,hdr:step.grades.hdr,cpu:step.cpu).warm()}
                 let image = Renderer.compose(step,frame,at:now,pick)
                 if step.cpu {
                     // The write lock tells a separate graphics card that memory has changed.
@@ -135,9 +136,9 @@ class Renderer:NSObject,AVVideoCompositing {
             var h = Hasher();h.combine(step.grades.revision);h.combine(bars);for p in step.pictures {h.combine(Feed(p,source).stamp)}
             front = People.shared.mask(scene,frame,clip:nil,at:t,fine:!step.preview,cpu:step.cpu,part:1,stamp:h.finalize())
         }
-        for x in titles.filter({$0.title.behind})+titles.filter({!$0.title.behind}) {if let i = TitleArt.shared.image(x.title,frame.size,clear:bars ? x.clear:0) {
+        for x in titles.filter({$0.title.behind})+titles.filter({!$0.title.behind}) {if let i = TitleArt.shared.image(x.title,frame.size,clear:bars ? x.clear:0,first:x.letters(t)) {
             let k = step.white,art = k==1 ? i:i.applyingFilter("CIColorMatrix",parameters:["inputRVector":CIVector(x:k,y:0,z:0,w:0),"inputGVector":CIVector(x:0,y:k,z:0,w:0),"inputBVector":CIVector(x:0,y:0,z:k,w:0)])
-            let on = TitleArt.fade(art,x.strength(t)).composited(over:done).cropped(to:frame)
+            let on = TitleArt.fade(x.moved(art,t,frame.size),x.strength(t)).composited(over:done).cropped(to:frame)
             if x.title.behind,let front {done = done.applyingFilter("CIBlendWithRedMask",parameters:["inputBackgroundImage":on,"inputMaskImage":front]).cropped(to:frame)} else {done = on}
         }}
         return done
@@ -178,6 +179,8 @@ class Renderer:NSObject,AVVideoCompositing {
         func calm(_ b:CVPixelBuffer)->CIImage {
             let i = CIImage(cvPixelBuffer:b,options:[.colorSpace:NSNull()]);if p.calm {return i};return glide.map{$0.draw(i,moment(b,$0),cpu:step.cpu)} ?? i
         }
+        // A group of photos is drawn from the photos themselves and goes on like any other picture.
+        let group = step.grades.show(p.clip,t-p.start).map{s,at in ShowArt(show:s,frame:frame.size,white:step.white,hdr:step.grades.hdr,cpu:step.cpu).draw(at)}
         let sources = buffers.now.map(calm)
         guard let source = sources.first else {return clear ? CIImage.empty():black}
         let e = source.extent
@@ -186,7 +189,7 @@ class Renderer:NSObject,AVVideoCompositing {
         // The same movement for the upright picture, from its top left corner.
         let upright = p.transform.concatenating(CGAffineTransform(translationX:-rect.minX,y:-rect.minY)),swing = glide.flatMap{step.grades.swing($0,p.clip,moment(buffers.now.first,$0),upright,p.size)},warp = (still ?? swing?.warp).map{upright.inverted().concatenating($0).concatenating(upright)}
         let rush = step.grades.rush(p.clip,part,warp:warp,CGSize(width:abs(rect.width),height:abs(rect.height)))
-        let shown = place(p,frame,step.grades.framing(p.clip,part,CGSize(width:abs(rect.width),height:abs(rect.height)),frame.size,warp:warp,spot:swing?.spot)),factor = shown.width/rect.width
+        let shown = group != nil ? CGRect(origin:.zero,size:frame.size):place(p,frame,step.grades.framing(p.clip,part,CGSize(width:abs(rect.width),height:abs(rect.height)),frame.size,warp:warp,spot:swing?.spot)),factor = shown.width/rect.width
         // Track transforms use a top-left origin, Core Image a bottom-left one.
         let fit = CGAffineTransform(scaleX:p.size.width/e.width,y:p.size.height/e.height)
             .concatenating(CGAffineTransform(a:1,b:0,c:0,d:-1,tx:0,ty:p.size.height))
@@ -195,10 +198,10 @@ class Renderer:NSObject,AVVideoCompositing {
             .concatenating(CGAffineTransform(a:factor,b:0,c:0,d:factor,tx:shown.midX-factor*rect.midX,ty:shown.midY-factor*rect.midY))
             .concatenating(CGAffineTransform(a:1,b:0,c:0,d:-1,tx:0,ty:frame.height))
         // A steadied picture sticks out of its place. What sticks out is cut off, as if it had never been recorded.
-        let whole = still==nil ? CGRect(x:0,y:0,width:e.width,height:e.height).applying(fit):CGRect(x:shown.minX,y:frame.height-shown.maxY,width:shown.width,height:shown.height)
+        let whole = group != nil ? CGRect(origin:.zero,size:frame.size):still==nil ? CGRect(x:0,y:0,width:e.width,height:e.height).applying(fit):CGRect(x:shown.minX,y:frame.height-shown.maxY,width:shown.width,height:shown.height)
         let edge = whole.integral.intersection(rush.map{$0.reach(shown,frame)} ?? frame)
         func laid(_ i:CIImage)->CIImage {(fit.isIdentity ? i:i.clampedToExtent().transformed(by:fit)).cropped(to:edge)}
-        var placed = Blend.mean(sources.map(laid))
+        var placed = group ?? Blend.mean(sources.map(laid))
         let compare = step.preview ? step.grades.compare : .graded
         let tricks = compare == .graded ? step.grades.tricks(p.clip,t-p.start):[]
         if let echo = tricks.first(where:{$0.kind == .echo}),!buffers.ghosts.isEmpty {
@@ -239,7 +242,7 @@ class Renderer:NSObject,AVVideoCompositing {
             let seen = CGRect(x:shown.minX,y:frame.height-shown.maxY,width:shown.width,height:shown.height).intersection(CGRect(origin:.zero,size:frame.size)),plain = placed
             var h = Hasher();for v in [fit.a,fit.b,fit.c,fit.d,fit.tx,fit.ty] {h.combine(v)};h.combine(buffers.stamp);if let g = glide {h.combine("\(g.clip.steady) \(String(describing:g.clip.gyro))")}
             let stamp = h.finalize()
-            image = TrickArt.draw(image,tricks,TrickArt.Scene(seen:seen,t:t,white:step.white){People.shared.mask(plain,seen,clip:p.clip,at:t,fine:!step.preview,cpu:step.cpu,stamp:stamp)})
+            image = TrickArt.draw(image,tricks,TrickArt.Scene(seen:seen,t:t,white:step.white,cpu:step.cpu){People.shared.mask(plain,seen,clip:p.clip,at:t,fine:!step.preview,cpu:step.cpu,stamp:stamp)})
         }
         return clear ? image.cropped(to:whole.integral.intersection(frame)):image.cropped(to:frame).composited(over:black)
     }

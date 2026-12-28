@@ -51,6 +51,7 @@ struct Clip:Identifiable,Codable,Equatable {
     var knots:[Knot] = []               // points of a speed curve between speed and speedEnd
     var tricks:[Trick] = []             // weather, camera movement, accents and what is done with a person
     var gyro:Gyro?                      // steadied by the camera's own gyroscope
+    var show:Show?                      // several photos shown together in place of this one
     var blurred:Bool {blend>0 || rush>0 || rushEnd>0}
     func rushing(at t:Double)->Double {rush==rushEnd ? rush : rush+(rushEnd-rush)*t/length}
     // How many different source frames fall into one open shutter.
@@ -60,7 +61,11 @@ struct Clip:Identifiable,Codable,Equatable {
     var calm:Clip {var c = self;c.blend = 0;c.rush = 0;c.rushEnd = 0;c.rushX = 0.5;c.rushY = 0.5;c.spotFollows = false;return c}
     var span:Double {end-start}
     var length:Double {curved ? stretches.reduce(0){$0+$1.length}:(speed==1 && speedEnd==1 ? span : span*2/(speed+speedEnd))}
-    var name:String {Still.name(URL(fileURLWithPath:path).lastPathComponent)}
+    var name:String {
+        let n = URL(fileURLWithPath:path).lastPathComponent
+        // Sounds of the program and copies of the user's songs have marks in their names that are not for people.
+        return n.hasPrefix("baza-") || path.contains("/Lumora/Muzyka/") ? Tunes.title(path):Still.name(n)
+    }
     var constant:Bool {speed==speedEnd && !curved}
     func rate(at t:Double)->Double {curved ? curvedRate(t):constant ? speed : speed+(speedEnd-speed)*t/length}
     func source(at t:Double)->Double {
@@ -109,6 +114,8 @@ extension Clip {
         knots = try c.decodeIfPresent([Knot].self,forKey:.knots) ?? []
         tricks = try c.decodeIfPresent([Trick].self,forKey:.tricks) ?? []
         gyro = try c.decodeIfPresent(Gyro.self,forKey:.gyro)
+        // A group from a newer version may be of an unknown kind. Then the first photo stands alone.
+        show = (try? c.decodeIfPresent(Show.self,forKey:.show)).flatMap{$0?.valid == true ? $0:nil}
     }
 }
 // Overlay picture or separate sound. Anchored layers travel with their main clip.
@@ -144,6 +151,14 @@ struct Slice:Identifiable,Equatable {
     let start:Double
     let end:Double
 }
+// A part of a library film set aside on the phone before it goes to the timeline. The Mac only keeps them, so nothing is lost on the way back.
+struct Pick:Identifiable,Codable,Equatable {
+    var id = UUID()
+    var film:UUID           // which film of the library
+    var start:Double
+    var end:Double
+    var ai = false          // chosen by the assistant
+}
 struct Project:Codable,Equatable {
     static let rates=[30,60]
     var version = 1
@@ -167,14 +182,16 @@ struct Project:Codable,Equatable {
     var bars:[Bars] = []    // cinema bars
     var main = MainTrack()
     var chosen:Fragment?    // only this much goes to the finished film
+    var picks:[Pick] = []
     var library:[Clip] {
         if let sources {return sources}
         var paths=Set<String>()
         return clips.filter{paths.insert($0.path).inserted}
     }
-    var paths:Set<String> {Set((clips+library+music+layers.map{$0.clip}).map{$0.path})}
+    private var shown:Set<String> {Set((clips+layers.map{$0.clip}).flatMap{$0.show?.photos.map{$0.path} ?? []})}
+    var paths:Set<String> {Set((clips+library+music+layers.map{$0.clip}).map{$0.path}).union(shown)}
     // Files needed to show the montage.
-    var used:Set<String> {Set((clips+layers.map{$0.clip}).map{$0.path})}
+    var used:Set<String> {Set((clips+layers.map{$0.clip}).map{$0.path}).union(shown)}
     mutating func addSource(_ clip:Clip) {
         var items=library
         if let i=items.firstIndex(where:{$0.path==clip.path}) {
@@ -344,7 +361,7 @@ struct Project:Codable,Equatable {
             func bare(_ c:Clip)->Clip {var b=c.calm;b.blend=c.blend;b.grade=Grade();b.gradeEnd=nil;b.frames=[:];b.trail=nil;b.frameFollows=false;b.spotFollows=false;b.ends=[:];b.steady=0;b.gyro=nil;b.looks=[];b.worn=nil;b.spots=c.spots.mapValues{_ in Placing(turn:1)};b.tricks=c.echo>0 ? [Trick(.echo,1)]:[];return b}
             for i in n.clips.indices {n.clips[i]=bare(n.clips[i])}
             for i in n.layers.indices {n.layers[i].clip=bare(n.layers[i].clip);n.layers[i].guide=false;n.layers[i].row=nil;n.layers[i].locked=false}
-            n.main.locked=false;n.chosen=nil
+            n.main.locked=false;n.chosen=nil;n.picks=[]
             return n
         }
         return bare(self)==bare(o)
@@ -362,6 +379,7 @@ struct Project:Codable,Equatable {
             throw Failure.message("„"+fresh.name+tr("” jest już w bibliotece jako inny film."))
         }
         func moved(_ c:Clip)->Clip {
+            var c=c;if var s=c.show {for i in s.photos.indices where s.photos[i].path==old {s.photos[i].path=fresh.path};c.show=s}
             guard c.path==old else {return c}
             var n=c;n.path=fresh.path;n.start=max(c.start,fresh.start);n.end=min(c.end,fresh.end);return n
         }
@@ -400,7 +418,7 @@ extension Project {
                   music:try c.decodeIfPresent([Clip].self,forKey:.music) ?? [],name:try c.decodeIfPresent(String.self,forKey:.name),
                   titles:try c.decodeIfPresent([Title].self,forKey:.titles) ?? [],marks:try c.decodeIfPresent([Marker].self,forKey:.marks) ?? [],fps:try c.decodeIfPresent(Int.self,forKey:.fps) ?? 30,
                   four:try c.decodeIfPresent(Bool.self,forKey:.four) ?? false,suit:try c.decodeIfPresent(Bool.self,forKey:.suit) ?? false,past:try c.decodeIfPresent([Past].self,forKey:.past) ?? [],
-                  taps:try c.decodeIfPresent([Tap].self,forKey:.taps) ?? [],metro:try c.decodeIfPresent(Metro.self,forKey:.metro),home:try c.decodeIfPresent(String.self,forKey:.home),bars:try c.decodeIfPresent([Bars].self,forKey:.bars) ?? [],main:try c.decodeIfPresent(MainTrack.self,forKey:.main) ?? MainTrack(),chosen:try c.decodeIfPresent(Fragment.self,forKey:.chosen))
+                  taps:try c.decodeIfPresent([Tap].self,forKey:.taps) ?? [],metro:try c.decodeIfPresent(Metro.self,forKey:.metro),home:try c.decodeIfPresent(String.self,forKey:.home),bars:try c.decodeIfPresent([Bars].self,forKey:.bars) ?? [],main:try c.decodeIfPresent(MainTrack.self,forKey:.main) ?? MainTrack(),chosen:try c.decodeIfPresent(Fragment.self,forKey:.chosen),picks:(try? c.decodeIfPresent([Pick].self,forKey:.picks)) ?? [])
     }
 }
 enum Cut {case first,last,split}

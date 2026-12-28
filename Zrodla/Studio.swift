@@ -44,6 +44,7 @@ import Metal
     // Selected title. The clip under it stays chosen, but Delete and the inspector work on the title.
     @Published var caption:UUID?
     var writing:UUID?
+    var glance:Task<Void,Never>?
     func show(_ p:Project) {movie?.grades.set(p);redraw()}
     var chosen:Layer? {layer.flatMap{id in project.layers.first{$0.id==id}}}
     var target:Clip? {chosen?.clip ?? current}
@@ -65,10 +66,15 @@ import Metal
     @Published var savingPreset = false
     @Published var recooking = false
     var cooked:[UUID:Recipe] = [:]
+    // The user's own songs and the sounds of the program.
+    @Published var showingSongs = false
+    @Published var savingTunes:Set<String> = []
+    var tunes:Tunes {let home=recovery.deletingLastPathComponent();return Tunes(folder:home.appendingPathComponent("Utwory"),loans:home.appendingPathComponent("Muzyka"))}
     @Published var showingStorage = false
     @Published var exporting:Double?
     @Published var delivery = Studio.savedDelivery() {didSet{UserDefaults.standard.set(try? JSONEncoder().encode(delivery),forKey:"delivery")}}
     @Published var exportToPhotos = UserDefaults.standard.bool(forKey:"exportToPhotos") {didSet{UserDefaults.standard.set(exportToPhotos,forKey:"exportToPhotos")}}
+    @Published var exportGuide = UserDefaults.standard.bool(forKey:"exportGuide") {didSet{UserDefaults.standard.set(exportGuide,forKey:"exportGuide")}}
     var exportStarted:Date?
     var exportTask:Task<Void,Never>?
     var storageModel:StorageModel?
@@ -124,7 +130,7 @@ import Metal
         let r=Renderer.place(shown,CGRect(origin:.zero,size:slot.size),moving ?? draftFraming.map{framed(c,$0,slot)}.map{$0.framing(slot.key,at:part(of:c))} ?? c.framing(slot.key,at:part(of:c))).offsetBy(dx:slot.rect.minX,dy:slot.rect.minY)
         let v=movie?.grades.flat==c.id ? Placing():(draftPlacing ?? c.placing(slot))
         // On a turned picture a straight frame would lie in a wrong place.
-        guard v.turn==0,!v.mirror else {return nil}
+        guard v.turn==0,!v.mirror,c.show==nil else {return nil}
         let mid=CGPoint(x:slot.rect.midX,y:slot.rect.midY),q=CGRect(x:mid.x+(r.minX-mid.x)*v.scale+v.x*slot.size.width,y:mid.y+(r.minY-mid.y)*v.scale+v.y*slot.size.height,width:r.width*v.scale,height:r.height*v.scale)
         return CGRect(x:q.minX/size.width,y:q.minY/size.height,width:q.width/size.width,height:q.height/size.height)
     }
@@ -250,6 +256,7 @@ import Metal
     func start() {
         guard !started else {return}
         started = true
+        Bank.folder=Sounds.place
         assistant.attach(self)
         player.actionAtItemEnd = .pause
         proxies.finished={[weak self] in
@@ -264,7 +271,7 @@ import Metal
         }
         if FileManager.default.fileExists(atPath:recovery.path) {
             do {
-                let p = try Project.open(recovery)
+                let p = try Project.open(recovery).sounded()
                 rebuild(p,at:0,seek:0)
             } catch {
                 alert = tr("Nie odczytano poprzedniej kopii. Zachowano ją na dysku. ")+error.localizedDescription
@@ -279,7 +286,7 @@ import Metal
     func select(_ i:Int) {
         sourceViewer.timeline();pause();layer=nil;caption=nil;picked=[];index = i;seek(offset)
     }
-    func pause(){player.pause();playing=false}
+    func pause(){glance?.cancel();player.pause();playing=false}
     func toggle(){
         sourceViewer.stop()
         if playing,tapping != nil {endTapping();return}
@@ -572,7 +579,7 @@ import Metal
         panel.begin { status in
             guard status == .OK,let u=panel.url,!self.busy else {return}
             do {
-                var p = try Project.open(u).near(u)
+                var p = try Project.open(u).near(u).sounded()
                 p.name=u.deletingPathExtension().lastPathComponent;p.home=u.path
                 try? self.storage.remember(u,p)
                 self.keepCopy()
@@ -609,7 +616,7 @@ import Metal
         guard !busy else {return}
         do {
             // A copy is not the file. The next save asks where to go.
-            var p=try Project.open(url);p.home=nil
+            var p=try Project.open(url).sounded();p.home=nil
             keepCopy();sourceViewer.dismiss();update(p,at:0,seek:0,free:true)
         } catch {alert=error.localizedDescription}
     }

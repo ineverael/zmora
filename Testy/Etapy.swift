@@ -211,6 +211,7 @@ enum Lab {
                 case "glosnosc":try await testLoudness(dir)
                 case "kontrola":try await testCheckup(dir)
                 case "czesci":try await testParts(dir)
+                case "wspolne":try await testShared(dir)
                 case "jezyk":try testLanguage(dir)
                 case "pamiec":try await testHabits(dir)
                 case "obraz":try await testStill(dir)
