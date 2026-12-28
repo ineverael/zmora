@@ -52,7 +52,7 @@ struct PlaceTools:View {
                 Segments(Binding(get:{a.join ?? .add},set:{v in s.grade(with{$0.join=v})}),[(Area.Join.add,tr("Dodaj")),(.subtract,tr("Odejmij")),(.common,tr("Wspólna"))]).controlSize(.small)
                     .help(tr("Dodaj powiększa miejsce. Odejmij wycina z niego kształt. Wspólna zostawia tylko to, co jest w obu."))
             }
-            settings(a).id("\(i) \(k) \(s.atEnd)")
+            settings(a).id("\(i) \(k) \(s.stop)")
             HStack(spacing:12) {
                 Toggle(tr("Odwróć kształt"),isOn:Binding(get:{a.invert},set:{v in s.grade(with{$0.invert=v})})).fixedSize()
                 if n>1 {
@@ -77,7 +77,7 @@ struct PlaceTools:View {
                 if a.kind == .oval {dial(tr("Szerokość"),\.width,0.05...2,fresh.width);dial(tr("Wysokość"),\.height,0.05...2,fresh.height)}
             }
             if a.kind == .oval {track(a)}
-            hint((clip.gradeEnd==nil ? "":tr("Kształt może mieć inne miejsce na początku i na końcu ujęcia. "))+tr("Ustaw go kółkami na podglądzie."))
+            hint((clip.gradeEnd==nil ? "":tr("Kształt może mieć inne miejsce w każdym punkcie koloru. "))+tr("Ustaw go kółkami na podglądzie."))
         case .colour:
             HStack(spacing:8) {
                 Button{s.pause();s.picking = .area(i,k)} label:{Label(tr("Pipeta"),systemImage:"eyedropper")}.controlSize(.small).disabled(!s.ready || !s.canPick(clip)).help(tr("Kliknij na podglądzie kolor, który ma objąć miejsce."))
@@ -91,7 +91,7 @@ struct PlaceTools:View {
                 tone(tr("Jasność od"),\.dark,0);tone(tr("Jasność do"),\.bright,1)
                 tone(tr("Miękkość"),\.soft,0.3);dial(tr("Rozm. brzegu"),\.edge,0...1,0.15)
             }
-            hint(clip.gradeEnd==nil ? tr("Kolor jest liczony z obrazu sprzed korekcji, więc inne kafelki go nie zmienią."):tr("Kolor jest liczony z obrazu sprzed korekcji. Zakres barwy jest wspólny dla początku i końca ujęcia."))
+            hint(clip.gradeEnd==nil ? tr("Kolor jest liczony z obrazu sprzed korekcji, więc inne kafelki go nie zmienią."):tr("Kolor jest liczony z obrazu sprzed korekcji. Zakres barwy jest wspólny dla całego ujęcia."))
         case .person:
             Knobs {dial(tr("Rozm. brzegu"),\.edge,0...1,0.05)}
             if clip.show != nil {hint(tr("W grupie zdjęć osoby nie da się wybrać. Użyj owalu albo barwy.")).foregroundColor(.warn)}
@@ -111,7 +111,7 @@ struct PlaceTools:View {
                 let i=i,k=k
                 s.track(CGRect(x:a.x-a.width/2,y:a.y-a.height/2,width:a.width,height:a.height).intersection(CGRect(x:0,y:0,width:1,height:1))){
                     func set(_ g:inout Grade) {if g.masks.indices.contains(i),g.masks[i].areas.indices.contains(k),g.masks[i].areas[k].kind == .oval {g.masks[i].areas[k].follow=true}}
-                    set(&$0.grade);if $0.gradeEnd != nil {set(&$0.gradeEnd!)}
+                    $0.eachGrade(set)
                 }
             }.controlSize(.small).help(tr("Obejmij owalem obiekt i kliknij. Kształt pójdzie za nim przez całe ujęcie."))
         }

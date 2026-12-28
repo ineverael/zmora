@@ -6,7 +6,7 @@ import CoreText
 // Everything comes from the place, the moment and the picture, so the preview and the film agree.
 enum Dots {
     // One text for both languages of kernels. READ takes only names.
-    private static func made(_ name:String,_ samplers:[String],_ values:[String],_ tools:String,_ work:String)->(new:CIKernel?,old:CIKernel?) {
+    static func made(_ name:String,_ samplers:[String],_ values:[String],_ tools:String,_ work:String)->(new:CIKernel?,old:CIKernel?) {
         func metal(_ s:String)->String {s.replacingOccurrences(of:#"READ\((\w+),(\w+)\)"#,with:"$1.sample($1.transform($2))",options:.regularExpression).replacingOccurrences(of:"vec",with:"float")}
         func plain(_ s:String)->String {s.replacingOccurrences(of:"atan2(",with:"atan(").replacingOccurrences(of:#"READ\((\w+),(\w+)\)"#,with:"sample($1,samplerTransform($1,$2))",options:.regularExpression)}
         let a = "#include <CoreImage/CoreImage.h>\nusing namespace metal;\n"+metal(tools)+"\nextern \"C\" { [[ stitchable ]] float4 \(name)("+(samplers.map{"coreimage::sampler "+$0}+values.map{"float4 "+$0}+["coreimage::destination dest"]).joined(separator:",")+") {\n float2 g = dest.coord();\n"+metal(work)+"\n}}"

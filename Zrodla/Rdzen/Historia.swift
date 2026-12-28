@@ -7,8 +7,9 @@ struct SavedLook:Codable,Equatable {
     var from:Grade
     var to:Grade?
     var worn:Worn?
-    var tint:Tint {Tint(from:from,to:to)}
-    var valid:Bool {!name.isEmpty && name.count<=60 && from.valid && (to?.valid ?? true) && (to?.matches(from) ?? true) && (worn?.valid ?? true)}
+    var mid:[Shade]?
+    var tint:Tint {Tint(from:from,to:to,mid:mid ?? [])}
+    var valid:Bool {!name.isEmpty && name.count<=60 && from.valid && (to?.valid ?? true) && (to?.matches(from) ?? true) && Clip.valid(mid,over:from,end:to) && (worn?.valid ?? true)}
 }
 // One accepted proposal and the montage right before it.
 struct Past:Codable,Equatable,Identifiable {
@@ -31,7 +32,7 @@ extension Clip {
     mutating func keepLook(_ raw:String) throws {
         let name = Proposal.text(raw,60)
         guard !name.isEmpty else {throw Failure.message(tr("Wpisz nazwę wersji."))}
-        let new = SavedLook(name:name,from:grade,to:gradeEnd,worn:worn)
+        let new = SavedLook(name:name,from:grade,to:gradeEnd,worn:worn,mid:middle.nonempty)
         if let i = looks.firstIndex(where:{$0.name.lowercased()==name.lowercased()}) {looks[i] = new;return}
         guard looks.count<SavedLook.most else {throw Failure.message(tr("Ujęcie może mieć najwyżej \(SavedLook.most) wersji koloru. Usuń którąś."))}
         looks.append(new)
@@ -42,7 +43,7 @@ extension Clip {
         let new = looks[i]
         if version==nil,!(grade==Grade() && gradeEnd==nil && worn==nil),looks.count<SavedLook.most {
             var n = 1;while looks.contains(where:{$0.name=="Poprzednia"+(n==1 ? "":" \(n)")}) {n += 1}
-            looks.append(SavedLook(name:tr("Poprzednia")+(n==1 ? "":" \(n)"),from:grade,to:gradeEnd,worn:worn))
+            looks.append(SavedLook(name:tr("Poprzednia")+(n==1 ? "":" \(n)"),from:grade,to:gradeEnd,worn:worn,mid:middle.nonempty))
         }
         tint = new.tint;worn = new.worn
     }

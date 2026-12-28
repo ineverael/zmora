@@ -85,9 +85,10 @@ import Metal
     var slot:Slot {Slot(format:project.format,pane:chosen?.pane)}
     // Colour under a moving slider, not yet in history.
     @Published var draft:Grade?
-    @Published var copied:Tint?
-    // Which end of a clip with changing colour the tools edit.
-    @Published private(set) var atEnd=false
+    // The clip whose colour was copied.
+    @Published var copied:Clip?
+    // Which look of a clip with changing colour the tools edit: 0 is the beginning, then its points and the end.
+    @Published var stop=0
     @Published private(set) var luts=LutShelf()
     lazy var styles=StyleShelf(recovery.deletingLastPathComponent().appendingPathComponent("Style")) {willSet{objectWillChange.send()}}
     lazy var presets=PresetShelf(recovery.deletingLastPathComponent().appendingPathComponent("Presety")) {willSet{objectWillChange.send()}}
@@ -98,26 +99,6 @@ import Metal
         if known != was {UserDefaults.standard.set(known,forKey:"lutOrder")}
         if new.items != luts.items {luts=new}
     }
-    func side(_ c:Clip)->Grade {(atEnd ? c.gradeEnd:nil) ?? c.grade}
-    private func tint(_ c:Clip,_ g:Grade)->Tint {
-        if atEnd,let end=c.gradeEnd {return Tint(from:c.grade.following(g,was:end),to:g)}
-        return Tint(from:g,to:c.gradeEnd?.following(g,was:c.grade))
-    }
-    // Goes to the moment where the chosen look is the only one in the picture.
-    func showEnd(_ end:Bool,stay:Bool=false) {
-        atEnd=end;draft=nil
-        guard !stay,ready,let c=target,c.gradeEnd != nil else {return}
-        pause()
-        let start:Double,length:Double
-        if let l=chosen {guard let v=project.visible(l) else {return};start=v.0;length=v.1.length} else {start=project.offset(index);length=c.length}
-        seek(end ? start+max(0,length-1.0/Double(project.fps)):start)
-    }
-    func changeColour(_ on:Bool) {
-        draft=nil;atEnd=false
-        change{$0.gradeEnd=on ? $0.grade:nil}
-        if on {showEnd(true)}
-    }
-    func paste(_ t:Tint) {mask=nil;draft=nil;atEnd=atEnd && t.to != nil;change{$0.tint=t}}
     // Chosen mask of the target. Nothing means the whole picture.
     @Published var mask:Int?
     @Published var shape=0          // the shape of that place whose settings are open
@@ -469,12 +450,6 @@ import Metal
         let t=tint(c,g)
         if c.tint==t {movie?.grades.set(project);redraw();return}
         change{$0.tint=t}
-    }
-    func gradeAll(_ t:Tint) {
-        var p=project
-        for i in p.clips.indices {p.clips[i].tint=t}
-        for i in p.layers.indices where p.layers[i].kind == .video {p.layers[i].clip.tint=t}
-        update(p,at:index,seek:position)
     }
     // maker: a table that turns a log recording into an ordinary picture.
     func pickLut(maker:Bool=false) {

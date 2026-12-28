@@ -52,16 +52,16 @@ extension Clip {
         var c = self;c.spotFollows = true
         return Follow(c)?.shift(length>0 ? t/length:0) ?? (0,0,1)
     }
-    var maskFollows:Bool {(grade.masks+(gradeEnd?.masks ?? [])).contains{$0.areas.contains{$0.follow==true}}}
+    var maskFollows:Bool {grades.contains{$0.masks.contains{$0.areas.contains{$0.follow==true}}}}
     // Both ends together, because they must agree. Ovals only: a gradient belongs to the place, not to an object.
     mutating func masksFollow(_ on:Bool) {
         func set(_ g:inout Grade) {for i in g.masks.indices {g.masks[i].areas = g.masks[i].areas.map{var a = $0;if a.kind == .oval {a.follow = on ? true:nil};return a}}}
-        set(&grade);if gradeEnd != nil {set(&gradeEnd!)}
+        eachGrade(set)
     }
     mutating func stopTracking() {
         trail = nil;frameFollows = false;spotFollows = false
         func set(_ g:inout Grade) {for i in g.masks.indices {g.masks[i].areas = g.masks[i].areas.map{var a = $0;a.follow = nil;return a}}}
-        set(&grade);if gradeEnd != nil {set(&gradeEnd!)}
+        eachGrade(set)
     }
 }
 // A clip together with its trail, ready for drawing.

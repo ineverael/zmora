@@ -2,13 +2,14 @@ import Foundation
 import CoreImage
 import simd
 
-// Colour that changes over a clip: from its grade to its gradeEnd, linearly in the clip's own time.
+// Colour that changes over a clip: from its grade to its gradeEnd, linearly in the clip's own time, through the points between them.
 struct Tint:Equatable {
     var from:Grade
     var to:Grade?
+    var mid:[Shade] = []    // by moments of the recording
 }
 extension Grade {
-    static let numbers:[WritableKeyPath<Grade,Double>] = [\.exposure,\.temperature,\.tint,\.contrast,\.highlights,\.shadows,\.saturation,\.lutAmount,\.vignette,\.vignetteSize,\.grain,\.grainSize,\.sharp]
+    static let numbers:[WritableKeyPath<Grade,Double>] = [\.exposure,\.temperature,\.tint,\.contrast,\.highlights,\.shadows,\.saturation,\.lutAmount,\.vignette,\.vignetteSize,\.grain,\.grainSize,\.sharp,\.haze]
     // Both ends must be able to blend: one LUT and the same masks, which may move.
     func matches(_ o:Grade)->Bool {
         lut==o.lut && profile==o.profile && inputLut==o.inputLut && order==o.order && off==o.off && masks.count==o.masks.count && zip(masks,o.masks).allSatisfy{$0.matches($1)}
@@ -86,9 +87,17 @@ extension Grade {
 }
 extension Clip {
     // The look at a moment of the clip's own time.
-    func look(at t:Double)->Grade {gradeEnd.map{Grade.mix(grade,$0,length>0 ? t/length:0)} ?? grade}
-    var tint:Tint {get {Tint(from:grade,to:gradeEnd)} set {grade = newValue.from;gradeEnd = newValue.to}}
-    var tinted:Bool {gradeEnd != nil && gradeEnd != grade}
+    func look(at t:Double)->Grade {
+        guard shades != nil else {return gradeEnd.map{Grade.mix(grade,$0,length>0 ? t/length:0)} ?? grade}
+        let s = stops,x = length>0 ? t/length:0,k = max(0,min(s.count-2,(s.lastIndex{$0.part<=x} ?? 0)))
+        return s.count<2 ? grade:Grade.mix(s[k].grade,s[k+1].grade,(x-s[k].part)/max(1e-9,s[k+1].part-s[k].part))
+    }
+    var tint:Tint {
+        get {Tint(from:grade,to:gradeEnd,mid:middle)}
+        // Points that fall outside the clip have nothing to say here.
+        set {grade = newValue.from;gradeEnd = newValue.to;shades = newValue.mid;let m = middle;shades = m.isEmpty ? nil:m}
+    }
+    var tinted:Bool {gradeEnd != nil && stops.contains{$0.grade != grade}}
 }
 // Vignette and grain of the finished picture, after every other correction and blur.
 struct Polish:Equatable {

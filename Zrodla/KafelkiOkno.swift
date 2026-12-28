@@ -15,7 +15,7 @@ extension Grade {
         switch t {
         case .source:if let p=profile {w=[p.title]} else if let l=inputLut {w=[tr("Tabela ")+Luts.title(l)]} else {return tr("zwykły film")}
         case .white:number(tr("temperatura"),temperature);number(tr("odcień"),tint)
-        case .light:number(tr("ekspozycja"),exposure);number(tr("kontrast"),contrast);number(tr("światła"),highlights);number(tr("cienie"),shadows)
+        case .light:number(tr("ekspozycja"),exposure);number(tr("kontrast"),contrast);number(tr("światła"),highlights);number(tr("cienie"),shadows);if haze>0 {w.append(tr("zamglenie")+" "+Blur.percent(haze))}
         case .colours:
             number(tr("nasycenie"),saturation)
             if [lift,gamma,gain].contains(where:{$0 != Wheel()}) {w.append(tr("koła"))}
@@ -76,7 +76,7 @@ struct TileList:View {
             ForEach(now.row,id:\.self){step in
                 switch step {
                 case .tile(let t):
-                    TileRow(icon:t.icon,name:trName(t.title),line:now.line(t,clip.worn),on:now.works(t),chosen:s.activeMask==nil && s.tile==t,pick:{s.mask=nil;s.tile=t}){on in var o=g;o.turn(t,on);s.grade(o)}
+                    TileRow(icon:t.icon,name:trName(t.title),line:t == .light && clip.even ? (now.holds(.light) ? now.line(t,clip.worn)+", ":"")+tr("równa jasność"):now.line(t,clip.worn),on:now.works(t),chosen:s.activeMask==nil && s.tile==t,pick:{s.mask=nil;s.tile=t}){on in var o=g;o.turn(t,on);s.grade(o)}
                 case .place(let i):
                     if now.masks.indices.contains(i) {
                         let m=now.masks[i]
@@ -85,14 +85,14 @@ struct TileList:View {
                 }
             }
             if !g.masks.isEmpty,!g.late {Text(tr("W tym ujęciu miejsca działają przed korekcją całego kadru, tak jak w starszych projektach. Dzięki temu obraz się nie zmienił.")).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)}
-            if s.picking != nil {
+            if let what=s.picking,what != .white {
                 HStack {Text(tr("Kliknij na podglądzie kolor, który ma objąć miejsce.")).font(.small).foregroundColor(.copper).fixedSize(horizontal:false,vertical:true);Spacer();Button(tr("Anuluj")){s.picking=nil}.controlSize(.small)}
             }
         }
     }
 }
 extension Studio {
-    enum Picking:Equatable {case place,area(Int,Int),more(Int)}
+    enum Picking:Equatable {case place,area(Int,Int),more(Int),white}
     // The place shown apart from the rest of the picture.
     var spot:GradeTable.Spotlight? {
         guard reveal,let i=activeMask,let c=target else {return nil}
@@ -125,8 +125,24 @@ extension Studio {
     func pick(at x:Double,_ y:Double) {
         guard let c=target,let m=movie,let what=picking else {return}
         note=tr("Czytam kolor")
-        m.grades.ask(GradeTable.Pipette(clip:c.id,x:x,y:y){all in Task {@MainActor in self.took(all,what,c.id)}})
+        if what == .white {
+            var light:[SIMD3<Double>]=[]
+            m.grades.ask(GradeTable.Pipette(clip:c.id,x:x,y:y,light:{light=$0}){all in let l=light;Task {@MainActor in self.whitened(l,all,c.id)}})
+        } else {m.grades.ask(GradeTable.Pipette(clip:c.id,x:x,y:y){all in Task {@MainActor in self.took(all,what,c.id)}})}
         redraw()
+    }
+    func pickWhite() {guard ready,let c=target,canPick(c) else {return};pause();picking = .white}
+    private func whitened(_ light:[SIMD3<Double>],_ seen:[SIMD3<Double>],_ id:UUID) {
+        guard picking == .white,let c=target,c.id==id else {return}
+        do {
+            let f=try Balance.solve(light,seen:seen);picking=nil
+            var g=side(c);g.temperature=f.temperature;g.tint=f.tint;g.turn(.white,true);grade(g)
+            note=f.whole ? tr("Ustawiono biel"):tr("Zafarb jest mocniejszy niż zakres pokręteł. Resztę usuń kołami barw albo kliknij coś innego.")
+        }
+        // The pipette stays, so another place can be tried at once.
+        catch Balance.Trouble.burnt {note=tr("To miejsce jest prześwietlone i nie ma już koloru. Kliknij coś ciemniejszego.")}
+        catch Balance.Trouble.dark {note=tr("To miejsce jest za ciemne. Kliknij coś jaśniejszego.")}
+        catch {note=tr("Tu nie ma obrazu. Kliknij w innym miejscu.")}
     }
     private func took(_ all:[SIMD3<Double>],_ what:Picking,_ id:UUID) {
         guard picking==what,let c=target,c.id==id else {return}
@@ -134,6 +150,7 @@ extension Studio {
         guard !all.isEmpty else {note=tr("Tu nie ma obrazu. Kliknij w innym miejscu.");return}
         var a=Area.fresh(.colour);a.tone=Tone(around:all);note=tr("Wybrano kolor")
         switch what {
+        case .white:break
         case .place:put(a)
         case .more(let i):put(a,in:i)
         case .area(let i,let k):

@@ -192,13 +192,13 @@ struct ColorPanel:View {
                 ScopesView(s:s)
                 Segments($s.compare,[(GradeTable.Compare.graded,tr("Po")),(.original,tr("Przed")),(.split,tr("Pół na pół"))]).controlSize(.small).help(tr("Porównanie działa tylko w podglądzie. Eksport zawsze zawiera korekcję."))
                 HStack(spacing:4) {
-                    Button(tr("Kopiuj")){s.copied=clip.tint}.help(tr("Kopiuje całą korekcję ujęcia razem z miejscami i zmianą w czasie"))
+                    Button(tr("Kopiuj")){s.copied=clip}.help(tr("Kopiuje całą korekcję ujęcia razem z miejscami i zmianą w czasie"))
                     Button(tr("Wklej")){if let c=s.copied {s.paste(c)}}.disabled(s.copied==nil)
-                    Button(tr("Wszędzie")){s.gradeAll(clip.tint)}.help(tr("Ustaw tę korekcję razem z miejscami we wszystkich ujęciach i przebitkach"))
+                    Button(tr("Wszędzie")){s.gradeAll(clip)}.help(tr("Ustaw tę korekcję razem z miejscami we wszystkich ujęciach i przebitkach"))
                     Button(tr("Zeruj")){commit(blank)}.disabled(saved==blank).help(tr("Zeruje cały kadr albo korekcję wybranego miejsca. Miejsca zostają."))
                 }.controlSize(.small)
             }
-            Block {over}
+            Block {ColourPoints(s:s,clip:clip)}
             Block {TileList(s:s,clip:clip)}
             if let m {
                 Block {PlaceTools(s:s,clip:clip,i:m)}
@@ -207,8 +207,8 @@ struct ColorPanel:View {
             } else {
                 switch s.tile {
                 case .source:Block {title(.source);profile}
-                case .white:Block {title(.white);whites}.id("w"+side)
-                case .light:Block {title(.light);lights}.id("a"+side)
+                case .white:Block {title(.white);whites;picker}.id("w"+side)
+                case .light:Block {title(.light);lights}.id("a"+side);Block {EvenTools(s:s,clip:clip)}
                 case .colours:colours
                 case .look:Block {title(.look);StyleTools(s:s,clip:clip)};Block {lut};Block {finish}
                 }
@@ -218,18 +218,10 @@ struct ColorPanel:View {
                 HStack {Heading(tr("Filtry"));Segments($s.cpu,[(false,"Metal"),(true,"CPU")]).controlSize(.small)}
                 Text(s.cpu ? tr("Filtry liczy procesor. Wybierz to przy błędach karty graficznej."):tr("Filtry liczy ")+s.device+".").font(.small).foregroundColor(.faint)
             }
-        }.task(id:clip.path){openProfile=false;log=await Flat.looks(clip.path);let m=try? await MediaCache.shared.get(clip.path);ten=m?.ten ?? false;file=(m?.stated ?? false,m?.recorded)}.onAppear{s.mask=nil;s.showEnd(false,stay:true);s.refreshLuts()}.onDisappear{s.mask=nil;s.reveal=false;s.picking=nil}
-    }
-    @ViewBuilder private var over:some View {
-        Toggle(tr("Zmiana koloru w ujęciu"),isOn:Binding(get:{clip.gradeEnd != nil},set:{s.changeColour($0)})).font(.small).disabled(!s.ready)
-            .help(tr("Kolor przechodzi równo od ustawień z początku do ustawień z końca ujęcia"))
-        if clip.gradeEnd != nil {
-            Segments(Binding(get:{s.atEnd},set:{s.showEnd($0)}),[(false,tr("Początek")),(true,tr("Koniec"))]).controlSize(.small)
-            Text(s.atEnd ? tr("Narzędzia ustawiają koniec ujęcia."):tr("Narzędzia ustawiają początek ujęcia.")).font(.small).foregroundColor(.faint)
-        }
+        }.task(id:clip.path){openProfile=false;log=await Flat.looks(clip.path);let m=try? await MediaCache.shared.get(clip.path);ten=m?.ten ?? false;file=(m?.stated ?? false,m?.recorded)}.onChange(of:clip.id){_ in s.stop=0}.onAppear{s.mask=nil;s.show(stop:0,stay:true);s.refreshLuts()}.onDisappear{s.mask=nil;s.reveal=false;s.picking=nil}
     }
     // Another mask or end shows other values, so no dial keeps an unfinished one.
-    private var side:String {"\(m ?? -1) \(s.atEnd)"}
+    private var side:String {"\(m ?? -1) \(s.stop)"}
     private func title(_ t:Tile)->some View {
         HStack {
             Heading(trName(t.title));Spacer()
@@ -239,12 +231,21 @@ struct ColorPanel:View {
     private var whites:some View {
         Knobs {dial(tr("Temperatura"),\.temperature);dial(tr("Odcień"),\.tint)}
     }
+    @ViewBuilder private var picker:some View {
+        if s.picking == .white {
+            HStack {Text(tr("Kliknij na podglądzie coś, co było szare lub białe.")).font(.small).foregroundColor(.copper).fixedSize(horizontal:false,vertical:true);Spacer();Button(tr("Anuluj")){s.picking=nil}.controlSize(.small)}
+        } else {
+            Button{s.pickWhite()} label:{Label(tr("Pipeta bieli"),systemImage:"eyedropper")}.controlSize(.small).disabled(!s.ready || !s.canPick(clip))
+                .help(tr("Kliknij na podglądzie coś szarego lub białego, np. asfalt, chmurę albo beton. Zmora sama ustawi temperaturę i odcień."))
+        }
+    }
     private var lights:some View {
         Knobs {
             dial(tr("Ekspozycja"),\.exposure,-4...4)
             dial(tr("Kontrast"),\.contrast)
             dial(tr("Światła"),\.highlights)
             dial(tr("Cienie"),\.shadows)
+            if m==nil {percent(tr("Zamglenie"),\.haze,0...1,0).help(tr("Oczyszcza daleki plan z mgiełki. Działa na cały kadr."))}
         }
     }
     @ViewBuilder private var colours:some View {

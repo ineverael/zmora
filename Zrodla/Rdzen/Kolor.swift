@@ -43,12 +43,14 @@ struct Grade:Codable,Hashable {
     var sharp = 0.0
     var order:Order?        // where the places are worked out. Nothing: before the correction of the whole picture
     var off:[Tile]?         // steps switched off, which keep their settings
+    var clearing:Double?    // how much haze is taken out, 0...1. Nothing is written when there is none
+    var haze:Double {get {clearing ?? 0} set {clearing = newValue==0 ? nil:newValue}}
     var valid:Bool {
         let one = [temperature,tint,contrast,highlights,shadows,saturation]
         let wheels = [lift,gamma,gain].flatMap{[$0.x,$0.y,$0.level]}
         return (-6...6).contains(exposure) && (one+wheels).allSatisfy{(-1...1).contains($0)} && (0...1).contains(lutAmount)
             && (bands.isEmpty || bands.count==8) && bands.allSatisfy{(-1...1).contains($0.hue) && (-1...1).contains($0.saturation) && (-1...1).contains($0.light)}
-            && (-1...1).contains(vignette) && [vignetteSize,grain,grainSize,sharp].allSatisfy{(0...1).contains($0)}
+            && (-1...1).contains(vignette) && [vignetteSize,grain,grainSize,sharp,haze].allSatisfy{(0...1).contains($0)}
             && !(profile != nil && inputLut != nil) && masks.count<=Mask.most && shapes<=Mask.shapes && masks.allSatisfy{$0.valid} && (off.map{!$0.isEmpty && Set($0).count==$0.count} ?? true)
             && [master,red,green,blue].allSatisfy{$0.count<=Grade.mostDots && $0.allSatisfy{(0...1).contains($0.x) && (0...1).contains($0.y)}}
     }
@@ -72,6 +74,7 @@ extension Grade {
         grainSize = try c.decodeIfPresent(Double.self,forKey:.grainSize) ?? 0.3
         sharp = try c.decodeIfPresent(Double.self,forKey:.sharp) ?? 0
         order = try c.decodeIfPresent(Order.self,forKey:.order);off = try c.decodeIfPresent([Tile].self,forKey:.off)
+        clearing = try c.decodeIfPresent(Double.self,forKey:.clearing)
     }
 }
 struct Curve {
@@ -180,7 +183,8 @@ final class Luts:@unchecked Sendable {
     }
 }
 struct Grader {
-    private let g:Grade,route:Route,light:SIMD3<Double>
+    let g:Grade
+    private let route:Route,light:SIMD3<Double>
     private let gains:SIMD3<Double>,lift:SIMD3<Double>,power:SIMD3<Double>,top:SIMD3<Double>
     private let master:Curve,red:Curve,green:Curve,blue:Curve,lut:Lut?,entry:Lut?
     static let luma=SIMD3(0.2126,0.7152,0.0722)
@@ -207,22 +211,22 @@ struct Grader {
     private func smooth(_ a:Double,_ b:Double,_ v:Double)->Double {
         let t=min(1,max(0,(v-a)/(b-a)));return t*t*(3-2*t)
     }
+    // Undoes the system's change into HLG.
+    func recorded(_ input:SIMD3<Double>)->SIMD3<Double> {
+        guard converted else {return input}
+        return Light.each(Light.toNarrow*Light.each(input,Light.light)){(max(0,$0)/Light.paper).squareRoot()}
+    }
     func callAsFunction(_ input:SIMD3<Double>)->SIMD3<Double> {
-        // Undoes the system's change into HLG.
-        func recorded()->SIMD3<Double> {
-            guard converted else {return input}
-            return Light.each(Light.toNarrow*Light.each(input,Light.light)){(max(0,$0)/Light.paper).squareRoot()}
-        }
         if g.inputLut != nil {
             // The table gives an ordinary picture, so in an HDR film its white is ordinary white.
-            let raw=recorded(),v=entry.map{simd_clamp($0(simd_clamp(raw,SIMD3(repeating:0),SIMD3(repeating:1))),SIMD3(repeating:0),SIMD3(repeating:1))} ?? raw
+            let raw=recorded(input),v=entry.map{simd_clamp($0(simd_clamp(raw,SIMD3(repeating:0),SIMD3(repeating:1))),SIMD3(repeating:0),SIMD3(repeating:1))} ?? raw
             if route == .plain {return correct(v)}
             let h=Light.each(Light.toWide*Light.each(v){$0*$0*Light.paper},Light.hlg)
             return bare ? h:Route.white.apply(h,correct)
         }
         guard let p=g.profile else {return route == .plain ? correct(input):route.apply(input,correct)}
         // Exposure and white balance of a log recording work on its light, so highlights come back.
-        let wide=p.toWide*Light.each(recorded(),p.decode)
+        let wide=p.toWide*Light.each(recorded(input),p.decode)
         if route == .plain {return correct(Light.each((Light.toNarrow*wide)*light,Light.screen))}
         let lit=Light.toWide*((Light.toNarrow*wide)*light),h=Light.each(simd_max(lit,SIMD3(repeating:0)),Light.glow)
         return bare ? h:Route.scene.apply(h,correct)
@@ -293,7 +297,10 @@ private struct UncheckedPointer:@unchecked Sendable {let p:UnsafeMutablePointer<
 final class GradeTable:@unchecked Sendable {
     enum Compare:Int {case graded,original,split}
     private let lock=NSLock()
-    private var tints:[UUID:Tint]=[:]
+    private var tints:[UUID:[(part:Double,grade:Grade)]]=[:]
+    private var evens:[UUID:Even.Track]=[:]
+    // Brightness of a clip evened out, by the moment of its recording.
+    func even(_ id:UUID)->Even.Track? {lock.lock();defer{lock.unlock()};return evens[id]}
     private var styles:[UUID:Worn]=[:]
     private var frames:[UUID:Framing]=[:]
     private var ends:[UUID:Framing]=[:]
@@ -320,7 +327,7 @@ final class GradeTable:@unchecked Sendable {
         set {lock.lock();lamp=newValue;lock.unlock()}
     }
     // Colours of the picture around a point of a clip, as a place sees them. Read once, with the next drawn frame.
-    struct Pipette {let clip:UUID;let x:Double;let y:Double;let done:([SIMD3<Double>])->Void}
+    struct Pipette {let clip:UUID;let x:Double;let y:Double;var light:(([SIMD3<Double>])->Void)?=nil;let done:([SIMD3<Double>])->Void}
     private var drop:Pipette?
     func ask(_ p:Pipette?) {lock.lock();drop=p;lock.unlock()}
     func asked(_ id:UUID)->Pipette? {lock.lock();defer{lock.unlock()};guard let d=drop,d.clip==id else {return nil};drop=nil;return d}
@@ -349,7 +356,7 @@ final class GradeTable:@unchecked Sendable {
     }
     func spot(_ id:UUID)->Placing? {lock.lock();defer{lock.unlock()};return plain==id ? nil:spots[id]}
     var hdr=false
-    var stretched:Bool {lock.lock();defer{lock.unlock()};return tints.values.contains{$0.from.log}}
+    var stretched:Bool {lock.lock();defer{lock.unlock()};return tints.values.contains{$0[0].grade.log}}
     private var mode=Compare.graded
     var compare:Compare {
         get {lock.lock();defer{lock.unlock()};return mode}
@@ -357,13 +364,17 @@ final class GradeTable:@unchecked Sendable {
     }
     func set(_ project:Project) {
         let glides=Dictionary((project.clips.map{($0,project.beyond($0))}+project.layers.filter{$0.kind == .video}.map{($0.clip,(0,0))}).compactMap{c,b in GyroShelf.shared.glide(c,beyond:b).map{(c.id,$0)}},uniquingKeysWith:{a,_ in a})
+        let evens=Dictionary((project.clips+project.layers.filter{$0.kind == .video}.map{$0.clip}).compactMap{c in PrepShelf.shared.even(c).map{(c.id,$0)}},uniquingKeysWith:{a,_ in a})
+        let hazy=(project.clips+project.layers.map{$0.clip}).contains{$0.grades.contains{$0.hazy}}
+        if hazy || !evens.isEmpty {DispatchQueue.global(qos:.userInitiated).async{if hazy {Clearing.warm()};if !evens.isEmpty {Lamp.warm()}}}
         lock.lock();defer{lock.unlock()}
         changes&+=1
         plans=Dictionary((project.clips+project.layers.filter{$0.kind == .video}.map{$0.clip}).compactMap{c in TrickPlan(c).map{(c.id,$0)}},uniquingKeysWith:{a,_ in a})
         self.glides=glides
         var at=0.0;starts=project.clips.compactMap{c in defer{at+=c.length};return c.show.map{(at,$0)}}
         groups=Dictionary((project.clips+project.layers.filter{$0.kind == .video}.map{$0.clip}).filter{$0.show != nil}.map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
-        tints=Dictionary((project.clips+project.layers.map{$0.clip}).map{($0.id,Tint(from:$0.grade.seen,to:$0.gradeEnd?.seen))},uniquingKeysWith:{a,_ in a})
+        tints=Dictionary((project.clips+project.layers.map{$0.clip}).map{($0.id,$0.stops.map{($0.part,$0.grade.seen)})},uniquingKeysWith:{a,_ in a})
+        self.evens=evens
         faces=Dictionary((project.clips+project.layers.map{$0.clip}).filter{$0.seeksPerson}.map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
         styles=Dictionary((project.clips+project.layers.map{$0.clip}).filter{$0.grade.works(.look)}.compactMap{c in c.worn.map{(c.id,$0)}},uniquingKeysWith:{a,_ in a})
         frames=Dictionary(project.clips.map{($0.id,$0.framing(project.format))}+project.layers.map{($0.clip.id,$0.clip.framing(Slot(format:project.format,pane:$0.pane)))},uniquingKeysWith:{a,_ in a})
@@ -405,10 +416,10 @@ final class GradeTable:@unchecked Sendable {
         let first:Data?,second:Data?,part:Double
         var empty:Bool {first==nil && second==nil}
     }
+    func first(_ id:UUID)->Grade {lock.lock();defer{lock.unlock()};return tints[id]?[0].grade ?? Grade()}
     // Colours of a clip's picture as its places see them.
     func eyes(_ id:UUID,_ source:Step.Picture.Source,_ all:[SIMD3<Double>])->[SIMD3<Double>] {
-        lock.lock();let from=tints[id]?.from ?? Grade();lock.unlock()
-        var g=Grade();g.profile=from.profile;g.inputLut=from.inputLut
+        let from=first(id);var g=Grade();g.profile=from.profile;g.inputLut=from.inputLut
         let route:Route=hdr ? (source == .hdr ? .hlg:.white):.plain,view=hdr && g.log ? (g.profile != nil ? .scene:.white):route,grader=Grader(g,route,converted:hdr && source == .sdr && g.log)
         return all.map{view.seen(g.log ? grader($0):$0)}
     }
@@ -416,28 +427,36 @@ final class GradeTable:@unchecked Sendable {
     struct Place {let mask:Mask;let paint:Paint;let tones:[Data?]}
     struct Look {
         var base=Paint(first:nil,second:nil,part:0)     // what comes before the places
+        // Haze and jumps of brightness are taken out between the white balance and the rest, on a picture with head already on it.
+        var clean=false,haze=0.0,head=Paint(first:nil,second:nil,part:0)
+        var early=false                                 // the places of an older project come before all this
         var masks:[Place]=[]
         var whole=Paint(first:nil,second:nil,part:0)
         var wide=false                                  // between base and whole the picture is folded
         var shown:Place?,plain=false                    // the place under the spotlight
         var polish=Polish(Grade())
         var effects=Effects()
-        var empty:Bool {base.empty && masks.isEmpty && whole.empty && polish.empty && effects.empty && shown==nil}
+        var empty:Bool {!clean && base.empty && masks.isEmpty && whole.empty && polish.empty && effects.empty && shown==nil}
     }
     // A change of colour is drawn between this many exact looks. Between two of them the error is below one level of 8 bits.
     static let steps=8
     // Places that change something and the whole picture, at a part of the clip's time. Moving a place makes no new cube.
     func look(_ id:UUID,_ part:Double=0,_ source:Step.Picture.Source = .sdr)->Look {
-        lock.lock();let tint=tints[id] ?? Tint(from:Grade()),follow=trails[id],worn=styles[id],lamp=lamp;lock.unlock()
+        lock.lock();let stops=tints[id] ?? [(0,Grade())],follow=trails[id],worn=styles[id],lamp=lamp,evened=evens[id] != nil;lock.unlock()
         // The style lies over all the places, once.
-        let dye=worn?.dye,from=tint.from,to=tint.to ?? from,late=from.late
+        let last0=stops.count-1,at=min(1,max(0,part)),leg=max(0,min(last0-1,stops.lastIndex{$0.part<=at} ?? 0)),next=min(last0,leg+1)
+        let dye=worn?.dye,from=stops[leg].grade,to=stops[next].grade,late=from.late
         let route:Route=hdr ? (source == .hdr ? .hlg:.white):.plain,converted=hdr && source == .sdr
-        let split=late ? (from.masks+to.masks).contains{$0.grade != Grade()}:from.log && !from.masks.isEmpty
+        let split=late ? stops.contains{$0.grade.masks.contains{$0.grade != Grade()}}:from.log && !from.masks.isEmpty
         let after:Route=hdr && from.log ? (from.profile != nil ? .scene:.white):route,wide=late && split && !hdr
-        func key(_ g:Grade,_ dye:Dye? = nil,_ fold:Grader.Fold = [])->Key {Key(grade:g.plain,route:g.log ? route:after,converted:converted && g.log,dye:dye,fold:wide ? fold:[])}
-        func first(_ g:Grade)->Key {key(late ? g.body:g.opening,nil,.out)}
-        func last(_ g:Grade)->Key {split ? key(late ? g.coat:g.closing,dye,.into):key(g,dye)}
-        func spot(_ m:Mask)->Key {key(m.grade,nil,.both)}
+        // Haze and evening need the white balance to be on the picture already, so it goes into a cube of its own.
+        let clean=evened || stops.contains{$0.grade.haze>0},early = !late && !from.masks.isEmpty,folded=(wide || clean) && !hdr
+        func key(_ g:Grade,_ dye:Dye? = nil,_ fold:Grader.Fold = [],_ folds:Bool)->Key {Key(grade:g.plain,route:g.log ? route:after,converted:converted && g.log,dye:dye,fold:folds ? fold:[])}
+        func rest(_ g:Grade)->Grade {clean ? g.tail:g}
+        func head(_ g:Grade)->Key {key(early ? (g.profile != nil ? Grade():g.balance):g.head,nil,.out,folded)}
+        func first(_ g:Grade)->Key {late ? key(rest(g).body,nil,clean ? .both:.out,wide):key(g.opening,nil,.out,false)}
+        func last(_ g:Grade)->Key {split ? key(late ? g.coat:rest(g.closing),dye,.into,folded):key(rest(g),dye,.into,folded)}
+        func spot(_ m:Mask)->Key {key(m.grade,nil,.both,wide)}
         // A place looks for colours in the picture before any correction. A log recording is an ordinary picture by then.
         var input=Grade();input.profile=from.profile;input.inputLut=from.inputLut
         func tones(_ m:Mask)->[Data?] {m.areas.map{a in a.tone.flatMap{t in cube(Key(grade:input,route:input.log ? route:after,converted:converted && input.log,tone:t))}}}
@@ -445,7 +464,7 @@ final class GradeTable:@unchecked Sendable {
             guard let follow else {return m}
             var n=m;n.areas=m.areas.map{$0.follow==true ? Follow.on($0,follow.shift(part)):$0};return n
         }
-        let n=Double(GradeTable.steps),x=min(1,max(0,part))*n,i=min(n-1,x.rounded(.down)),f=x-i,still=from==to
+        let n=Double(GradeTable.steps),x=(leg==next ? 0:min(1,max(0,(at-stops[leg].part)/max(1e-9,stops[next].part-stops[leg].part))))*n,i=min(n-1,x.rounded(.down)),f=x-i,still=from==to
         let now=still ? from:Grade.mix(from,to,x/n),a=still ? from:Grade.mix(from,to,i/n),b=still ? from:Grade.mix(from,to,(i+1)/n)
         func paint(_ p:Key,_ q:Key)->Paint {
             // Folding alone needs no cube.
@@ -453,13 +472,17 @@ final class GradeTable:@unchecked Sendable {
             return Paint(first:cube(p),second:cube(q),part:f)
         }
         // The next one is made ahead, so playback does not wait for it.
-        if !still,i+2<=n {let c=Grade.mix(from,to,(i+2)/n);warm((split ? [first(c)]:[])+c.masks.map(spot)+[last(c)])}
+        func ahead(_ c:Grade) {warm((clean ? [head(c)]:[])+(split ? [first(c)]:[])+c.masks.map(spot)+[last(c)])}
+        if !still,i+2<=n {ahead(Grade.mix(from,to,(i+2)/n))}
+        // Past a point another change begins.
+        else if next<last0,still ? stops[next].part-at<0.1:true,stops[next+1].grade != to {ahead(Grade.mix(to,stops[next+1].grade,1/n))}
         var out=Look(polish:Polish(worn?.finish(now) ?? now),effects:worn?.effects ?? Effects())
         if split {out.base=paint(first(a),first(b))}
+        if clean {out.clean=true;out.early=early;out.haze=now.haze;out.head=paint(head(a),head(b))}
         out.masks=now.masks.indices.compactMap{k in
             let p=paint(spot(a.masks[k]),spot(b.masks[k]));return p.empty ? nil:Place(mask:moved(now.masks[k]),paint:p,tones:tones(now.masks[k]))
         }
-        out.whole=paint(last(a),last(b));out.wide=wide
+        out.whole=paint(last(a),last(b));out.wide=folded
         if let lamp,lamp.clip==id,now.masks.indices.contains(lamp.place) {
             let m=now.masks[lamp.place];out.shown=Place(mask:moved(m),paint:Paint(first:nil,second:nil,part:0),tones:tones(m));out.plain=lamp.plain
         }
@@ -494,10 +517,14 @@ final class GradeTable:@unchecked Sendable {
 }
 extension Grade {
     // Only what one cube can hold.
-    var plain:Grade {var g=self;g.masks=[];g.order=nil;g.off=nil;g.vignette=0;g.vignetteSize=0.5;g.grain=0;g.grainSize=0.3;g.sharp=0;return g}
+    var plain:Grade {var g=self;g.masks=[];g.order=nil;g.off=nil;g.clearing=nil;g.vignette=0;g.vignetteSize=0.5;g.grain=0;g.grainSize=0.3;g.sharp=0;return g}
     // A log recording with masks: first its light, then the masks, then the rest.
     // A table gives an ordinary picture, whose light is corrected with the rest, as in every other clip.
     var log:Bool {profile != nil || inputLut != nil}
     var opening:Grade {var g=Grade();if inputLut != nil {g.inputLut=inputLut;return g};g.profile=profile;g.exposure=exposure;g.temperature=temperature;g.tint=tint;return g}
+    // What comes before haze and evened brightness: the recording and its white balance, with a profile its exposure too. Tail is all the rest.
+    var balance:Grade {var g=Grade();g.temperature=temperature;g.tint=tint;return g}
+    var head:Grade {var g=opening;g.temperature=temperature;g.tint=tint;return g}
+    var tail:Grade {var g=self;g.inputLut=nil;if profile != nil {g.profile=nil;g.exposure=0};g.temperature=0;g.tint=0;g.haze=0;return g}
     var closing:Grade {var g=self;g.masks=[];if inputLut != nil {g.inputLut=nil;return g};g.profile=nil;g.exposure=0;g.temperature=0;g.tint=0;g.masks=[];return g}
 }

@@ -359,7 +359,7 @@ struct Proposal:Identifiable {
                     c.steadyPace(x.start,x.end)
                     if let v=x.frame {guard v.valid else {throw Failure.message("Nieprawidłowy kadr filmu \(f.label).")};c.setFraming(v,slot)}
                     if let t=x.tint {
-                        guard t.from.valid,t.to?.valid ?? true,t.to?.matches(t.from) ?? true else {throw Failure.message("Nieprawidłowa korekcja filmu \(f.label).")}
+                        guard t.valid else {throw Failure.message("Nieprawidłowa korekcja filmu \(f.label).")}
                         for path in [t.from.lut,t.from.inputLut].compactMap({$0}) {_=try Luts.shared.load(path)}
                         c.tint=t
                     }
@@ -466,17 +466,21 @@ struct Proposal:Identifiable {
                 let i=try reach.item(label);try whole(i)
                 guard i.kind != .dzwiek else {throw Failure.message("Element \(i.label) to dźwięk, nie ma koloru.")}
                 guard graded.insert(i.label).inserted else {throw Failure.message("Dwie korekcje dla elementu \(i.label).")}
-                let g=t.from,end=t.to==g ? nil:t.to
-                guard g.valid,end?.valid ?? true,end?.matches(g) ?? true else {throw Failure.message("Nieprawidłowa korekcja koloru. Na końcu ujęcia muszą być te same maski i ten sam LUT co na początku, inne mogą być tylko ustawienia.")}
+                let g=t.from,flat=(t.looks.allSatisfy{$0==g}),end=flat ? nil:t.to,mid=flat ? []:t.mid
+                guard Tint(from:g,to:end,mid:mid).valid else {throw Failure.message("Nieprawidłowa korekcja koloru. Na końcu ujęcia muszą być te same maski i ten sam LUT co na początku, inne mogą być tylko ustawienia.")}
                 if let path=g.lut,path != i.clip.grade.lut {_=try Luts.shared.load(path)}
                 if let path=g.inputLut,path != i.clip.grade.inputLut {_=try Luts.shared.load(path)}
-                guard g != i.clip.grade || end != i.clip.gradeEnd else {continue}
+                guard g != i.clip.grade || end != i.clip.gradeEnd || mid != i.clip.middle else {continue}
                 var d=Proposal.differences(i.clip.grade,g)
                 // The user reads where the change leads, compared with the beginning.
                 if let end,end != i.clip.gradeEnd || g != i.clip.grade {d.append("zmiana w czasie, na końcu: "+Proposal.differences(g,end).joined(separator:", "))}
+                if mid != i.clip.middle {
+                    d+=mid.map{x in "punkt koloru w "+short(i.clip.moment(of:x.at))+": "+(Proposal.differences(g,x.grade).nonempty?.joined(separator:", ") ?? "jak na początku")}
+                    if mid.isEmpty,end != nil {d.append("bez punktów koloru w środku ujęcia")}
+                }
                 if end==nil,i.clip.gradeEnd != nil {d.append("kolor bez zmiany w czasie")}
                 guard !d.isEmpty else {continue}
-                edit(i){$0.grade=g;$0.gradeEnd=end};lines.append(name(i)+" • "+d.joined(separator:", "))
+                edit(i){$0.tint=Tint(from:g,to:end,mid:mid)};lines.append(name(i)+" • "+d.joined(separator:", "))
             case .sound(let label,let v,let a,let b):
                 let i=try reach.item(label);try whole(i)
                 guard !i.clip.muted else {throw Failure.message("Element \(i.label) jest wyciszony.")}
@@ -636,6 +640,7 @@ struct Proposal:Identifiable {
     static func differences(_ a:Grade,_ b:Grade,inside:Bool=false)->[String] {
         var d:[String]=[],on:[Tile:[String]]=[:]
         for (name,key) in GradeText.simple where abs(a[keyPath:key]-b[keyPath:key])>0.0001 {on[.of(key),default:[]].append(name.replacingOccurrences(of:"swiatla",with:"światła").replacingOccurrences(of:"odcien",with:"odcień")+" "+number(a[keyPath:key])+" → "+number(b[keyPath:key]))}
+        if abs(a.haze-b.haze)>0.0001 {on[.light,default:[]].append("zamglenie "+Blur.percent(a.haze)+" → "+Blur.percent(b.haze))}
         for (name,key) in GradeText.wheels where a[keyPath:key] != b[keyPath:key] {on[.colours,default:[]].append("koło "+name.replacingOccurrences(of:"swiatla",with:"światła").replacingOccurrences(of:"srednie",with:"średnie"))}
         for (name,key) in GradeText.curves where a[keyPath:key] != b[keyPath:key] {on[.colours,default:[]].append("krzywa "+name.uppercased())}
         for i in 0..<8 {
@@ -703,6 +708,7 @@ enum GradeText {
         if !b.isEmpty {d["barwy"]=b}
         if !g.masks.isEmpty {d["maski"]=g.masks.map{write($0)}}
         for (n,k,_) in finish where g[keyPath:k] != Grade()[keyPath:k] {d[n]=Assistant.round(g[keyPath:k])}
+        if g.haze>0 {d["zamglenie"]=Assistant.round(g.haze)}
         if let p=g.profile {d["profil"]=p.word}
         if let o=g.off {d["wylaczone"]=o.map{$0.rawValue}}
         if let l=g.inputLut {d["lut_wejsciowy"]=luts.label(l) ?? "ustawiony przez użytkownika"}
@@ -773,7 +779,7 @@ enum GradeText {
             }
         }
         guard g["maski"]==nil else {throw Failure.message("Maska nie może zawierać kolejnych masek.")}
-        guard (finish.map{$0.0}+["lut","sila_lut","profil","lut_wejsciowy","wylaczone"]).allSatisfy({g[$0]==nil}) else {throw Failure.message("Winieta, ziarno, profil i LUT działają na cały kadr, nie w masce.")}
+        guard (finish.map{$0.0}+["lut","sila_lut","profil","lut_wejsciowy","wylaczone","zamglenie"]).allSatisfy({g[$0]==nil}) else {throw Failure.message("Zamglenie, winieta, ziarno, profil i LUT działają na cały kadr, nie w masce.")}
         if !g.isEmpty {m.grade=try read(g,over:Grade())}
         return m
     }
@@ -807,6 +813,7 @@ enum GradeText {
         }
         for (name,v) in d where !["lut","sila_lut","profil","lut_wejsciowy"].contains(name) {
             if let (_,k,limit)=finish.first(where:{$0.0==name}) {g[keyPath:k]=try Assistant.number(v,name,limit)}
+            else if name=="zamglenie" {g.haze=try Assistant.number(v,name,0...1)}
             else if let (_,k)=simple.first(where:{$0.0==name}) {
                 let limit=name=="ekspozycja" ? 4.0:1.0
                 g[keyPath:k]=try Assistant.number(v,name,-limit...limit)
@@ -848,19 +855,28 @@ enum GradeText {
         }
         return g
     }
-    // Start and end of one clip. Without the end, a clip that changes over time gets the same settings at both ends.
-    static func tint(_ start:Any?,_ end:Any?,over old:Tint,luts:LutShelf) throws->Tint {
-        guard start != nil || end != nil else {throw Failure.message("Brak ustawień w polu korekcja.")}
+    // Start, end and points of one clip. Without the end, a clip that changes over time gets the same settings everywhere.
+    // Points are given in seconds of the clip and replace the ones that were there.
+    static func tint(_ start:Any?,_ end:Any?,points:Any?=nil,clip:Clip?=nil,over old:Tint,luts:LutShelf) throws->Tint {
+        guard start != nil || end != nil || points != nil else {throw Failure.message("Brak ustawień w polu korekcja.")}
         let from=try start.map{try read($0,over:old.from,luts:luts)} ?? old.from
-        if let end {
-            guard let d=end as? [String:Any],d["lut"]==nil,d["profil"]==nil,d["lut_wejsciowy"]==nil else {throw Failure.message("LUT jest wspólny dla całego ujęcia. W korekcja_koniec możesz zmienić tylko sila_lut.")}
-            let to=try read(end,over:from,luts:luts)
-            guard to.matches(from) else {throw Failure.message("W korekcja_koniec podaj tyle samo masek tego samego typu co na początku. Mogą mieć inne miejsce i ustawienia, ale tę samą barwę, nazwę i te same kafelki.")}
-            return Tint(from:from,to:to==from ? nil:to)
+        func other(_ raw:Any?,_ field:String) throws->Grade {
+            guard let d=raw as? [String:Any],d["lut"]==nil,d["profil"]==nil,d["lut_wejsciowy"]==nil else {throw Failure.message("LUT jest wspólny dla całego ujęcia. W \(field) możesz zmienić tylko sila_lut.")}
+            let g=try d.isEmpty ? from:read(d,over:from,luts:luts)
+            guard g.matches(from) else {throw Failure.message("W \(field) podaj tyle samo masek tego samego typu co na początku. Mogą mieć inne miejsce i ustawienia, ale tę samą barwę, nazwę i te same kafelki.")}
+            return g
         }
-        guard let was=old.to else {return Tint(from:from)}
-        let to=try read(start,over:was,luts:luts)
-        return Tint(from:from,to:to==from ? nil:to)
+        var mid=try old.mid.map{Shade(at:$0.at,grade:try start==nil ? $0.grade:read(start,over:$0.grade,luts:luts))}
+        if let points {
+            guard let clip,let list=points as? [[String:Any]],list.count<=Clip.mostShades,list.allSatisfy({$0.keys.allSatisfy(["t","korekcja"].contains)}) else {throw Failure.message("Pole korekcja_punkty: lista do \(Clip.mostShades) punktów z polami t i korekcja.")}
+            let all=try list.map{(try Assistant.number($0["t"],"t",0...360000),try other($0["korekcja"],"korekcja_punkty"))}.sorted{$0.0<$1.0},times=[0]+all.map{$0.0}+[clip.length]
+            guard zip(times,times.dropFirst()).allSatisfy({$1-$0>=Clip.shadeGap-0.0005}) else {throw Failure.message(String(format:"Punkty koloru muszą leżeć wewnątrz ujęcia, które trwa %.3f s, co najmniej 0,1 s od siebie i od brzegów. Początek ustawia korekcja, a koniec korekcja_koniec.",clip.length))}
+            mid=all.map{Shade(at:clip.source(at:$0.0),grade:$0.1)}
+        }
+        // Without its own end, colour stays as it is in the last point.
+        let to=try end.map{try other($0,"korekcja_koniec")} ?? old.to.map{was in try start.map{try read($0,over:was,luts:luts)} ?? was} ?? mid.last?.grade
+        guard let to else {return Tint(from:from)}
+        return to==from && mid.allSatisfy{$0.grade==from} ? Tint(from:from):Tint(from:from,to:to,mid:mid)
     }
 }
 extension Project {

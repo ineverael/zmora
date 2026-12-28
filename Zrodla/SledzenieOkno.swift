@@ -48,7 +48,7 @@ extension Studio {
         let d=drift(c)
         change{
             func set(_ g:inout Grade) {guard g.masks.indices.contains(i),g.masks[i].areas.indices.contains(k) else {return};let a=g.masks[i].areas[k];guard (a.follow==true) != on else {return};var n=on ? Follow.back(a,d):Follow.back(a,(-d.x,-d.y,1/d.size));n.follow=on ? true:nil;g.masks[i].areas[k]=n}
-            set(&$0.grade);if $0.gradeEnd != nil {set(&$0.gradeEnd!)}
+            $0.eachGrade(set)
         }
     }
     func followSpot(_ on:Bool) {
@@ -61,7 +61,7 @@ extension Clip {
     // Positions become those of a moment with the given movement, before a new way begins there.
     mutating func rebase(_ d:(x:Double,y:Double,size:Double)) {
         func set(_ g:inout Grade) {for i in g.masks.indices {g.masks[i].areas=g.masks[i].areas.map{$0.follow==true ? Follow.back($0,(-d.x,-d.y,1/d.size)):$0}}}
-        set(&grade);if gradeEnd != nil {set(&gradeEnd!)}
+        eachGrade(set)
         if spotFollows {rushX=min(1,max(0,rushX+d.x));rushY=min(1,max(0,rushY+d.y))}
     }
 }

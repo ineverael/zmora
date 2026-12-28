@@ -4,7 +4,7 @@ import AVFoundation
 extension Project {
     // Something in it has to be worked out before it looks and sounds as set.
     var prepares:Bool {
-        (clips+layers.map{$0.clip}).contains{$0.smooth || !$0.erased.isEmpty || $0.steady>0 || $0.seeksPerson || ($0.wind>0 && !$0.muted)} || layers.contains{$0.duck>0 && !$0.clip.muted}
+        (clips+layers.map{$0.clip}).contains{$0.smooth || !$0.erased.isEmpty || $0.steady>0 || $0.seeksPerson || $0.levels || ($0.wind>0 && !$0.muted)} || layers.contains{$0.duck>0 && !$0.clip.muted}
     }
 }
 // Progress of what is being worked out in the background, next to the switch that asked for it.

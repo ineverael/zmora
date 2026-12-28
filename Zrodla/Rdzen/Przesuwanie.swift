@@ -13,7 +13,7 @@ extension Project {
     mutating func slide(_ id:UUID,by d:Double) throws {
         let room = slack(id),d = min(room.upperBound,max(room.lowerBound,d))
         guard abs(d)>0.0001 else {return}
-        func moved(_ c:Clip,_ d:Double)->Clip {var n = c;n.start += d;n.end += d;n.knots = c.knots.map{Knot(at:$0.at+d,speed:$0.speed)};return n}
+        func moved(_ c:Clip,_ d:Double)->Clip {var n = c;n.start += d;n.end += d;n.knots = c.knots.map{Knot(at:$0.at+d,speed:$0.speed)};n.shades = c.shades?.map{Shade(at:$0.at+d,grade:$0.grade)};return n}
         if let k = layers.firstIndex(where:{$0.id==id || $0.clip.id==id}) {layers[k].clip = moved(layers[k].clip,d)}
         else if let i = clips.firstIndex(where:{$0.id==id}) {
             let old = clips[i];clips[i] = moved(old,d)

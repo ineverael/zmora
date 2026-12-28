@@ -217,7 +217,9 @@ class Renderer:NSObject,AVVideoCompositing {
             let at = CGPoint(x:(shown.minX+q.x*shown.width).rounded(.down),y:(frame.height-shown.minY-q.y*shown.height).rounded(.down)),n = 7
             var v = [Float](repeating:0,count:n*n*4)
             (step.cpu ? Renderer.software:Renderer.gpu).render(placed,toBitmap:&v,rowBytes:n*16,bounds:CGRect(x:at.x-3,y:at.y-3,width:CGFloat(n),height:CGFloat(n)),format:.RGBAf,colorSpace:nil)
-            q.done(step.grades.eyes(p.clip,p.source,stride(from:0,to:v.count,by:4).filter{v[$0+3]>0.5}.map{SIMD3(Double(v[$0]),Double(v[$0+1]),Double(v[$0+2]))}))
+            let all = stride(from:0,to:v.count,by:4).filter{v[$0+3]>0.5}.map{SIMD3(Double(v[$0]),Double(v[$0+1]),Double(v[$0+2]))}
+            // The light goes first, so whoever asks has both when it is done.
+            q.light?(step.grades.lights(p.clip,p.source,all));q.done(step.grades.eyes(p.clip,p.source,all))
         }
         if !look.empty {
             func one(_ i:CIImage,_ cube:Data?)->CIImage {cube.map{i.applyingFilter("CIColorCube",parameters:["inputCubeDimension":Grader.size,"inputCubeData":$0])} ?? i}
@@ -266,11 +268,21 @@ class Renderer:NSObject,AVVideoCompositing {
                 return x.mask.image{a in k += 1;return shape(a,x.tones[k])}?.cropped(to:edge)
             }
             func scaled(_ i:CIImage,_ k:Double)->CIImage {i.applyingFilter("CIColorMatrix",parameters:["inputRVector":CIVector(x:k,y:0,z:0,w:0),"inputGVector":CIVector(x:0,y:k,z:0,w:0),"inputBVector":CIVector(x:0,y:0,z:k,w:0)])}
-            var graded = look.base.empty ? (look.wide ? scaled(placed,Grader.Fold.white):placed):colour(placed,look.base)
+            // White balance first, then the camera's jumps of brightness and the haze. The picture comes out folded, so nothing bright is lost.
+            func clean(_ i:CIImage)->CIImage {
+                let hdr = step.grades.hdr
+                var c = look.head.empty ? (hdr ? i:scaled(i,Grader.Fold.white)):colour(i,look.head)
+                if let k = step.grades.even(p.clip) {c = Lamp.draw(c,k.gain(buffers.now.first.flatMap(Reel.moment) ?? k.clip.source(at:min(1,max(0,part))*k.clip.length)),k.kind(p.source,hdr:hdr),cpu:step.cpu)}
+                let all = CGRect(x:shown.minX,y:frame.height-shown.maxY,width:shown.width,height:shown.height).intersection(CGRect(origin:.zero,size:frame.size))
+                return Clearing.draw(c.cropped(to:edge),look.haze,all,white:hdr ? Light.white:Grader.Fold.white,cpu:step.cpu)
+            }
+            let ready = look.clean && !look.early,start = ready ? clean(placed):placed
+            var graded = look.base.empty ? (look.wide && !ready && !look.early ? scaled(start,Grader.Fold.white):start):colour(start,look.base)
             for x in look.masks {
                 guard let m = mask(x) else {continue}
                 graded = colour(graded,x.paint).applyingFilter("CIBlendWithRedMask",parameters:["inputBackgroundImage":graded,"inputMaskImage":m])
             }
+            if look.early {graded = clean(graded)}
             graded = look.whole.empty && look.wide ? scaled(graded,1/Grader.Fold.white).applyingFilter("CIColorClamp"):colour(graded,look.whole)
             graded = polished(finish(graded))
             if let x = look.shown {

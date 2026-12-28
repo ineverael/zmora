@@ -29,6 +29,8 @@ extension Project {
         // Moments of effects too. They keep their time in the clip.
         for k in n.tricks.indices {n.tricks[k].hits = n.tricks[k].hits.map{from+($0-old.start)*span/old.span}.filter{$0>=from-0.0005 && $0<from+span}}
         n.tricks = zip(old.tricks,n.tricks).filter{$0.hits.isEmpty || !$1.hits.isEmpty}.map{$1}
+        // Points of colour keep their place in the clip as well.
+        n.shades = n.shades?.map{Shade(at:from+($0.at-old.start)*span/old.span,grade:$0.grade)}
         n.path = source.path;n.start = from;n.end = from+span;n.stopTracking();n.erased = [];n.join = old.join
         // A film without gyroscope data is steadied by its picture.
         if n.gyro != nil,GyroShelf.shared.probe(n.path) != .ready {n.gyro = nil}

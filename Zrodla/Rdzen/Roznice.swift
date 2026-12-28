@@ -26,7 +26,7 @@ extension Change {
         case .title,.untitle,.join,.mark:return .text
         case .more(let x):
             switch x {
-            case .style,.keepStyle,.keepLook,.wearLook:return .colour
+            case .style,.keepStyle,.keepLook,.wearLook,.even:return .colour
             case .frameEnd,.steady,.place,.turn,.lock,.fragment:return .frame
             case .wind,.duck,.guide,.metro,.song,.sound:return .sound
             case .swap,.replace,.erase,.unerase,.row:return .shots
@@ -140,8 +140,10 @@ extension Planned {
         func near(_ x:Double,_ y:Double)->Bool {abs(x-y)<0.002}
         if !near(a.speed,b.speed) || !near(a.speedEnd,b.speedEnd) || a.knots != b.knots || a.smooth != b.smooth {w.append("prędkość")}
         if !Blur.same(a,b) {w.append("rozmycie")}
+        // The same looks at every point, wherever a point stands.
+        func alike(_ a:Clip,_ b:Clip)->Bool {(a.stops+b.stops).allSatisfy{s in Proposal.differences(a.look(at:s.part*a.length),b.look(at:s.part*b.length)).isEmpty}}
         // Colour that changes over time is worked out again at every cut, so tiny differences do not count.
-        if a.worn != b.worn || !Proposal.differences(a.grade,b.grade).isEmpty || !Proposal.differences(a.gradeEnd ?? a.grade,b.gradeEnd ?? b.grade).isEmpty {w.append("kolor")}
+        if a.worn != b.worn || !Proposal.differences(a.grade,b.grade).isEmpty || !Proposal.differences(a.gradeEnd ?? a.grade,b.gradeEnd ?? b.grade).isEmpty || a.even != b.even || !alike(a,b) {w.append("kolor")}
         func alike(_ x:[String:Framing],_ y:[String:Framing])->Bool {Set(x.keys).union(y.keys).allSatisfy{k in guard let p = x[k],let q = y[k] else {return false};return p.fit==q.fit && near(p.zoom,q.zoom) && near(p.x,q.x) && near(p.y,q.y)}}
         if !alike(a.frames,b.frames) || !alike(a.ends,b.ends) || a.steady != b.steady || a.gyro != b.gyro || a.trail != b.trail || a.frameFollows != b.frameFollows {w.append("kadr")}
         if a.spots != b.spots {w.append("transformacja")}

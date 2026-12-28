@@ -154,7 +154,7 @@ struct Tone:Codable,Hashable {
     var title:String {name ?? (more.isEmpty ? first.title:areas.map{$0.title}.joined(separator:" + "))}
     var valid:Bool {
         areas.count<=Area.most && areas.allSatisfy{$0.valid} && first.join==nil && (name.map{!$0.isEmpty && $0.count<=40} ?? true)
-            && grade.masks.isEmpty && grade.order==nil && grade.off==nil && Polish(grade)==Polish(Grade()) && grade.lut==nil && !grade.log && grade.valid
+            && grade.masks.isEmpty && grade.order==nil && grade.off==nil && Polish(grade)==Polish(Grade()) && grade.lut==nil && !grade.log && grade.haze==0 && grade.valid
     }
     // Versions before 2.5 cannot read such a place.
     var recent:Bool {!more.isEmpty || !first.drawn || name != nil || off || outside}

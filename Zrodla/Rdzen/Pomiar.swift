@@ -216,6 +216,16 @@ enum Probe {
         }
         return out
     }
+    // Sudden changes of brightness in the recording, in seconds of the clip. Nil when there is nowhere to keep the measurement, or it would take too long.
+    static func jumps(_ i:Reach.Item,_ made:SmoothStore?) async throws->[Even.Jump]? {
+        var c=i.clip;c.even=true;c.grade.turn(.light,true)
+        guard let made,c.levels,c.span<=180 else {return nil}
+        let store=PrepStore(folder:made.folder),need=Prep(kind:.light,path:c.path,from:c.start,to:c.end)
+        if store.find(need)==nil {try await store.make(need)} else {store.load([need])}
+        return PrepShelf.shared.even(c)?.mine.compactMap{j in
+            let a=max(0,c.moment(of:max(c.start,j.from))),b=c.moment(of:min(c.end,j.to));return b>i.from && a<i.to ? Even.Jump(from:a,to:b,stops:j.stops):nil
+        }
+    }
     // Only the pane of a clip in a split screen.
     static func cut(_ image:CGImage,_ slot:Slot)->CGImage {
         guard slot.pane != nil else {return image}

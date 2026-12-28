@@ -21,6 +21,7 @@ extension Studio {
                 var first=store.missing(await p.smoothNeeds(erased:clean));let prep=PrepStore(folder:store.folder),all=await p.preps(),people=all.filter{$0.kind == .person}
                 // Found earlier, for another clip or before the program was opened.
                 if !people.isEmpty {await Task.detached{prep.load(people)}.value;redraw()}
+                let lights=all.filter{$0.kind == .light};if !lights.isEmpty {await Task.detached{prep.load(lights)}.value;movie?.grades.set(project);redraw();objectWillChange.send()}
                 let wants=nearest(prep.missing(all)),crowd=wants.filter{$0.kind == .person}.count;var found=0
                 if first.isEmpty,wants.isEmpty,gone.isEmpty {if !Task.isCancelled {smoothing=nil;makeCalm()};return}
                 try await Task.sleep(nanoseconds:900_000_000)
@@ -38,6 +39,8 @@ extension Studio {
                     }
                     workStage=need.kind.stage;smoothing=(0,1)
                     try await prep.make(need,progress:{x in Task {@MainActor in if let was=self.smoothing,self.workStage==need.kind.stage,!(self.smoothTask?.isCancelled ?? true) {self.smoothing=(max(x,was.part),1)}}})
+                    // Brightness is evened while drawing, so the montage need not be built again.
+                    if need.kind == .light {movie?.grades.set(project);redraw();continue}
                     made=true
                 }
                 for need in gone where clean.find(need)==nil {

@@ -5,7 +5,7 @@ enum Tile:String,Codable,CaseIterable {
     // The words are written in projects and used by the assistant.
     case source = "nagranie",white = "biel",light = "swiatlo",colours = "barwy",look = "wyglad"
     var title:String {["Nagranie","Biel","Światło","Barwy","Wygląd"][Tile.allCases.firstIndex(of:self)!]}
-    static let numbers:[Tile:[WritableKeyPath<Grade,Double>]] = [.white:[\.temperature,\.tint],.light:[\.exposure,\.contrast,\.highlights,\.shadows],.colours:[\.saturation],.look:[\.vignette,\.grain,\.sharp]]
+    static let numbers:[Tile:[WritableKeyPath<Grade,Double>]] = [.white:[\.temperature,\.tint],.light:[\.exposure,\.contrast,\.highlights,\.shadows,\.haze],.colours:[\.saturation],.look:[\.vignette,\.grain,\.sharp]]
     // Which step a number belongs to.
     static func of(_ k:WritableKeyPath<Grade,Double>)->Tile {
         if k == \.lutAmount || k == \.vignetteSize || k == \.grainSize {return .look}
@@ -66,12 +66,13 @@ extension Grade {
     }
     // Written with something that versions before 2.5 do not know.
     var recent:Bool {order != nil || off != nil || masks.count>4 || masks.contains{$0.recent}}
+    var hazy:Bool {haze != 0 || masks.contains{$0.grade.haze != 0}}
     // Parts of the newer order: the whole picture before the places, and what lies over them.
     var body:Grade {var g = plain;g.lut = nil;g.lutAmount = 1;return g}
     var coat:Grade {var g = Grade();g.lut = lut;g.lutAmount = lut==nil ? 1:lutAmount;return g}
 }
 extension Clip {
-    var seeksPerson:Bool {show==nil && (grade.masks+(gradeEnd?.masks ?? [])).contains{$0.seeksPerson && !$0.off}}
+    var seeksPerson:Bool {show==nil && grades.contains{$0.masks.contains{$0.seeksPerson && !$0.off}}}
 }
 extension Project {
     var tiled:Bool {

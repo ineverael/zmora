@@ -7,6 +7,7 @@ enum Extra {
     case frameEnd(String,Framing?)
     case steady(String,SteadyEdit)
     case wind(String,Double)
+    case even(String,Bool)                      // jumps of brightness made by the camera
     case duck(String,Double)
     case guide(String,Bool)
     case swap(String,String)
@@ -37,7 +38,7 @@ enum Extra {
     var about:[String] {
         switch self {
         case .style(let l,_):return l ?? []
-        case .keepStyle(let l,_),.frameEnd(let l,_),.steady(let l,_),.wind(let l,_),.duck(let l,_),.guide(let l,_),.replace(let l,_,_),.keepLook(let l,_),.wearLook(let l,_),.erase(let l,_),.unerase(let l,_):return [l]
+        case .keepStyle(let l,_),.frameEnd(let l,_),.steady(let l,_),.wind(let l,_),.even(let l,_),.duck(let l,_),.guide(let l,_),.replace(let l,_,_),.keepLook(let l,_),.wearLook(let l,_),.erase(let l,_),.unerase(let l,_):return [l]
         case .place(let l,_),.row(let l,_,_),.turn(let l,_,_),.lock(let l),.curve(let l,_),.slide(let l,_),.roll(let l,_),.song(let l,_):return [l]
         case .swap(let a,let b):return [a,b]
         case .trick(let l,_),.untrick(let l,_):return l
@@ -112,10 +113,10 @@ extension Style {
     }
 }
 extension Extra {
-    static let types = ["styl","zapisz_styl","stabilizacja","wiatr","sciszanie","tylko_do_montazu","zamien","podmien","zapisz_wersje","wersja_koloru","metronom","pasy","usun_pasy","usun_obiekt","cofnij_usuniecie","dzwiek_z_bazy"]+trackTypes+trickTypes
+    static let types = ["styl","zapisz_styl","stabilizacja","wiatr","wyrownaj_jasnosc","sciszanie","tylko_do_montazu","zamien","podmien","zapisz_wersje","wersja_koloru","metronom","pasy","usun_pasy","usun_obiekt","cofnij_usuniecie","dzwiek_z_bazy"]+trackTypes+trickTypes
     static let words = """
      styl: elementy albo caly_film: true, oraz styl z odczytaj_style (albo „brak”), sila i efekty. Pominięty styl zmienia tylko siłę lub efekty. zapisz_styl: element i nazwa, zapisuje wygląd ujęcia na listę stylów użytkownika. \
-    stabilizacja: element i sila 0–1, usuwa drgania kamery kosztem lekkiego powiększenia. Gdy element ma zyroskop „jest”, działa z danych kamery i ma też pola najwieksze_powiekszenie, prostowanie, horyzont, falowanie i poprawka_zyroskopu, a zyroskop: false wraca do liczenia z obrazu. wiatr: element i sila 0–1, usuwa szum wiatru z jego dźwięku. sciszanie: element z muzyką i sila 0–1, o ile muzyka cichnie, gdy ktoś mówi. \
+    stabilizacja: element i sila 0–1, usuwa drgania kamery kosztem lekkiego powiększenia. Gdy element ma zyroskop „jest”, działa z danych kamery i ma też pola najwieksze_powiekszenie, prostowanie, horyzont, falowanie i poprawka_zyroskopu, a zyroskop: false wraca do liczenia z obrazu. wiatr: element i sila 0–1, usuwa szum wiatru z jego dźwięku. wyrownaj_jasnosc: element i wlacz, wyrównuje nagłe skoki jasności, które zrobiła kamera, w kafelku Światło. Powolne zmiany zostają. sciszanie: element z muzyką i sila 0–1, o ile muzyka cichnie, gdy ktoś mówi. \
     tylko_do_montazu: element z muzyką i wlacz, słychać ją w podglądzie, a gotowy film jej nie ma. zamien: element i z, dwa ujęcia zamieniają się miejscami. podmien: element, film i od, inny film w miejsce ujęcia z tą samą długością, kolorem i napisami. \
     zapisz_wersje: element i nazwa, zapisuje obecny kolor jako wersję. wersja_koloru: element i numer, wraca do zapisanej wersji. metronom: tempo_bpm, pierwszy_s i takt albo wlacz: false. \
     pasy: czarne pasy kinowe wysuwają się z góry i z dołu. Nowe: przebitka (pełne zamknięcie dokładnie na całą przebitkę) albo element z od i do, oraz wysokosc, wsuwanie, wysuwanie. Istniejące: pasy, np. B1. usun_pasy: pasy. \
@@ -166,6 +167,7 @@ extension Extra {
             guard c.keys.allSatisfy((SteadyEdit.keys+["typ","element"]).contains) else {throw Failure.message("Zmiana „stabilizacja” ma pola: element, "+SteadyEdit.keys.joined(separator:", "))}
             return .steady(try word("element"),try SteadyEdit.read(c))
         case "wiatr":try only("element","sila");return .wind(try word("element"),try part())
+        case "wyrownaj_jasnosc":try only("element","wlacz");return .even(try word("element"),try Assistant.yes(c["wlacz"],"wlacz") ?? true)
         case "sciszanie":try only("element","sila");return .duck(try word("element"),try part())
         case "tylko_do_montazu":try only("element","wlacz");return .guide(try word("element"),try Assistant.yes(c["wlacz"],"wlacz") ?? true)
         case "dzwiek_z_bazy":
@@ -252,6 +254,12 @@ extension Extra {
             let i = try whole(label,picture:false);guard clip(i).wind != v else {return []}
             guard !i.clip.muted || v==0 else {throw Failure.message("Element \(i.label) jest wyciszony.")}
             edit(i){$0.wind = v};return [name(i)+(v==0 ? " • bez usuwania wiatru":" • usuwanie szumu wiatru "+Blur.percent(v))]
+        case .even(let label,let on):
+            let i = try whole(label);guard clip(i).even != on else {return []}
+            guard !on || (!i.clip.still && i.clip.show==nil) else {throw Failure.message("Element \(i.label) to zdjęcie, jego jasność nie skacze.")}
+            edit(i){$0.even = on}
+            let dark = on && !clip(i).grade.works(.light)
+            return [name(i)+" • Światło: "+(on ? "wyrównanie skaczącej jasności":"bez wyrównania jasności")+(dark ? " (kafelek jest wyłączony, nic się nie zmieni)":"")]
         case .duck(let label,let v):
             let (i,k) = try song(label);guard n.layers[k].duck != v else {return []}
             n.layers[k].duck = v;return [name(i)+(v==0 ? " • muzyka nie cichnie pod mową":" • muzyka cichnie pod mową o "+Blur.percent(v))]

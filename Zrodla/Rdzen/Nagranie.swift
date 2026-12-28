@@ -46,8 +46,7 @@ extension Project {
         var n = 0
         func one(_ c:inout Clip) {
             guard which(c),c.grade.profile != from.profile || c.grade.inputLut != from.inputLut else {return}
-            c.grade.profile = from.profile;c.grade.inputLut = from.inputLut
-            if c.gradeEnd != nil {c.gradeEnd!.profile = from.profile;c.gradeEnd!.inputLut = from.inputLut}
+            c.eachGrade{$0.profile = from.profile;$0.inputLut = from.inputLut}
             n += 1
         }
         for i in clips.indices {one(&clips[i])}
