@@ -149,8 +149,10 @@ extension Studio {
                 guard let now=target,now.id==c.id else {return}
                 guard let n else {note=tr("Nie udało się zmierzyć szumu.");return}
                 let p=n.power;guard !p.none else {note=tr("To nagranie prawie nie ma szumu.");return}
+                // The preview is made anew when noise is taken out for the first time, and would write over the note.
+                replaced=now.quieted ? nil:tr("Dobrano odszumianie")
                 draft=nil;change{$0.eachGrade{g in g.quiet=p.light;g.quietColour=p.colour;g.turn(.source,true)}}
-                note=tr("Dobrano odszumianie")
+                if replaced==nil {note=tr("Dobrano odszumianie")}
             } catch {alert=error.localizedDescription}
         }
     }
