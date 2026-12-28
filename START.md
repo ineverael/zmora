@@ -64,7 +64,13 @@ Podpis jest lokalny (ad hoc), bez konta Apple Developer. Na drugim Macu system z
     - **Osoba.** Zmora szuka jej w każdej klatce w tle, około pół sekundy na klatkę, więc 10 s filmu to 2–3 minuty. Zaczyna od klatki pod głowicą, możesz pracować dalej albo przerwać. Podczas odtwarzania czeka. Eksport sam dokończy brakujące klatki. Gotowe maski leżą obok proxy i widać je w „Projekty i miejsce na dysku…” jako „Maski osób”. W grupie zdjęć osoba nie działa.
     - **„Pokaż wybrane miejsce”** zostawia w kolorze tylko to miejsce. Działa tylko na podglądzie.
     - **Starsze projekty** wyglądają tak samo. Ich miejsca działają przed korekcją całego kadru i tak pokazuje je lista. Nowe miejsca działają po Barwach. Projekt z nowymi możliwościami ma format 19 i nie otworzy się w starszej Zmorze ani w obecnej Zmorze na iPhone'a.
-42. **Instrukcja obsługi.** Menu Zmora albo Pomoc (⌘?). Rozdział na każdą część programu, z przykładami i obrazkami, po polsku i angielsku. Działa bez internetu.
+43. **Wspólny wygląd filmu.** Zakładka Kolor.
+    - **Dopasuj do wzoru.** Stań na ujęciu, które wygląda dobrze, i kliknij „Ustaw jako wzór”. Potem wybierz „To ujęcie”, „Zaznaczone” albo „Wszystkie”. Zmora ustawi zwykłe kafelki Biel, Światło i Barwy, więc wszystko poprawisz ręcznie, a ⌘Z cofa całość. Miejsc, stylów, LUT i grup nie rusza. Gdy sceny mają inne kolory, dopasuje samo światło. Gdy różnią się za bardzo, jak dzień i noc, zostawi ujęcie i powie dlaczego.
+    - **Grupy.** Zaznacz kilka ujęć i wybierz „Grupa → Nowa grupa z zaznaczonych”. Na liście pojawi się kafelek „Grupa”. Gdy go klikniesz, zmieniasz wszystkie ujęcia grupy naraz, a napis nad kafelkami mówi, które. Każde ujęcie ma też nadal swoje ustawienia. Grupa działa po miejscach w kadrze, a przed Wyglądem.
+    - **Wykresy.** Obok histogramu i przebiegu są Parada (czerwony, zielony i niebieski osobno) i Wektory (same kolory). Skóra leży zwykle blisko kreski „skóra”.
+    - **Skóra.** „Dodaj miejsce” → Skóra. Działa dla różnych karnacji i mówi, czy odcień jest naturalny. Drewno i piasek mają podobny kolor, wtedy kliknij „Tylko na osobie”. Podpowiedź wyłapuje mocny zafarb, a słabszego może nie zauważyć. Przy kolorowym świetle inny odcień może być zamierzony.
+    - Projekt z grupą koloru ma format 21 i nie otworzy się w starszej Zmorze. Samo dopasowanie nie zmienia formatu.
+44. **Instrukcja obsługi.** Menu Zmora albo Pomoc (⌘?). Rozdział na każdą część programu, z przykładami i obrazkami, po polsku i angielsku. Działa bez internetu.
 
 **Skróty:** strzałki o jedną klatkę, J K L przewijanie, Q i W przycinają do głowicy, ⌘I import, ⌘O otwórz, ⌘S zapisz, ⌘E eksport, ⌘Z i ⇧⌘Z cofnij i ponów, spacja odtwarza, I i O ustawiają początek i koniec, ⌘B dzieli, ⌘X, ⌘C, ⌘V i ⌘D wycinają, kopiują, wklejają i powielają ujęcia, M znacznik, ⌘T napis, Delete usuwa. W bibliotece E dodaje fragment na oś, Q kładzie go jako przebitkę.
 

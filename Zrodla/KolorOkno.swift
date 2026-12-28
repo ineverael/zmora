@@ -3,10 +3,12 @@ import UniformTypeIdentifiers
 
 @MainActor final class ScopesModel:ObservableObject {
     @Published var data:ScopeData?
-    func start(_ s:Studio){
+    func start(_ s:Studio,_ kind:Int){
+        Scopes.shared.chart=kind
         Scopes.shared.listen(self){[weak self] d in DispatchQueue.main.async{self?.data=d}}
         s.redraw()
     }
+    func show(_ s:Studio,_ kind:Int){data=nil;Scopes.shared.chart=kind;s.redraw()}
     func stop(){Scopes.shared.leave(self)}
 }
 struct ScopesView:View {
@@ -15,8 +17,8 @@ struct ScopesView:View {
     @AppStorage("scopeKind") private var kind=0
     var body:some View {
         VStack(alignment:.leading,spacing:4) {
-            Segments($kind,[(0,"Histogram"),(1,tr("Przebieg"))]).controlSize(.small)
-            Canvas {ctx,size in
+            Segments($kind,[(0,"Histogram"),(1,tr("Przebieg")),(2,tr("Parada")),(3,tr("Wektory"))]).controlSize(.small)
+            if kind>1 {ChartView(kind:kind,image:m.data?.picture?.image)} else {Canvas {ctx,size in
                 for v in [0.0,0.25,0.5,0.75,1.0] {
                     var line=Path()
                     if kind==1 {line.move(to:CGPoint(x:0,y:size.height*(1-v)));line.addLine(to:CGPoint(x:size.width,y:size.height*(1-v)))}
@@ -45,8 +47,8 @@ struct ScopesView:View {
                         ctx.fill(p,with:.color(Color.steelLight.opacity(o)))
                     }
                 }
-            }.frame(height:96).background(Color.black).clipShape(RoundedRectangle(cornerRadius:4)).overlay(RoundedRectangle(cornerRadius:4).stroke(Color.line,lineWidth:1))
-        }.onAppear{m.start(s)}.onDisappear{m.stop()}
+            }.frame(height:96).background(Color.black).clipShape(RoundedRectangle(cornerRadius:4)).overlay(RoundedRectangle(cornerRadius:4).stroke(Color.line,lineWidth:1))}
+        }.onChange(of:kind){m.show(s,$0)}.onAppear{m.start(s,kind)}.onDisappear{m.stop()}
     }
 }
 struct WheelView:View {
@@ -143,12 +145,13 @@ struct ColorPanel:View {
     // The tools below change one grade: of the whole picture or of the chosen place.
     private var all:Grade {s.draft ?? s.side(clip)}
     private var m:Int? {s.activeMask.flatMap{s.side(clip).masks.indices.contains($0) ? $0:nil}}
-    private var saved:Grade {m.map{s.side(clip).masks[$0].grade} ?? s.side(clip)}
-    private var g:Grade {m.map{all.masks[$0].grade} ?? all}
+    private var team:Team? {s.openTeam}
+    private var saved:Grade {team?.grade ?? m.map{s.side(clip).masks[$0].grade} ?? s.side(clip)}
+    private var g:Grade {team.map{s.teamDraft ?? $0.grade} ?? m.map{all.masks[$0].grade} ?? all}
     private func put(_ n:Grade)->Grade {guard let m else {return n};var o=all;o.masks[m].grade=n;return o}
-    private func live(_ n:Grade){s.live(put(n))}
-    private func commit(_ n:Grade){s.grade(put(n))}
-    private var blank:Grade {var n=Grade();if m==nil {let a=s.side(clip);n.masks=a.masks;n.order=a.order};return n}
+    private func live(_ n:Grade){if team != nil {s.liveTeam(n)} else {s.live(put(n))}}
+    private func commit(_ n:Grade){if let team {s.changeTeam(team.id){$0.grade=n}} else {s.grade(put(n))}}
+    private var blank:Grade {var n=Grade();if m==nil,team==nil {let a=s.side(clip);n.masks=a.masks;n.order=a.order};return n}
     private let channels:[WritableKeyPath<Grade,[Dot]>]=[\.master,\.red,\.green,\.blue]
     private func dial(_ title:String,_ key:WritableKeyPath<Grade,Double>,_ range:ClosedRange<Double> = -1...1)->some View {
         Dial(title:title,value:saved[keyPath:key],range:range,format:{String(format:"%+.2f",$0)},live:{var n=g;n[keyPath:key]=$0;live(n)}){var n=g;n[keyPath:key]=$0;commit(n)}
@@ -192,18 +195,26 @@ struct ColorPanel:View {
                 ScopesView(s:s)
                 Segments($s.compare,[(GradeTable.Compare.graded,tr("Po")),(.original,tr("Przed")),(.split,tr("Pół na pół"))]).controlSize(.small).help(tr("Porównanie działa tylko w podglądzie. Eksport zawsze zawiera korekcję."))
                 HStack(spacing:4) {
-                    Button(tr("Kopiuj")){s.copied=clip.tint}.help(tr("Kopiuje całą korekcję ujęcia razem z miejscami i zmianą w czasie"))
-                    Button(tr("Wklej")){if let c=s.copied {s.paste(c)}}.disabled(s.copied==nil)
-                    Button(tr("Wszędzie")){s.gradeAll(clip.tint)}.help(tr("Ustaw tę korekcję razem z miejscami we wszystkich ujęciach i przebitkach"))
+                    Button(tr("Kopiuj")){s.copied=clip.tint}.disabled(team != nil).help(tr("Kopiuje całą korekcję ujęcia razem z miejscami i zmianą w czasie"))
+                    Button(tr("Wklej")){if let c=s.copied {s.paste(c)}}.disabled(s.copied==nil || team != nil)
+                    Button(tr("Wszędzie")){s.gradeAll(clip.tint)}.disabled(team != nil).help(tr("Ustaw tę korekcję razem z miejscami we wszystkich ujęciach i przebitkach"))
                     Button(tr("Zeruj")){commit(blank)}.disabled(saved==blank).help(tr("Zeruje cały kadr albo korekcję wybranego miejsca. Miejsca zostają."))
                 }.controlSize(.small)
             }
-            Block {over}
+            Block {MatchTools(s:s,clip:clip)}
+            if team==nil {Block {over}}
             Block {TileList(s:s,clip:clip)}
             if let m {
                 Block {PlaceTools(s:s,clip:clip,i:m)}
                 Block {whites;lights}.id("a"+side)
                 colours
+            } else if let team {
+                Block {TeamTools(s:s,team:team)}
+                switch s.teamTile {
+                case .white:Block {title(.white);whites}.id("w"+side)
+                case .light:Block {title(.light);lights}.id("a"+side)
+                default:colours
+                }
             } else {
                 switch s.tile {
                 case .source:Block {title(.source);profile}
@@ -218,7 +229,7 @@ struct ColorPanel:View {
                 HStack {Heading(tr("Filtry"));Segments($s.cpu,[(false,"Metal"),(true,"CPU")]).controlSize(.small)}
                 Text(s.cpu ? tr("Filtry liczy procesor. Wybierz to przy błędach karty graficznej."):tr("Filtry liczy ")+s.device+".").font(.small).foregroundColor(.faint)
             }
-        }.task(id:clip.path){openProfile=false;log=await Flat.looks(clip.path);let m=try? await MediaCache.shared.get(clip.path);ten=m?.ten ?? false;file=(m?.stated ?? false,m?.recorded)}.onAppear{s.mask=nil;s.showEnd(false,stay:true);s.refreshLuts()}.onDisappear{s.mask=nil;s.reveal=false;s.picking=nil}
+        }.task(id:clip.path){openProfile=false;log=await Flat.looks(clip.path);let m=try? await MediaCache.shared.get(clip.path);ten=m?.ten ?? false;file=(m?.stated ?? false,m?.recorded)}.onAppear{s.mask=nil;s.onTeam=false;s.showEnd(false,stay:true);s.refreshLuts()}.onDisappear{s.mask=nil;s.reveal=false;s.picking=nil}
     }
     @ViewBuilder private var over:some View {
         Toggle(tr("Zmiana koloru w ujęciu"),isOn:Binding(get:{clip.gradeEnd != nil},set:{s.changeColour($0)})).font(.small).disabled(!s.ready)
@@ -229,11 +240,11 @@ struct ColorPanel:View {
         }
     }
     // Another mask or end shows other values, so no dial keeps an unfinished one.
-    private var side:String {"\(m ?? -1) \(s.atEnd)"}
+    private var side:String {"\(m ?? -1) \(s.atEnd) \(team?.id.uuidString ?? "")"}
     private func title(_ t:Tile)->some View {
         HStack {
             Heading(trName(t.title));Spacer()
-            Button(tr("Zeruj")){s.grade(s.side(clip).without(t))}.controlSize(.small).disabled(!saved.holds(t)).help(tr("Zeruje tylko ten kafelek"))
+            Button(tr("Zeruj")){commit(saved.without(t))}.controlSize(.small).disabled(!saved.holds(t)).help(tr("Zeruje tylko ten kafelek"))
         }
     }
     private var whites:some View {

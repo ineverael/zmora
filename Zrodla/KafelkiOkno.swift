@@ -70,14 +70,19 @@ struct TileList:View {
                 Heading(tr("Kafelki"));Spacer()
                 Menu(tr("Dodaj miejsce")) {
                     ForEach(Area.Kind.menu,id:\.0){k,name,help in Button{s.addPlace(k)} label:{Label(name,systemImage:k.icon)}.help(help)}
+                    Button{s.addSkin()} label:{Label(tr("Skóra"),systemImage:"hand.raised.fill")}.help(tr("Skóra o każdej karnacji, z podpowiedzią, czy ma naturalny odcień"))
                 }.menuStyle(.borderlessButton).font(.small).fixedSize().disabled(!s.ready || g.masks.count>=Mask.most || g.shapes>=Mask.shapes)
                     .help(g.masks.count>=Mask.most ? tr("Ujęcie może mieć najwyżej \(Mask.most) miejsc."):tr("Miejsce w kadrze z własną korekcją"))
             }
-            ForEach(now.row,id:\.self){step in
-                switch step {
-                case .tile(let t):
-                    TileRow(icon:t.icon,name:trName(t.title),line:now.line(t,clip.worn),on:now.works(t),chosen:s.activeMask==nil && s.tile==t,pick:{s.mask=nil;s.tile=t}){on in var o=g;o.turn(t,on);s.grade(o)}
-                case .place(let i):
+            TeamBanner(s:s,clip:clip)
+            let team=s.project.team(of:clip)
+            ForEach(now.rows(grouped:team != nil),id:\.self){row in
+                switch row {
+                case .team:
+                    if let team {TileRow(icon:"square.stack.3d.up",name:team.title,line:team.line,on:!team.off,chosen:s.openTeam != nil,pick:{s.mask=nil;s.onTeam=true}){on in s.changeTeam(team.id){$0.off = !on}}.help(tr("Wspólna korekcja. Włącznik działa na wszystkie ujęcia grupy."))}
+                case .step(.tile(let t)):
+                    TileRow(icon:t.icon,name:trName(t.title),line:now.line(t,clip.worn),on:now.works(t),chosen:s.activeMask==nil && s.openTeam==nil && s.tile==t,pick:{s.mask=nil;s.onTeam=false;s.tile=t}){on in var o=g;o.turn(t,on);s.grade(o)}
+                case .step(.place(let i)):
                     if now.masks.indices.contains(i) {
                         let m=now.masks[i]
                         TileRow(icon:m.icon,name:m.label,line:m.line,on:!m.off,chosen:s.activeMask==i,pick:{s.mask=i;s.shape=0}){on in var o=g;guard o.masks.indices.contains(i) else {return};o.masks[i].off = !on;s.grade(o)}
@@ -110,16 +115,16 @@ extension Studio {
         var g=side(c);g.add(Mask(a));let n=g.masks.count-1;grade(g);mask=n;shape=0
     }
     // Another shape of a place that is already there.
-    func addShape(_ i:Int,_ k:Area.Kind) {
+    func addShape(_ i:Int,_ k:Area.Kind,join:Area.Join = .add) {
         guard ready,let c=target else {return}
         if k == .colour,canPick(c) {pause();picking = .more(i);return}
-        put(Area.fresh(k),in:i)
+        put(Area.fresh(k),in:i,join:join)
     }
-    private func put(_ a:Area,in i:Int) {
+    private func put(_ a:Area,in i:Int,join:Area.Join = .add) {
         guard let c=target else {return}
         if a.kind == .person {smoothProblem=nil}
         var g=side(c);guard g.masks.indices.contains(i),g.masks[i].areas.count<Area.most else {return}
-        var a=a;a.join = .add;g.masks[i].more.append(a);let n=g.masks[i].areas.count-1;grade(g);mask=i;shape=n
+        var a=a;a.join=join;g.masks[i].more.append(a);let n=g.masks[i].areas.count-1;grade(g);mask=i;shape=n
     }
     // Reads colours around a point of the picture, as it was before any correction.
     func pick(at x:Double,_ y:Double) {

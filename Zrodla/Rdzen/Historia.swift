@@ -56,7 +56,7 @@ extension Project {
         func bare(_ c:Clip)->Clip {var x = c;x.looks = [];return x}
         let old = Dictionary(a.clips.map{($0.id,bare($0))}){x,_ in x},ids = Set(clips.map{$0.id})
         var here = Set<Int>(),places:[Double] = []
-        for (i,c) in clips.enumerated() where old[c.id] != bare(c) {here.insert(i)}
+        for (i,c) in clips.enumerated() where old[c.id] != bare(c) || regrouped(c,since:a) {here.insert(i)}
         if here.count==clips.count {return 0}
         // Another order.
         let was = a.clips.map{$0.id}.filter(ids.contains),now = clips.indices.filter{old[clips[$0].id] != nil}
@@ -107,7 +107,7 @@ extension Project {
         var n = after,was = before
         was.past = [];was.sources = nil;was.music = [];was.name = nil;was.taps = [];was.metro = nil;was.chosen = nil;was.home = nil;was.version = 1
         let after = Dictionary((n.clips+n.layers.map{$0.clip}).map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
-        let tinted = (was.clips+was.layers.map{$0.clip}).filter{c in after[c.id].map{$0.tint != c.tint || $0.worn != c.worn} ?? false}.map{$0.id}
+        let tinted = (was.clips+was.layers.map{$0.clip}).filter{c in after[c.id].map{$0.tint != c.tint || $0.worn != c.worn || n.regrouped($0,since:before)} ?? false}.map{$0.id}
         // Tracks are long. One that the montage still has is not written twice.
         func light(_ c:Clip)->Clip {var x = c;x.looks = [];if x.trail != nil,after[c.id]?.trail==x.trail {x.trail = nil};return x}
         was.clips = was.clips.map(light);for i in was.layers.indices {was.layers[i].clip = light(was.layers[i].clip)}
@@ -125,7 +125,7 @@ extension Project {
     // Colour from before a proposal, on the clips it changed. Cuts, speeds and everything later stay. Says how many clips got it.
     mutating func uncolour(_ e:Past)->Int {
         let old = (e.was.clips+e.was.layers.map{$0.clip}).filter{e.tinted.contains($0.id)}
-        var n = 0
+        var n = 0,groups:[(now:UUID,was:Clip)] = []
         // A clip cut in two later has a part with a new identity. It is known by its film and place in it.
         func home(_ c:Clip)->Clip? {
             if let x = old.first(where:{$0.id==c.id}) {return x}
@@ -134,11 +134,13 @@ extension Project {
             return old.first{$0.path==c.path && mid>$0.start && mid<$0.end}
         }
         func one(_ c:Clip)->Clip {
-            guard let x = home(c),x.tint != c.tint || x.worn != c.worn else {return c}
+            guard let x = home(c),x.tint != c.tint || x.worn != c.worn || x.team != c.team || e.was.shared(x) != shared(c) else {return c}
+            groups.append((c.id,x))
             var y = c;y.tint = x.tint;y.worn = x.worn;n += 1;return y
         }
         clips = clips.map(one)
         for i in layers.indices where layers[i].kind == .video {layers[i].clip = one(layers[i].clip)}
+        reteam(e.was,groups)
         return n
     }
 }

@@ -37,7 +37,7 @@ finish() {
 xcrun swiftc -swift-version 5 -parse-as-library -O -wmo Zrodla/Rdzen/*.swift Testy/Regresja.swift -o "$work/regresja" & pids+=($!)
 xcrun swiftc -swift-version 5 -parse-as-library -O -wmo Zrodla/Rdzen/*.swift $(ls Testy/*.swift | grep -v Regresja) -o "$work/etapy" & pids+=($!)
 finish
-groups=(predkosc eksport rozmycie wykonczenie montaz miks media proxy kolor barwy kadr wybor asystent muzyka napisy podzial dzwieki rytm sprzatanie zdjecia uklad klatki sledzenie hdr zmiany stabilizacja zyroskop wiatr style dlog dodatki czat abonament pasy usuwanie usuwanie2 usuwanie3 usuwanie4 usuwanie6 glosnosc kontrola czesci obraz pamiec jezyk warstwy sciezki przesuwanie dlugosc dodatkios efekty osoba efektyai posluchaj kolko presety wspolne hdr27 dlog27)
+groups=(predkosc eksport rozmycie wykonczenie montaz miks media proxy kolor barwy kadr wybor asystent muzyka napisy podzial dzwieki rytm sprzatanie zdjecia uklad klatki sledzenie hdr zmiany stabilizacja zyroskop wiatr style dlog dodatki czat abonament pasy usuwanie usuwanie2 usuwanie3 usuwanie4 usuwanie6 glosnosc kontrola czesci obraz pamiec jezyk grupykoloru warstwy sciezki przesuwanie dlugosc dodatkios efekty osoba efektyai posluchaj kolko presety wspolne hdr27 dlog27)
 # Najwyżej 5 grup naraz. Przy większej liczbie grupy zabierają sobie procesor i przekraczają limit czasu.
 "$work/regresja" > "$work/regresja.log" 2>&1 & pids+=($!)
 # xargs nie zgłasza błędu grupy, dlatego każda udana zostawia plik .ok, a brak pliku przerywa budowę.
@@ -47,9 +47,10 @@ for g in "${groups[@]}"; do [[ -f "$work/$g.ok" ]] || { echo "Nie przeszła grup
 # Maski, kafelki, osoby i płynne zwolnienie mocno obciążają kartę graficzną, więc działają same, po pozostałych grupach.
 "$work/etapy" maski > "$work/maski.log" 2>&1 || ok=1
 "$work/etapy" kafelki > "$work/kafelki.log" 2>&1 || ok=1
+"$work/etapy" dopasowanie > "$work/dopasowanie.log" 2>&1 || ok=1
 "$work/etapy" sylwetki > "$work/sylwetki.log" 2>&1 || ok=1
 "$work/etapy" plynnie > "$work/plynnie.log" 2>&1 || ok=1
-for g in regresja "${groups[@]}" maski kafelki sylwetki plynnie; do echo "— $g"; cat "$work/$g.log"; done
+for g in regresja "${groups[@]}" maski kafelki dopasowanie sylwetki plynnie; do echo "— $g"; cat "$work/$g.log"; done
 [[ $ok == 0 ]] || { echo "Testy nie przeszły."; exit 1; }
 for arch in x86_64 arm64; do
     echo "Zmora $version — $arch"

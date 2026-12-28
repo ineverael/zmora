@@ -88,6 +88,7 @@ extension Clip {
         if worn != nil {return "Ujęcie ma już styl."}
         if !grade.masks.isEmpty {return "Ujęcie ma maski, które działają przed stylem."}
         if gradeEnd != nil {return "Kolor zmienia się w czasie, a styl jest stały."}
+        if team != nil {return "Ujęcie jest w grupie koloru, która działa przed stylem."}
         if grade.looking==Grade() {return "Ujęcie ma samo wyrównanie, bez wyglądu."}
         return nil
     }

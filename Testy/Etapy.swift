@@ -183,6 +183,8 @@ enum Lab {
                 case "rozmycie":try await testBlur(dir)
                 case "maski":try await testMasks(dir)
                 case "kafelki":try await testTiles(dir)
+                case "grupykoloru":try await testTeams(dir)
+                case "dopasowanie":try await testMatching(dir)
                 case "sylwetki":try await testSilhouettes(dir)
                 case "wykonczenie":try await testFinish(dir)
                 case "barwy":try await testBands(dir)

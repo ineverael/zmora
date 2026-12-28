@@ -187,11 +187,12 @@ struct Grader {
     private let bare:Bool,converted:Bool
     private let dye:Dye?,after:[Grader]     // a style, made of another correction of the same kind
     private let fold:Fold
+    private let team:[Grader]               // the correction of the group, after everything of the clip and before its LUT and style
     // converted: the system has already turned a log recording tagged as an ordinary one into HLG.
-    init(_ g:Grade,_ route:Route = .plain,converted:Bool = false,dye:Dye? = nil,fold:Fold = []) {
-        self.dye=dye;self.fold=fold;after=dye.map{[Grader($0.grade)]} ?? []
+    init(_ g:Grade,_ route:Route = .plain,converted:Bool = false,dye:Dye? = nil,fold:Fold = [],team:Grade? = nil) {
+        self.dye=dye;self.fold=fold;self.team=team.map{[Grader($0)]} ?? [];after=dye.map{[Grader($0.grade)]} ?? []
         self.g=g;self.route=route;self.converted=converted
-        var rest=g;rest.inputLut=nil;if g.profile != nil {rest.profile=nil;rest.exposure=0;rest.temperature=0;rest.tint=0};bare=rest==Grade() && dye==nil
+        var rest=g;rest.inputLut=nil;if g.profile != nil {rest.profile=nil;rest.exposure=0;rest.temperature=0;rest.tint=0};bare=rest==Grade() && dye==nil && team==nil
         // Rec.709 display gamma 2.4: a gain in light is a gain in code values.
         let light=SIMD3(exp2(g.temperature*0.5),exp2(-g.tint*0.4),exp2(-g.temperature*0.5))*exp2(g.exposure)
         self.light=light
@@ -258,6 +259,7 @@ struct Grader {
         }
         if !g.bands.isEmpty {c=simd_max(Bands.apply(g.bands,c),SIMD3(repeating:0))}
         c=SIMD3(red(master(c.x)),green(master(c.y)),blue(master(c.z)))
+        if let t=team.first {c=t.develop(c)}
         if let lut {c=c*(1-g.lutAmount)+lut(c)*g.lutAmount}
         return c
     }
@@ -295,6 +297,7 @@ final class GradeTable:@unchecked Sendable {
     private let lock=NSLock()
     private var tints:[UUID:Tint]=[:]
     private var styles:[UUID:Worn]=[:]
+    private var teams:[UUID:Grade]=[:]
     private var frames:[UUID:Framing]=[:]
     private var ends:[UUID:Framing]=[:]
     private var steadies:[UUID:Steady]=[:]
@@ -305,9 +308,9 @@ final class GradeTable:@unchecked Sendable {
     private var rushes:[UUID:Rush]=[:]
     private var texts:[ShownTitle]=[]
     private struct Key:Hashable {
-        let grade:Grade,route:Route,converted:Bool;var dye:Dye?,fold:Grader.Fold = [],tone:Tone?
+        let grade:Grade,route:Route,converted:Bool;var dye:Dye?,fold:Grader.Fold = [],tone:Tone?,team:Grade?
         // Leaves the picture as it is.
-        var idle:Bool {grade==Grade() && dye==nil && tone==nil && (fold.isEmpty || fold == .both)}
+        var idle:Bool {grade==Grade() && dye==nil && tone==nil && team==nil && (fold.isEmpty || fold == .both)}
     }
     private var faces:[UUID:Clip]=[:]
     // A clip with a place found around people.
@@ -365,6 +368,7 @@ final class GradeTable:@unchecked Sendable {
         groups=Dictionary((project.clips+project.layers.filter{$0.kind == .video}.map{$0.clip}).filter{$0.show != nil}.map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
         tints=Dictionary((project.clips+project.layers.map{$0.clip}).map{($0.id,Tint(from:$0.grade.seen,to:$0.gradeEnd?.seen))},uniquingKeysWith:{a,_ in a})
         faces=Dictionary((project.clips+project.layers.map{$0.clip}).filter{$0.seeksPerson}.map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
+        teams=Dictionary(project.painted.compactMap{c in project.shared(c).map{(c.id,$0)}},uniquingKeysWith:{a,_ in a})
         styles=Dictionary((project.clips+project.layers.map{$0.clip}).filter{$0.grade.works(.look)}.compactMap{c in c.worn.map{(c.id,$0)}},uniquingKeysWith:{a,_ in a})
         frames=Dictionary(project.clips.map{($0.id,$0.framing(project.format))}+project.layers.map{($0.clip.id,$0.clip.framing(Slot(format:project.format,pane:$0.pane)))},uniquingKeysWith:{a,_ in a})
         spots=Dictionary(project.clips.compactMap{c in c.spots[project.format.rawValue].map{(c.id,$0)}}+project.layers.compactMap{l in l.clip.spots[Slot(format:project.format,pane:l.pane).key].map{(l.clip.id,$0)}},uniquingKeysWith:{a,_ in a})
@@ -428,15 +432,15 @@ final class GradeTable:@unchecked Sendable {
     static let steps=8
     // Places that change something and the whole picture, at a part of the clip's time. Moving a place makes no new cube.
     func look(_ id:UUID,_ part:Double=0,_ source:Step.Picture.Source = .sdr)->Look {
-        lock.lock();let tint=tints[id] ?? Tint(from:Grade()),follow=trails[id],worn=styles[id],lamp=lamp;lock.unlock()
+        lock.lock();let tint=tints[id] ?? Tint(from:Grade()),follow=trails[id],worn=styles[id],lamp=lamp,team=teams[id];lock.unlock()
         // The style lies over all the places, once.
         let dye=worn?.dye,from=tint.from,to=tint.to ?? from,late=from.late
         let route:Route=hdr ? (source == .hdr ? .hlg:.white):.plain,converted=hdr && source == .sdr
         let split=late ? (from.masks+to.masks).contains{$0.grade != Grade()}:from.log && !from.masks.isEmpty
         let after:Route=hdr && from.log ? (from.profile != nil ? .scene:.white):route,wide=late && split && !hdr
-        func key(_ g:Grade,_ dye:Dye? = nil,_ fold:Grader.Fold = [])->Key {Key(grade:g.plain,route:g.log ? route:after,converted:converted && g.log,dye:dye,fold:wide ? fold:[])}
+        func key(_ g:Grade,_ dye:Dye? = nil,_ fold:Grader.Fold = [],_ team:Grade? = nil)->Key {Key(grade:g.plain,route:g.log ? route:after,converted:converted && g.log,dye:dye,fold:wide ? fold:[],team:team)}
         func first(_ g:Grade)->Key {key(late ? g.body:g.opening,nil,.out)}
-        func last(_ g:Grade)->Key {split ? key(late ? g.coat:g.closing,dye,.into):key(g,dye)}
+        func last(_ g:Grade)->Key {split ? key(late ? g.coat:g.closing,dye,.into,team):key(g,dye,[],team)}
         func spot(_ m:Mask)->Key {key(m.grade,nil,.both)}
         // A place looks for colours in the picture before any correction. A log recording is an ordinary picture by then.
         var input=Grade();input.profile=from.profile;input.inputLut=from.inputLut
@@ -449,7 +453,7 @@ final class GradeTable:@unchecked Sendable {
         let now=still ? from:Grade.mix(from,to,x/n),a=still ? from:Grade.mix(from,to,i/n),b=still ? from:Grade.mix(from,to,(i+1)/n)
         func paint(_ p:Key,_ q:Key)->Paint {
             // Folding alone needs no cube.
-            if p==q {return Paint(first:p.grade==Grade() && p.dye==nil ? nil:cube(p),second:nil,part:0)}
+            if p==q {return Paint(first:p.grade==Grade() && p.dye==nil && p.team==nil ? nil:cube(p),second:nil,part:0)}
             return Paint(first:cube(p),second:cube(q),part:f)
         }
         // The next one is made ahead, so playback does not wait for it.
@@ -480,7 +484,7 @@ final class GradeTable:@unchecked Sendable {
         if grade.idle {return nil}
         lock.lock();let known=cubes[grade];lock.unlock()
         if let known {return known}
-        let grader=Grader(grade.grade,grade.route,converted:grade.converted,dye:grade.dye,fold:grade.fold),fresh:Data
+        let grader=Grader(grade.grade,grade.route,converted:grade.converted,dye:grade.dye,fold:grade.fold,team:grade.team),fresh:Data
         if let t=grade.tone {
             let log=grade.grade.log,view=grade.route == .plain ? Route.plain:(log ? (grade.grade.profile != nil ? .scene:.white):grade.route)
             fresh=Grader.cube{SIMD3(repeating:t.weight(view.seen(log ? grader($0):$0)))}

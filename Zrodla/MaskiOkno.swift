@@ -39,6 +39,7 @@ struct PlaceTools:View {
                 Button{var o=s.side(clip);s.mask=nil;o.drop(i);s.grade(o)} label:{Image(systemName:"trash")}.help(tr("Usuń miejsce razem z jego korekcją")).accessibilityLabel(tr("Usuń miejsce"))
             }.controlSize(.small)
             Toggle(tr("Pokaż wybrane miejsce"),isOn:$s.reveal).font(.small).help(tr("Reszta obrazu robi się szara i ciemna. Tylko na podglądzie."))
+            if m.skin {SkinTools(s:s,clip:clip,i:i)}
             HStack(spacing:4) {
                 ForEach(Array(m.areas.enumerated()),id:\.offset){j,x in
                     Button{s.shape=j} label:{HStack(spacing:4){if j>0 {Text(sign(x))};Image(systemName:x.kind.icon)}}
