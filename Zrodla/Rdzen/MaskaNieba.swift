@@ -18,16 +18,16 @@ struct SkyFinder {
             guard top>0.5 else {sky = nil;rest = nil;last = nil;return none}
             return finish(p,s,places,old,a,b)
         }
-        let low = Flat.grown(start,w,h,3)
+        let low = Planes.grown(start,w,h,3)
         guard let a = Palette(places,start),let b = Palette(places,low.map{1-$0}) ?? Optional(Palette()) else {return none}
         let k:Float = 0.15,ca = sky?.mixed(a,k) ?? a,cb = rest?.mixed(b,k) ?? b
         sky = ca;rest = cb
         return finish(p,s,places,start,ca,cb)
     }
     private mutating func finish(_ p:Plate,_ s:Plate,_ places:[Int32],_ start:[Float],_ a:Palette,_ b:Palette)->[Float] {
-        let w = p.w,h = p.h,n = w*h,score = a.against(b),edge = Cut.edges(p,0.9)
+        let w = p.w,h = p.h,n = w*h,score = a.against(b),edge = Parting.edges(p,0.9)
         // How busy the surroundings are: leaves and walls are, sky is not.
-        let d = SkyFinder.change(p),busy = Flat.blur(d,w,h,3)
+        let d = SkyFinder.change(p),busy = Planes.blur(d,w,h,3)
         var lowest = [Int](repeating:-1,count:w);for x in 0..<w {for y in (0..<h).reversed() where start[y*w+x]>0.5 {lowest[x] = y;break}}
         // A clear sky changes evenly over the picture, so its colour can be foretold also between branches. Among clouds this says little.
         let even = SkyFinder.even(s,start)
@@ -47,9 +47,9 @@ struct SkyFinder {
             if let last {v += (last[i]-0.5)*0.5}
             want[i] = v*0.5
         }}
-        var m = Cut.solve(want,edge,w,h,from:start,rounds:last==nil ? 160:90)
+        var m = Parting.solve(want,edge,w,h,from:start,rounds:last==nil ? 160:90)
         // A sky reaches the top or lies close under the skyline, in pieces between branches.
-        let (label,sizes) = Flat.parts(m,w,h);var keep = [Bool](repeating:false,count:sizes.count),above = [Int](repeating:0,count:sizes.count)
+        let (label,sizes) = Planes.parts(m,w,h);var keep = [Bool](repeating:false,count:sizes.count),above = [Int](repeating:0,count:sizes.count)
         for x in 0..<w {keep[Int(label[x])] = true};for i in 0..<n where i/w<=wide[i%w]+2 {above[Int(label[i])] += 1}
         for j in 1..<max(1,sizes.count) where !keep[j] {keep[j] = above[j]*10>sizes[j]*8 && sizes[j]>=3}
         keep[0] = false;for i in 0..<n where !keep[Int(label[i])] {m[i] = min(m[i],0.3)*0}
@@ -65,7 +65,7 @@ struct SkyFinder {
             for a in 0..<4 {for b in 0..<4 {H[a*4+b] += q[a]*q[b]};for c in 0..<3 {g[c][a] += q[a]*v[c]}}
         }
         for a in 0..<4 {H[a*5] += 1e-4}
-        let k = g.compactMap{Flat.solve(H,$0)};guard k.count==3 else {return [Float](repeating:0,count:n)}
+        let k = g.compactMap{Planes.solve(H,$0)};guard k.count==3 else {return [Float](repeating:0,count:n)}
         var off = [Float](repeating:0,count:n),sum = 0.0,count = 0.0
         for i in 0..<n {
             let q = basis(i,deep);func d(_ c:Int,_ v:Float)->Double {let e = q[0]*k[c][0]+q[1]*k[c][1]+q[2]*k[c][2]+q[3]*k[c][3]-Double(v);return e*e}
@@ -78,7 +78,7 @@ struct SkyFinder {
     static func fine(_ p:Plate,_ m:[Float],_ w:Int,_ h:Int)->[Float] {
         var o = Rim.fine(p,m,w,h,reach:4)
         guard o.contains(where:{$0>0.5}) else {return o}
-        let W = p.w,H = p.h,far = max(4,W/14),e = even(p,o),share = Flat.blur(Flat.blur(o,W,H,far),W,H,far/2)
+        let W = p.w,H = p.h,far = max(4,W/14),e = even(p,o),share = Planes.blur(Planes.blur(o,W,H,far),W,H,far/2)
         // How far down the sky reaches around every column.
         var low = [Int](repeating:0,count:W);for x in 0..<W {for y in (0..<H).reversed() where o[y*W+x]>0.5 {low[x] = y;break}}
         var line = low;for x in 0..<W {for j in stride(from:max(0,x-far),through:min(W-1,x+far),by:3) {line[x] = max(line[x],low[j])}}

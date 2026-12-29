@@ -53,8 +53,10 @@ for g in "${groups[@]}"; do [[ -f "$work/$g.ok" ]] || { echo "Nie przeszła grup
 "$work/etapy" dopasowanie > "$work/dopasowanie.log" 2>&1 || ok=1
 "$work/etapy" razem > "$work/razem.log" 2>&1 || ok=1
 "$work/etapy" sylwetki > "$work/sylwetki.log" 2>&1 || ok=1
+"$work/etapy" wskazane > "$work/wskazane.log" 2>&1 || ok=1
+"$work/etapy" wskazanemiara > "$work/wskazanemiara.log" 2>&1 || ok=1
 "$work/etapy" plynnie > "$work/plynnie.log" 2>&1 || ok=1
-for g in regresja "${groups[@]}" maski kafelki krajobraz zamglenie odszumianie dopasowanie razem sylwetki plynnie; do echo "— $g"; cat "$work/$g.log"; done
+for g in regresja "${groups[@]}" maski kafelki krajobraz zamglenie odszumianie dopasowanie razem sylwetki wskazane wskazanemiara plynnie; do echo "— $g"; cat "$work/$g.log"; done
 [[ $ok == 0 ]] || { echo "Testy nie przeszły."; exit 1; }
 for arch in x86_64 arm64; do
     echo "Zmora $version — $arch"

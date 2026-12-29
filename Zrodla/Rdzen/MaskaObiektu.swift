@@ -25,20 +25,20 @@ struct ObjectFinder {
         // Firm places around every click.
         var firm = [Float](repeating:0,count:n);let r = max(2,w/160)
         for (all,v) in [(ins,Float(1)),(outs,-1)] {for (x,y) in all {for dy in -r...r {for dx in -r...r where dx*dx+dy*dy<=r*r {let a = x+dx,b = y+dy;if a>=0,a<w,b>=0,b<h {firm[b*w+a] = v}}}}}
-        let places = Palette.places(s),edge = Cut.edges(p,1.4)
+        let places = Palette.places(s),edge = Parting.edges(p,1.4)
         var made:(Palette,Palette)?
         for _ in 0..<3 {
             let size = Float(m.reduce(0,+)),reach = max(6,Int(size.squareRoot()*0.22))
-            let far = Flat.grown(m,w,h,2).map{1-$0}
-            let near = Flat.grown(m,w,h,reach)
+            let far = Planes.grown(m,w,h,2).map{1-$0}
+            let near = Planes.grown(m,w,h,reach)
             guard let a = Palette(places,m),let b = Palette(places,far) else {break}
             made = (a,b);let score = a.against(b);var want = [Float](repeating:-3,count:n)
             for i in 0..<n where near[i]>0.5 {want[i] = max(-3,min(3,score[Int(places[i])]))*0.35+(m[i]-0.5)*0.5}
             for i in 0..<n where firm[i] != 0 {want[i] = firm[i]*4}
-            let u = Cut.solve(want,edge,w,h,from:m,rounds:140)
+            let u = Parting.solve(want,edge,w,h,from:m,rounds:140)
             // Only what hangs together with a click.
-            let (label,_) = Flat.parts(u,w,h);var keep = Set<Int32>();for (x,y) in ins {keep.insert(label[y*w+x])};keep.remove(0)
-            m = Flat.filled(zip(u,label).map{keep.contains($1) ? $0:0},w,h){firm[$0]<0 ? -9:score[Int(places[$0])]}
+            let (label,_) = Planes.parts(u,w,h);var keep = Set<Int32>();for (x,y) in ins {keep.insert(label[y*w+x])};keep.remove(0)
+            m = Planes.filled(zip(u,label).map{keep.contains($1) ? $0:0},w,h){firm[$0]<0 ? -9:score[Int(places[$0])]}
         }
         let size = m.reduce(0,+);guard let made,size>=12,size<Float(n)*0.9 else {return nil}
         body = made.0;world = made.1;mask = m;before = p;area = size;shape = m
@@ -127,7 +127,7 @@ struct ObjectFinder {
                     for a in 0..<4 {for b in 0..<a {H[a*4+b] = H[b*4+a]}}
                     // A smooth object says little about turning, so small turns win.
                     let calm = Double(mass)*2e-6,wide = Double(k/(z*z));H[0] += calm;H[5] += calm;H[10] += calm*wide+1e-9;H[15] += calm*wide+1e-9
-                    guard let d = Flat.solve(H,g) else {break}
+                    guard let d = Planes.solve(H,g) else {break}
                     way.x -= Float(d[0])*z;way.y -= Float(d[1])*z
                     if level<pa.count-1 {way.z = min(0.25,max(-0.25,way.z-Float(d[2])));way.w = min(0.35,max(-0.35,way.w-Float(d[3])))}
                     if round>2,abs(d[0])+abs(d[1])<0.01 {break}
@@ -162,10 +162,10 @@ struct ObjectFinder {
         // Behind something that covers it the object goes on.
         var guess = turned;for i in 0..<n where whole[i]>0.5 && score[Int(places[i])]>0.5 {guess[i] = max(guess[i],whole[i])}
         // Colours close to every point, on both sides of the expected border.
-        let inside = Flat.shrunk(guess,w,h,2),near = Flat.grown(guess,w,h,band),outside = Flat.grown(guess,w,h,3).map{1-$0},r = 16
-        let wi = Flat.blur(inside,w,h,r),wo = Flat.blur(outside,w,h,r)
+        let inside = Planes.shrunk(guess,w,h,2),near = Planes.grown(guess,w,h,band),outside = Planes.grown(guess,w,h,3).map{1-$0},r = 16
+        let wi = Planes.blur(inside,w,h,r),wo = Planes.blur(outside,w,h,r)
         func stats(_ v:[Float],_ s:[Float],_ all:[Float],_ k:Float)->([Float],[Float]) {
-            var m1 = v,m2 = v;for i in 0..<n {let x = v[i]*k;m1[i] = x*s[i];m2[i] = x*x*s[i]};m1 = Flat.blur(m1,w,h,r);m2 = Flat.blur(m2,w,h,r)
+            var m1 = v,m2 = v;for i in 0..<n {let x = v[i]*k;m1[i] = x*s[i];m2[i] = x*x*s[i]};m1 = Planes.blur(m1,w,h,r);m2 = Planes.blur(m2,w,h,r)
             for i in 0..<n where all[i]>0.0005 {m1[i] /= all[i];m2[i] = max(0,m2[i]/all[i]-m1[i]*m1[i])+0.0006};return (m1,m2)
         }
         var local = [Float](repeating:0,count:n)
@@ -173,15 +173,15 @@ struct ObjectFinder {
             let (mi,vi) = stats(v,inside,wi,k),(mo,vo) = stats(v,outside,wo,k)
             for i in 0..<n where near[i]>0.5 && wi[i]>0.01 && wo[i]>0.01 {let x = v[i]*k,di = x-mi[i],d2 = x-mo[i];local[i] += 0.5*(d2*d2/vo[i]-di*di/vi[i]+log(vo[i]/vi[i]))}
         }
-        let place = Flat.blur(Flat.blur(guess,w,h,band/2+1),w,h,band/2+1)
+        let place = Planes.blur(Planes.blur(guess,w,h,band/2+1),w,h,band/2+1)
         var want = [Float](repeating:-3,count:n)
         for i in 0..<n where near[i]>0.5 {
             want[i] = max(-2.5,min(2.5,local[i]))*0.22+max(-3,min(3,score[Int(places[i])]))*0.18+(place[i]-0.5)*1.5
         }
-        var m = Cut.solve(want,Cut.edges(p,1.2),w,h,from:guess,rounds:70)
-        m = Flat.filled(m,w,h){score[Int(places[$0])]}
+        var m = Parting.solve(want,Parting.edges(p,1.2),w,h,from:guess,rounds:70)
+        m = Planes.filled(m,w,h){score[Int(places[$0])]}
         // Crumbs apart from the object go.
-        let (label,sizes) = Flat.parts(m,w,h);let top = sizes.dropFirst().max() ?? 0
+        let (label,sizes) = Planes.parts(m,w,h);let top = sizes.dropFirst().max() ?? 0
         for i in 0..<n where label[i]==0 || sizes[Int(label[i])]*12<top {m[i] = min(m[i],0.49)*(label[i]==0 ? 1:0)}
         let size = m.reduce(0,+);var fit:Float = 0,k:Float = 0,first = body.against(world)
         for i in 0..<n where m[i]>0.5 {fit += first[Int(places[i])];k += 1};first = []
@@ -190,7 +190,7 @@ struct ObjectFinder {
         weak = size<area*0.12 || fit < -0.2 || size>area*6 ? weak+1:0
         if size<12 || weak>=4 {lost = true;mask = none;return none}
         if fit>0.3,size>area*0.5 {
-            let core = Flat.shrunk(m,w,h,2),far = Flat.grown(m,w,h,4).map{1-$0}
+            let core = Planes.shrunk(m,w,h,2),far = Planes.grown(m,w,h,4).map{1-$0}
             if let x = Palette(places,core) {recent = recent?.mixed(x,0.1) ?? x};if let x = Palette(places,far) {recentWorld = recentWorld?.mixed(x,0.1) ?? x}
         }
         // Slow growth and shrinking is followed.

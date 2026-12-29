@@ -23,9 +23,9 @@ struct Plate {
         }
         o.l = one(l);o.a = one(a);o.b = one(b);return o
     }
-    func soft(_ r:Int)->Plate {var o = self;o.l = Flat.blur(l,w,h,r);o.a = Flat.blur(a,w,h,r);o.b = Flat.blur(b,w,h,r);return o}
+    func soft(_ r:Int)->Plate {var o = self;o.l = Planes.blur(l,w,h,r);o.a = Planes.blur(a,w,h,r);o.b = Planes.blur(b,w,h,r);return o}
 }
-enum Flat {
+enum Planes {
     // The average of a square around every point. At the edges only what is there counts.
     static func blur(_ v:[Float],_ w:Int,_ h:Int,_ r:Int)->[Float] {
         guard r>0 else {return v}
@@ -132,7 +132,7 @@ struct Palette {
     func against(_ o:Palette)->[Float] {zip(bins,o.bins).map{log(($0+0.0004)/($1+0.0004))}}
 }
 // Cuts a picture in two along its edges. Every point says how much it wants to be inside, and a long border costs.
-enum Cut {
+enum Parting {
     // How much a border costs at every point: little where the picture changes, much where it is even.
     static func edges(_ p:Plate,_ k:Float)->[Float] {
         let w = p.w,h = p.h;var d = [Float](repeating:0,count:w*h),sum = 0.0
@@ -175,17 +175,17 @@ enum Cut {
 enum Rim {
     // mask: a rough one, of any size. reach: how far from its border the real one may be, in points of the large picture.
     static func fine(_ p:Plate,_ mask:[Float],_ mw:Int,_ mh:Int,reach:Int)->[Float] {
-        let w = p.w,h = p.h,m = Flat.scaled(mask,mw,mh,w,h),n = w*h
-        let inside = Flat.shrunk(m,w,h,reach),near = Flat.grown(m,w,h,reach),outside = near.map{1-$0}
+        let w = p.w,h = p.h,m = Planes.scaled(mask,mw,mh,w,h),n = w*h
+        let inside = Planes.shrunk(m,w,h,reach),near = Planes.grown(m,w,h,reach),outside = near.map{1-$0}
         // Colours a little farther on both sides.
-        let r = reach*2+2,wi = Flat.blur(inside,w,h,r),wo = Flat.blur(outside,w,h,r)
+        let r = reach*2+2,wi = Planes.blur(inside,w,h,r),wo = Planes.blur(outside,w,h,r)
         func mean(_ v:[Float],_ s:[Float],_ all:[Float])->[Float] {
-            var t = v;for i in 0..<n {t[i] *= s[i]};t = Flat.blur(t,w,h,r);for i in 0..<n {t[i] = all[i]>0.001 ? t[i]/all[i]:0};return t
+            var t = v;for i in 0..<n {t[i] *= s[i]};t = Planes.blur(t,w,h,r);for i in 0..<n {t[i] = all[i]>0.001 ? t[i]/all[i]:0};return t
         }
         let i0 = mean(p.l,inside,wi),i1 = mean(p.a,inside,wi),i2 = mean(p.b,inside,wi),o0 = mean(p.l,outside,wo),o1 = mean(p.a,outside,wo),o2 = mean(p.b,outside,wo)
         // How uneven each side is: with much texture the colour says little.
         let q = mean(p.l.map{$0*$0},inside,wi),z = mean(p.l.map{$0*$0},outside,wo)
-        let soft = Flat.blur(m,w,h,1)
+        let soft = Planes.blur(m,w,h,1)
         var out = m
         for i in 0..<n {
             if inside[i]>0.5 {out[i] = 1;continue};if outside[i]>0.5 {out[i] = 0;continue}
