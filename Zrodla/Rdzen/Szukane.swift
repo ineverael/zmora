@@ -21,11 +21,13 @@ extension Clip {
     var quests:[Quest] {
         guard show==nil else {return []}
         var all:[Quest] = []
+        if newSky != nil {all.append(.sky)}
         for g in grades {for m in g.masks where !m.off {for a in m.areas {if let q = a.quest,!all.contains(q) {all.append(q)}}}}
         return all
     }
     // Clicks are moments and places of one recording. On another film they would point at something else.
     mutating func forgetClicks() {
+        if sky != nil {sky!.at = start}
         guard grades.contains(where:{$0.masks.contains{$0.areas.contains{$0.clicks != nil}}}) else {return}
         eachArea{$0.clicks = nil}
     }
@@ -36,7 +38,7 @@ extension Grade {
 }
 extension Project {
     var charted:Bool {
-        func on(_ c:Clip)->Bool {c.grades.contains{$0.charted} || c.worn?.style.grade.charted==true || c.looks.contains{$0.worn?.style.grade.charted==true || $0.tint.looks.contains{$0.charted}}}
+        func on(_ c:Clip)->Bool {c.sky != nil || c.grades.contains{$0.charted} || c.worn?.style.grade.charted==true || c.looks.contains{$0.worn?.style.grade.charted==true || $0.tint.looks.contains{$0.charted}}}
         func on(_ p:Project)->Bool {p.teams.contains{$0.grade.charted} || (p.clips+p.library+p.layers.map{$0.clip}).contains(where:on)}
         return on(self) || past.contains{on($0.was)}
     }

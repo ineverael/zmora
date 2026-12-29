@@ -278,11 +278,11 @@ class Renderer:NSObject,AVVideoCompositing {
                 let s = CIVector(x:1,y:-1,z:0,w:0);return i.applyingFilter("CIColorPolynomial",parameters:["inputRedCoefficients":s,"inputGreenCoefficients":s,"inputBlueCoefficients":s])
             }
             // What is found ahead is kept. The mask goes the same way as its frame, so it stays on its thing in a steadied picture.
-            func laidMask(_ mask:(String,Double)->CIImage?)->CIImage? {
+            func laidMask(_ mask:(Clip,Double)->CIImage?)->CIImage? {
                 if group==nil,let face = step.grades.face(p.clip) {
                     let all = buffers.now.compactMap{b->CIImage? in
                         let at = Reel.moment(b) ?? face.source(at:min(1,max(0,part))*face.length)
-                        guard let m = mask(face.path,at) else {return nil}
+                        guard let m = mask(face,at) else {return nil}
                         let up = upright.concatenating(CGAffineTransform(a:1,b:0,c:0,d:-1,tx:0,ty:abs(rect.height)))        // from the recorded picture to the upright one, both as Core Image measures
                         let down = CGAffineTransform(a:p.size.width/e.width,b:0,c:0,d:-p.size.height/e.height,tx:0,ty:p.size.height).concatenating(up).inverted()
                         let i = m.clampedToExtent().transformed(by:CGAffineTransform(scaleX:abs(rect.width)/m.extent.width,y:abs(rect.height)/m.extent.height).concatenating(down)).cropped(to:e)
@@ -293,14 +293,14 @@ class Renderer:NSObject,AVVideoCompositing {
                 return nil
             }
             func person()->CIImage? {
-                if let m = laidMask({Silhouettes.shared.mask($0,$1)}) {return m}
+                if let m = laidMask({Silhouettes.shared.mask($0.path,$1)}) {return m}
                 // The preview never waits for it. A single measured frame may.
                 guard !step.preview else {return nil}
                 let seen = CGRect(x:shown.minX,y:frame.height-shown.maxY,width:shown.width,height:shown.height).intersection(CGRect(origin:.zero,size:frame.size))
                 return People.shared.mask(placed,seen,clip:p.clip,at:t,fine:false,cpu:step.cpu,part:2,stamp:buffers.stamp)
             }
             func found(_ q:Quest)->CIImage? {
-                if let m = laidMask({FoundShelf.shared.mask(q,$0,$1)}) {return m}
+                if let m = laidMask({FoundShelf.shared.mask(q,$0.path,$1)}) {return m}
                 guard !step.preview,group==nil,let face = step.grades.face(p.clip) else {return nil}
                 // An object is known only in the frame in which it was clicked.
                 var q = q;let at = buffers.now.first.flatMap(Reel.moment) ?? face.source(at:min(1,max(0,part))*face.length)
@@ -370,6 +370,14 @@ class Renderer:NSObject,AVVideoCompositing {
             }
             if look.early {graded = clean(graded)}
             graded = look.whole.empty && look.wide ? scaled(graded,1/Grader.Fold.white).applyingFilter("CIColorClamp"):colour(graded,look.whole)
+            }
+            // Without the mask, or without the file of the picture, the recorded sky stays.
+            if let s = look.sky,group==nil,let m = found(.sky) {
+                let up = CGSize(width:abs(rect.width),height:abs(rect.height)),hdr = step.grades.hdr
+                if let fresh = laidMask({c,at in SkyArt.laid(s.new,up,PrepShelf.shared.drift(c)?.move(s.new.at,at,up) ?? .identity,hdr:hdr,cpu:step.cpu)}) {
+                    let sky = s.paint.empty ? fresh:colour(fresh,s.paint).cropped(to:edge)
+                    graded = SkyArt.join(graded.cropped(to:edge),step.cpu ? Renderer.settled(sky):sky,step.cpu ? Renderer.settled(m):m,s.new,side:min(shown.width,shown.height),edge:edge,cpu:step.cpu)
+                }
             }
             graded = polished(finish(graded))
             if let x = look.shown {

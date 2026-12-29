@@ -56,6 +56,7 @@ struct Clip:Identifiable,Codable,Equatable {
     var tricks:[Trick] = []             // weather, camera movement, accents and what is done with a person
     var gyro:Gyro?                      // steadied by the camera's own gyroscope
     var show:Show?                      // several photos shown together in place of this one
+    var sky:NewSky?                     // another sky in place of the recorded one
     var team:UUID?                      // the group whose correction lies over its own colour
     var blurred:Bool {blend>0 || rush>0 || rushEnd>0}
     func rushing(at t:Double)->Double {rush==rushEnd ? rush : rush+(rushEnd-rush)*t/length}
@@ -125,7 +126,7 @@ extension Clip {
         gyro = try c.decodeIfPresent(Gyro.self,forKey:.gyro)
         // A group from a newer version may be of an unknown kind. Then the first photo stands alone.
         show = (try? c.decodeIfPresent(Show.self,forKey:.show)).flatMap{$0?.valid == true ? $0:nil}
-        team = try c.decodeIfPresent(UUID.self,forKey:.team)
+        team = try c.decodeIfPresent(UUID.self,forKey:.team);sky = try c.decodeIfPresent(NewSky.self,forKey:.sky)
     }
 }
 // Overlay picture or separate sound. Anchored layers travel with their main clip.
@@ -199,7 +200,7 @@ struct Project:Codable,Equatable {
         var paths=Set<String>()
         return clips.filter{paths.insert($0.path).inserted}
     }
-    private var shown:Set<String> {Set((clips+layers.map{$0.clip}).flatMap{$0.show?.photos.map{$0.path} ?? []})}
+    private var shown:Set<String> {Set((clips+layers.map{$0.clip}).flatMap{($0.show?.photos.map{$0.path} ?? [])+($0.sky?.path.map{[$0]} ?? [])})}
     var paths:Set<String> {Set((clips+library+music+layers.map{$0.clip}).map{$0.path}).union(shown)}
     // Files needed to show the montage.
     var used:Set<String> {Set((clips+layers.map{$0.clip}).map{$0.path}).union(shown)}
@@ -312,7 +313,7 @@ struct Project:Codable,Equatable {
             all.allSatisfy({$0.start >= 0 && $0.end < 360000 && $0.span >= 0.001 && $0.path.hasPrefix("/")
                 && (0.05...20).contains($0.speed) && (0.05...20).contains($0.speedEnd)
                 && (0...2).contains($0.volume) && $0.fadeIn>=0 && $0.fadeOut>=0 && $0.grade.valid && ($0.gradeEnd?.valid ?? true) && ($0.gradeEnd?.matches($0.grade) ?? true) && $0.shadesValid
-                && $0.frames.allSatisfy{Slot.known($0.key) && $0.value.valid} && $0.fresh
+                && $0.frames.allSatisfy{Slot.known($0.key) && $0.value.valid} && $0.fresh && $0.skyValid
                 && [$0.blend,$0.rush,$0.rushEnd,$0.rushX,$0.rushY].allSatisfy((0...1).contains)})
         else {throw Failure.message(tr("Nieobsługiwana wersja lub błędne dane projektu."))}
         guard extras,teamsValid else {throw Failure.message(tr("Nieobsługiwana wersja lub błędne dane projektu."))}
@@ -381,7 +382,7 @@ struct Project:Codable,Equatable {
     func sameCuts(_ o:Project)->Bool {
         func bare(_ p:Project)->Project {
             var n=p;n.version=1;n.sources=nil;n.music=[];n.name=nil;n.titles=[];n.bars=[];n.marks=[];n.four=false;n.suit=false;n.past=[];n.taps=[];n.home=nil;if n.metro?.click != true {n.metro=nil}
-            func bare(_ c:Clip)->Clip {var b=c.calm;b.blend=c.blend;b.grade=Grade();if c.quieted {b.grade.quiet=1};if c.grade.exact==true {b.grade.exact=true};b.gradeEnd=nil;b.shades=nil;b.even=false;b.frames=[:];b.trail=nil;b.trails=nil;b.frameFollows=false;b.spotFollows=false;b.ends=[:];b.steady=0;b.gyro=nil;b.looks=[];b.worn=nil;b.team=nil;b.spots=c.spots.mapValues{_ in Placing(turn:1)};b.tricks=c.echo>0 ? [Trick(.echo,1)]:[];return b}
+            func bare(_ c:Clip)->Clip {var b=c.calm;b.blend=c.blend;b.grade=Grade();if c.quieted {b.grade.quiet=1};if c.grade.exact==true {b.grade.exact=true};b.gradeEnd=nil;b.shades=nil;b.even=false;b.frames=[:];b.trail=nil;b.trails=nil;b.frameFollows=false;b.spotFollows=false;b.ends=[:];b.steady=0;b.gyro=nil;b.looks=[];b.worn=nil;b.team=nil;b.sky=nil;b.spots=c.spots.mapValues{_ in Placing(turn:1)};b.tricks=c.echo>0 ? [Trick(.echo,1)]:[];return b}
             for i in n.clips.indices {n.clips[i]=bare(n.clips[i])}
             for i in n.layers.indices {n.layers[i].clip=bare(n.layers[i].clip);n.layers[i].guide=false;n.layers[i].row=nil;n.layers[i].locked=false}
             n.main.locked=false;n.chosen=nil;n.picks=[];n.teams=[]
@@ -392,7 +393,7 @@ struct Project:Codable,Equatable {
     // Which clips are steadied, and from what. A change needs new data although the cuts stay the same.
     var steadying:[String] {(clips+layers.map{$0.clip}).filter{$0.steady>0}.map{"\($0.id) \($0.gyro != nil) \(($0.gyro?.repair ?? 0)>0)"}+(clips+layers.map{$0.clip}).filter{$0.levels}.map{"\($0.id) jasnosc"}}
     // Clips with something to be found in every frame, and what it is. A new one needs work, although the cuts stay the same.
-    var seeking:Set<String> {Set((clips+layers.map{$0.clip}).flatMap{c in (c.seeksPerson ? ["\(c.id)"]:[])+c.quests.map{"\(c.id) \($0.hashValue)"}})}
+    var seeking:Set<String> {Set((clips+layers.map{$0.clip}).flatMap{c in (c.seeksPerson ? ["\(c.id)"]:[])+c.quests.map{"\(c.id) \($0.hashValue)"}+(c.skyNeed(fps)==nil ? []:["\(c.id) ruch"])})}
     var missing:[String] {paths.filter{!FileManager.default.fileExists(atPath:$0)}.sorted()}
     // Point every use of a moved file at its new place. Cuts must still fit inside.
     mutating func relink(_ old:String,to fresh:Clip) throws {
@@ -404,7 +405,7 @@ struct Project:Codable,Equatable {
             throw Failure.message("„"+fresh.name+tr("” jest już w bibliotece jako inny film."))
         }
         func moved(_ c:Clip)->Clip {
-            var c=c;if var s=c.show {for i in s.photos.indices where s.photos[i].path==old {s.photos[i].path=fresh.path};c.show=s}
+            var c=c;if var s=c.show {for i in s.photos.indices where s.photos[i].path==old {s.photos[i].path=fresh.path};c.show=s};if c.sky?.path==old {c.sky?.path=fresh.path}
             guard c.path==old else {return c}
             var n=c;n.path=fresh.path;n.start=max(c.start,fresh.start);n.end=min(c.end,fresh.end);return n
         }

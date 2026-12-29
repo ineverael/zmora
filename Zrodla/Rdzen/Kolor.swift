@@ -482,16 +482,19 @@ final class GradeTable:@unchecked Sendable {
         var wide=false                                  // between base and whole the picture is folded
         var shown:Place?,plain=false                    // the place under the spotlight
         var acts:[Act]=[],exact=false                   // the row put in another order, or counted exactly. Then it stands in place of all the above
+        var sky:Sky?                                    // another sky, over the finished colours
         var free=false                                  // made with something new since format 23
         var polish=Polish(Grade())
         var effects=Effects()
-        var empty:Bool {acts.allSatisfy{if case .paint(let p,_)=$0 {return p.empty};return false} && !clean && base.empty && masks.isEmpty && whole.empty && polish.empty && effects.empty && shown==nil}
+        var empty:Bool {acts.allSatisfy{if case .paint(let p,_)=$0 {return p.empty};return false} && !clean && base.empty && masks.isEmpty && whole.empty && polish.empty && effects.empty && shown==nil && sky==nil}
     }
+    // It takes the LUT, the style and the correction of the group, but not that of the clip.
+    struct Sky {let new:NewSky;let paint:Paint}
     // A change of colour is drawn between this many exact looks. Between two of them the error is below one level of 8 bits.
     static let steps=8
     // Places that change something and the whole picture, at a part of the clip's time. Moving a place makes no new cube.
     func look(_ id:UUID,_ part:Double=0,_ source:Step.Picture.Source = .sdr)->Look {
-        lock.lock();let stops=tints[id] ?? [(0,Grade())],follow=trails[id],paths=ways[id],worn=styles[id],lamp=lamp,evened=evens[id] != nil,team=teams[id];lock.unlock()
+        lock.lock();let stops=tints[id] ?? [(0,Grade())],follow=trails[id],paths=ways[id],worn=styles[id],lamp=lamp,evened=evens[id] != nil,team=teams[id],sky=faces[id]?.newSky;lock.unlock()
         // The style lies over all the places, once.
         let last0=stops.count-1,at=min(1,max(0,part)),leg=max(0,min(last0-1,stops.lastIndex{$0.part<=at} ?? 0)),next=min(last0,leg+1)
         let dye=worn?.dye,from=stops[leg].grade,to=stops[next].grade,late=from.late
@@ -542,7 +545,11 @@ final class GradeTable:@unchecked Sendable {
         // Past a point another change begins.
         else if next<last0,still ? stops[next].part-at<0.1:true,stops[next+1].grade != to {ahead(Grade.mix(to,stops[next+1].grade,1/n))}
         var out=Look(polish:Polish(worn?.finish(now) ?? now),effects:worn?.effects ?? Effects())
-        out.free=from.free || from.charted
+        out.free=from.free || from.charted || sky != nil
+        if let sky {
+            func over(_ g:Grade)->Key {Key(grade:g.coat,route:hdr ? .white:.plain,converted:false,dye:dye,fold:exact ? .free:[],team:team)}
+            out.sky=Sky(new:sky,paint:paint(over(a),over(b)))
+        }
         func lit() {
             guard let lamp,lamp.clip==id,now.masks.indices.contains(lamp.place) else {return}
             let m=now.masks[lamp.place];out.shown=Place(mask:moved(m),paint:Paint(first:nil,second:nil,part:0),tones:tones(m));out.plain=lamp.plain

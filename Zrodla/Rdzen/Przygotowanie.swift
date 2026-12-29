@@ -5,9 +5,9 @@ import CryptoKit
 // Things worked out once from a recording and kept next to proxies: its shaking, its sound without wind, and where somebody speaks.
 struct Prep:Hashable {
     enum Kind:String,CaseIterable {
-        case shake = "drgania",wind = "wiatr",speech = "mowa",turns = "obroty",mend = "zyroskop",person = "osoby",light = "jasnosc"
+        case shake = "drgania",wind = "wiatr",speech = "mowa",turns = "obroty",mend = "zyroskop",person = "osoby",light = "jasnosc",drift = "ruchnieba"
         var ending:String {self == .wind ? "caf":(self == .person ? "maski":"json")}
-        var stage:String {["Mierzę drgania kamery","Usuwam szum wiatru","Szukam mowy","Czytam żyroskop","Sprawdzam żyroskop na obrazie","Szukam osoby w każdej klatce","Mierzę jasność klatek"][Kind.allCases.firstIndex(of:self)!]}
+        var stage:String {["Mierzę drgania kamery","Usuwam szum wiatru","Szukam mowy","Czytam żyroskop","Sprawdzam żyroskop na obrazie","Szukam osoby w każdej klatce","Mierzę jasność klatek","Mierzę ruch nieba"][Kind.allCases.firstIndex(of:self)!]}
     }
     let kind:Kind
     let path:String
@@ -25,9 +25,9 @@ struct PrepStore {
     }
     // Beginnings of names of every file made from a recording, for tidying up.
     func marks(_ path:String)->[String] {
-        Prep.Kind.allCases.flatMap{k in (k == .wind ? Array(1...PrepStore.levels):(k == .person ? [1]+SilhouetteMaker.rates:[0])).compactMap{key(k,path,$0)}}
+        Prep.Kind.allCases.flatMap{k in (k == .wind ? Array(1...PrepStore.levels):(k == .person || k == .drift ? [1]+SilhouetteMaker.rates:[0])).compactMap{key(k,path,$0)}}
     }
-    static let pattern = "(drgania|wiatr|mowa|zyroskop|osoby|jasnosc)-[0-9a-f]{24}-[0-9]+-[0-9]+\\.(json|caf|maski)"
+    static let pattern = "(drgania|wiatr|mowa|zyroskop|osoby|jasnosc|ruchnieba)-[0-9a-f]{24}-[0-9]+-[0-9]+\\.(json|caf|maski)"
     static func mark(_ name:String)->String {name.split(separator:"-").prefix(2).joined(separator:"-")}
     func url(_ p:Prep)->URL? {
         key(p.kind,p.path,p.level).map{folder.appendingPathComponent($0+"-\(Int((p.from*1000).rounded()))-\(Int((p.to*1000).rounded()))."+p.kind.ending)}
@@ -69,7 +69,7 @@ struct PrepStore {
         }
         let m = try await Media.read(URL(fileURLWithPath:need.path)),whole = need.kind != .wind && need.kind != .speech ? m.range:m.audioRange
         // A little more than needed, so a small trim does not start the work again.
-        let wide = need.kind == .person ? need:Prep(kind:need.kind,path:need.path,from:min(need.from,max(whole.start.seconds,need.from-1.5)),to:max(need.to,min(whole.end.seconds,need.to+1.5)),level:need.level)
+        let wide = need.kind == .person || need.kind == .drift ? need:Prep(kind:need.kind,path:need.path,from:min(need.from,max(whole.start.seconds,need.from-1.5)),to:max(need.to,min(whole.end.seconds,need.to+1.5)),level:need.level)
         guard let target = url(wide) else {throw Failure.message(tr("Brakuje pliku źródłowego."))}
         let size = need.kind == .wind ? Int64((wide.to-wide.from)*48000*4):1_000_000
         if let space = free(folder),space<size+500_000_000 {throw Failure.message(tr("Za mało miejsca na dysku. ")+trName(need.kind.stage)+tr(" wymaga około 1 GB wolnego miejsca."))}
@@ -84,6 +84,7 @@ struct PrepStore {
             guard let g = GyroShelf.shared.motion(need.path,need.from,need.to) else {throw Failure.message(tr("Ten plik nie ma danych z żyroskopu."))}
             try JSONEncoder().encode(try await Mend.measure(m,g,from:wide.from,to:wide.to,progress:progress)).write(to:partial)
         case .light:try JSONEncoder().encode(try await Even.measure(m,from:wide.from,to:wide.to,progress:progress)).write(to:partial)
+        case .drift:try JSONEncoder().encode(try await SkyPath.measure(m,need.path,from:need.from,to:need.to,rate:need.level,store:FoundStore(folder:folder),rest:rest,progress:progress)).write(to:partial)
         case .turns:break
         case .person:try await SilhouetteMaker.make(need,m,into:partial,rest:rest,progress:progress)
         case .wind:try await Wind.clean(m,from:wide.from,to:wide.to,strength:Double(wide.level)/Double(PrepStore.levels),into:partial,progress:progress)
@@ -99,12 +100,14 @@ final class PrepShelf:@unchecked Sendable {
     static let shared = PrepShelf()
     private let lock = NSLock()
     private var shakes:[String:[Shake]] = [:],talks:[String:[Speech]] = [:],ready:[String:Steady] = [:],order:[String] = []
+    private var skies:[String:[SkyPath]] = [:]
     private var lights:[String:[Even]] = [:],tracks:[String:Even.Track] = [:],list:[String] = []
     private func key(_ path:String)->String {path+"|"+(MediaCache.stamp(path) ?? "")}
     func keep(_ p:Prep,_ d:Data) {
         let k = key(p.path);lock.lock();defer {lock.unlock()}
         if p.kind == .shake,let s = try? JSONDecoder().decode(Shake.self,from:d),s.valid,!(shakes[k] ?? []).contains(where:{$0.from==s.from && $0.to==s.to}) {shakes[k,default:[]].append(s)}
         if p.kind == .light,let s = try? JSONDecoder().decode(Even.self,from:d),s.valid,!(lights[k] ?? []).contains(where:{$0.from==s.from && $0.to==s.to}) {lights[k,default:[]].append(s)}
+        if p.kind == .drift,let s = try? JSONDecoder().decode(SkyPath.self,from:d),s.valid,!(skies[k] ?? []).contains(where:{$0.from==s.from && $0.to==s.to}) {skies[k,default:[]].append(s)}
         if p.kind == .speech,let s = try? JSONDecoder().decode(Speech.self,from:d),!(talks[k] ?? []).contains(s) {talks[k,default:[]].append(s)}
     }
     func steady(_ c:Clip)->Steady? {
@@ -116,6 +119,12 @@ final class PrepShelf:@unchecked Sendable {
         let new = Steady(s,c)
         lock.lock();ready[name] = new;order.append(name);if order.count>200 {ready[order.removeFirst()] = nil};lock.unlock()
         return new
+    }
+    // The movement of the sky, for a clip whose new sky goes with the camera.
+    func drift(_ c:Clip)->SkyPath? {
+        guard let s = c.newSky,!s.still else {return nil}
+        let k = key(c.path);lock.lock();defer {lock.unlock()}
+        return skies[k]?.first{$0.from<=min(c.start,s.at)+0.003 && $0.to>=max(c.end,s.at)-0.003}
     }
     func even(_ c:Clip)->Even.Track? {
         guard c.levels else {return nil}
@@ -148,6 +157,7 @@ extension Project {
         for p in gliding(media) {add(p)}
         for c in shown where c.steady>0 && c.gyro==nil {add(Prep(kind:.shake,path:c.path,from:c.start,to:c.end))}
         for c in shown where c.levels {add(Prep(kind:.light,path:c.path,from:c.start,to:c.end))}
+        for c in shown {if let p = c.skyNeed(fps) {add(p)}}
         for c in shown where c.seeksPerson {for p in SilhouetteMaker.needs(c,fps) {add(p)}}
         for c in heard {if let p = windNeed(c),let m = try? await media.get(c.path),m.audio != nil {add(p)}}
         if layers.contains(where:{$0.kind == .audio && $0.duck>0 && !$0.clip.muted}) {

@@ -18,7 +18,7 @@ extension Studio {
             var made=false
             do {
                 let clean=EraseStore(folder:store.folder),gone=clean.missing(await p.eraseNeeds())
-                var first=store.missing(await p.smoothNeeds(erased:clean));let prep=PrepStore(folder:store.folder),all=await p.preps(),people=all.filter{$0.kind == .person}
+                var first=store.missing(await p.smoothNeeds(erased:clean));let prep=PrepStore(folder:store.folder),all=await p.preps(),people=all.filter{$0.kind == .person || $0.kind == .drift}
                 // Found earlier, for another clip or before the program was opened.
                 if !people.isEmpty {await Task.detached{prep.load(people)}.value;redraw()}
                 let lights=all.filter{$0.kind == .light};if !lights.isEmpty {await Task.detached{prep.load(lights)}.value;movie?.grades.set(project);redraw();objectWillChange.send()}
@@ -34,7 +34,8 @@ extension Studio {
                     workStage=Prep.Kind.person.stage;smoothing=(0,1)
                     try await SilhouetteMaker.first(c.path,c.source(at:part(of:c)*c.length),SilhouetteMaker.rate(c,p.fps));redraw()
                 }
-                for need in wants where prep.find(need)==nil {
+                // The sky has to be found before its movement is measured, so this comes last.
+                @MainActor func work(_ some:[Prep]) async throws {for need in some where prep.find(need)==nil {
                     if need.kind == .person {
                         // Many short pieces, one line of progress. They are drawn from memory, so no new preview is needed.
                         let done=Double(met);workStage=need.kind.stage;smoothing=(done/Double(crowd),1)
@@ -42,12 +43,15 @@ extension Studio {
                         met+=1;redraw();continue
                     }
                     workStage=need.kind.stage;smoothing=(0,1)
-                    try await prep.make(need,progress:{x in Task {@MainActor in if let was=self.smoothing,self.workStage==need.kind.stage,!(self.smoothTask?.isCancelled ?? true) {self.smoothing=(max(x,was.part),1)}}})
+                    try await prep.make(need,rest:{while await self.playing,need.kind == .drift,!Task.isCancelled {try? await Task.sleep(nanoseconds:200_000_000)}},progress:{x in Task {@MainActor in if let was=self.smoothing,self.workStage==need.kind.stage,!(self.smoothTask?.isCancelled ?? true) {self.smoothing=(max(x,was.part),1)}}})
                     // Brightness is evened while drawing, so the montage need not be built again.
                     if need.kind == .light {movie?.grades.set(project);redraw();continue}
+                    if need.kind == .drift {movie?.grades.set(project);redraw();objectWillChange.send();continue}
                     made=true
-                }
+                }}
+                try await work(wants.filter{$0.kind != .drift})
                 try await seek(chase,found)
+                try await work(wants.filter{$0.kind == .drift})
                 for need in gone where clean.find(need)==nil {
                     workStage=Studio.erasing;smoothing=(0,1);eraser.began=Date();let painter=try paintModel.painter()
                     let work=Task.detached(priority:.medium){try await EraseMaker.make(need,in:clean,painter:painter,rest:{while await self.playing,!Task.isCancelled {try? await Task.sleep(nanoseconds:200_000_000)}},progress:{x in Task {@MainActor in if let was=self.smoothing,self.workStage==Studio.erasing,!(self.smoothTask?.isCancelled ?? true) {self.smoothing=(max(x,was.part),1)}}})}
