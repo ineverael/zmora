@@ -25,6 +25,12 @@ extension Grade {
     var reordered:Bool {moves != usual}
     private mutating func set(_ m:[Move]) {order = masks.isEmpty ? nil:.after;flow = m==usual ? nil:m}
     mutating func usualOrder() {set(usual)}
+    // The whole row at once. An empty one is the usual one.
+    mutating func arrange(_ m:[Move])->Bool {
+        let want = m.isEmpty ? usual:m
+        guard want.count==usual.count,Move.allCases.allSatisfy({x in want.filter{$0==x}.count==usual.filter{$0==x}.count}) else {return false}
+        set(want);return true
+    }
     // One step goes to another place in the row, both counted among the ones that can move. The same in every point of colour.
     mutating func move(_ from:Int,to:Int) {
         var m = moves;guard m.indices.contains(from),m.indices.contains(to),from != to else {return}

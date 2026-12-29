@@ -19,7 +19,7 @@ extension Change {
     var part:Part {
         switch self {
         case .remove,.drop,.speed,.blur,.smooth:return .cuts
-        case .grade:return .colour
+        case .grade,.trackShape:return .colour
         case .sound,.ambient,.silence,.tempo,.music:return .sound
         case .frame,.format,.rate,.track:return .frame
         case .add,.split,.unsplit:return .shots

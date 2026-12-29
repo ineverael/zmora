@@ -112,11 +112,12 @@ enum Change {
     case rate(Int)                            // frames a second of the film
     case smooth(String,Bool)
     case track(String,Trail?,frame:Bool?,spot:Bool?,masks:Bool?)
+    case trackShape(String,Trail?,place:Int,shape:Int)     // one shape gets a track of its own, or stands still
     case more(Extra)
     // Clips and overlays it speaks of, so none of them is changed and removed at once. Old splits go with their clip anyway.
     var about:[String] {
         switch self {
-        case .blur(let l,_,_),.speed(let l,_,_),.grade(let l,_),.sound(let l,_,_,_),.remove(let l,_,_),.frame(let l,_),.tempo(let l,_),.split(let l,_),.join(let l,_),.mark(let l,_,_),.smooth(let l,_),.track(let l,_,_,_,_):return [l]
+        case .blur(let l,_,_),.speed(let l,_,_),.grade(let l,_),.sound(let l,_,_,_),.remove(let l,_,_),.frame(let l,_),.tempo(let l,_),.split(let l,_),.join(let l,_),.mark(let l,_,_),.smooth(let l,_),.track(let l,_,_,_,_),.trackShape(let l,_,_,_):return [l]
         case .ambient(let l,let s):return [l]+s.more
         case .title(let e):return e.element.map{[$0]} ?? []
         case .more(let x):return x.about
@@ -274,8 +275,8 @@ struct Proposal:Identifiable {
         func over(_ l:Layer)->Bool {l.kind == .video && !dropped.contains{$0.id==l.clip.id}}
         var retitled=Set<UUID>()
         // Tracking last, because colour changes replace masks.
-        func late(_ c:Change)->Bool {if case .track=c {return true};return false}
-        var tracked=Set<UUID>(),keeps:[Style]=[],known:[String:String]=[:]
+        func late(_ c:Change)->Bool {switch c {case .track,.trackShape:return true;default:return false}}
+        var tracked=Set<UUID>(),tied=Set<String>(),keeps:[Style]=[],known:[String:String]=[:]
         // Old bars go first, so new ones can take their place.
         func early(_ c:Change)->Bool {if case .more(.unbars)=c {return true};return false}
         for c in changes.filter(early)+changes.filter({!late($0) && !early($0)})+changes.filter(late) {
@@ -303,6 +304,23 @@ struct Proposal:Identifiable {
                 let goes=[after.frameFollows ? "kadr":nil,after.spotFollows ? "środek pędu":nil,after.maskFollows ? "maska":nil].compactMap{$0}
                 guard !goes.isEmpty else {throw Failure.message("Podaj, co ma iść za obiektem: kadr_sledzi, ped_sledzi albo maski_sledza. Maski śledzą dopiero, gdy ujęcie je ma.")}
                 lines.append(name(i)+" • śledzenie obiektu, idzie za nim: "+goes.joined(separator:", ")+(t.lost.map{$0<i.clip.end-0.1 ? ". Obiekt ginie w "+short(i.clip.moment(of:max(i.clip.start,$0))):""} ?? ""))
+            case .trackShape(let label,let t,let place,let shape):
+                let i=try reach.item(label);try whole(i)
+                guard i.kind != .dzwiek else {throw Failure.message("Element \(i.label) to dźwięk, nie ma czego śledzić.")}
+                guard tied.insert("\(i.id) \(place) \(shape)").inserted else {throw Failure.message("Dwa ślady dla tego samego kształtu w elemencie \(i.label).")}
+                var before=i.clip,after=i.clip,fits=false
+                edit(i){
+                    before=$0;after=$0
+                    guard $0.grade.masks.indices.contains(place),$0.grade.masks[place].areas.indices.contains(shape),$0.grade.masks[place].areas[shape].drawn else {return}
+                    fits=true
+                    let a=$0.grade.masks[place].areas[shape];if t==nil,!a.moving {return}
+                    $0.tie(place,shape,t.map{.own($0)} ?? .none,at:min($0.length,max(0,$0.moment(of:t?.from ?? $0.start))));after=$0
+                }
+                guard fits else {throw Failure.message("Pole maska to numer miejsca z listy maski, a ksztalt to numer kształtu w tym miejscu, licząc od 1. Własny ślad mogą mieć gradient, owal i rysowany.")}
+                if after==before {continue}
+                let m=after.grade.masks[place],what="miejsce "+(m.name.map{"„"+$0+"”"} ?? "\(place+1) ("+m.words+")")+(m.areas.count>1 ? ", kształt \(shape+1)":"")
+                guard let t else {lines.append(name(i)+" • "+what+": przestaje iść za obiektem");continue}
+                lines.append(name(i)+" • "+what+": idzie za własnym obiektem"+(t.lost.map{$0<i.clip.end-0.1 ? ". Obiekt ginie w "+short(i.clip.moment(of:max(i.clip.start,$0))):""} ?? ""))
             case .title(let e):
                 var t:Title,who="Napis "+(e.label ?? "").uppercased()
                 if let label=e.label {t=p.titles[try written(label)];guard retitled.insert(t.id).inserted else {throw Failure.message("Dwie zmiany napisu \(label).")}}
@@ -629,7 +647,7 @@ struct Proposal:Identifiable {
         }
         guard gone.isDisjoint(with:heard),gone.isDisjoint(with:paced) else {throw Failure.message("Ten sam dźwięk jest w tej propozycji usuwany i zmieniany.")}
         names=Dictionary((added.map{$0.0}+tunes.map{$0.0}+filmed).map{($0.label,$0.clip.name)},uniquingKeysWith:{a,_ in a}).merging(known){a,_ in a}
-        self.keeps=keeps;n.tidyTeams()
+        self.keeps=keeps;n.tidyTeams();n.tidyWays()
         guard n != p || !keeps.isEmpty else {throw Failure.message("Te ustawienia już obowiązują. Nie ma czego zmieniać.")}
         guard !n.breaks(p) else {throw Failure.message("Ta propozycja zmienia coś na zablokowanej ścieżce. Pomiń te elementy albo poproś użytkownika, żeby kliknął kłódkę przy ścieżce.")}
         try n.validate()
@@ -656,8 +674,16 @@ struct Proposal:Identifiable {
         if a.lut != b.lut {on[.look,default:[]].append(b.lut.map{"LUT „"+Luts.title($0)+"” "+Blur.percent(b.lutAmount)} ?? "bez LUT")}
         else if abs(a.lutAmount-b.lutAmount)>0.0001 {on[.look,default:[]].append("siła LUT "+Blur.percent(a.lutAmount)+" → "+Blur.percent(b.lutAmount))}
         if inside {return Tile.allCases.flatMap{on[$0] ?? []}}
+        if (a.exact==true) != (b.exact==true) {d.append(b.exact==true ? "włączone dokładne jasności":"wyłączone dokładne jasności")}
         for t in Tile.allCases {
-            if t == .look {d+=places(a,b)}
+            if t == .look {
+                d+=places(a,b)
+                // New places at the end of the row are no change of the order.
+                if a.moves.filter({$0 != .place}) != b.moves.filter({$0 != .place}) || a.reordered != b.reordered || (b.flow != nil && a.flow != b.flow) {
+                    var k = -1;let names=b.moves.map{(m:Move)->String in if let t=m.tile {return t.title};k+=1;return b.masks[k].name.map{"„"+$0+"”"} ?? "miejsce \(k+1)"}
+                    d.append(b.reordered ? "nowa kolejność kafelków: "+names.joined(separator:", "):"zwykła kolejność kafelków")
+                }
+            }
             if a.works(t) != b.works(t) {d.append(b.works(t) ? "włączony kafelek "+t.title:"wyłączony kafelek "+t.title)}
             if let all=on[t] {d.append(t.title+": "+all.joined(separator:" i ")+(b.works(t) ? "":" (kafelek jest wyłączony, nic się nie zmieni)"))}
         }
@@ -715,6 +741,8 @@ enum GradeText {
         if g.haze>0 {d["zamglenie"]=Assistant.round(g.haze)}
         if let p=g.profile {d["profil"]=p.word}
         if let o=g.off {d["wylaczone"]=o.map{$0.rawValue}}
+        if let f=g.flow {d["kolejnosc"]=f.map{$0.rawValue}}
+        if g.exact==true {d["dokladne_jasnosci"]=true}
         if let l=g.inputLut {d["lut_wejsciowy"]=luts.label(l) ?? "ustawiony przez użytkownika"}
         if let l=g.lut {d["lut"]=luts.label(l) ?? "ustawiony przez użytkownika";d["sila_lut"]=Assistant.round(g.lutAmount)}
         return d
@@ -722,10 +750,12 @@ enum GradeText {
     // One shape as it was always written. What came later is written only where it is used.
     static func write(_ a:Area)->[String:Any] {
         var d:[String:Any]=["typ":a.kind.word,"odwroc":a.invert]
-        if a.drawn {for (n,k) in places where a.kind == .oval || !["szerokosc","wysokosc"].contains(n) {d[n]=Assistant.round(a[keyPath:k])}}
+        if let c=a.points {d["punkty"]=c.map{(c:Corner)->[String:Any] in var q:[String:Any]=["x":Assistant.round(a.x+c.x*a.width),"y":Assistant.round(a.y+c.y*a.height)];if c.round {q["luk"]=true};return q}}
+        if a.drawn {for (n,k) in places where a.kind == .path ? ["kat","miekkosc"].contains(n):a.kind == .oval || !["szerokosc","wysokosc"].contains(n) {d[n]=Assistant.round(a[keyPath:k])}}
         if let t=a.tone {d["barwa"]=["odcien":Assistant.round(t.hue),"zakres":Assistant.round(t.width),"nasycenie":[Assistant.round(t.dull),Assistant.round(t.vivid)],"jasnosc":[Assistant.round(t.dark),Assistant.round(t.bright)],"miekkosc":Assistant.round(t.soft)] as [String:Any]}
         if let b=a.blur {d["rozmycie"]=Assistant.round(b)}
         if a.follow==true {d["sledz"]=true}
+        if a.track != nil {d["wlasny_slad"]=true}
         if let j=a.join {d["laczenie"]=j.word}
         return d
     }
@@ -757,20 +787,41 @@ enum GradeText {
     }
     // The first shape is written in the fields of the mask itself, the others in ksztalty.
     static func area(_ d:[String:Any],besides:[String]) throws->Area {
-        guard let t=d["typ"] as? String,let kind=Area.Kind.allCases.first(where:{$0.word==t}) else {throw Failure.message("Maska ma pola typ (gradient, owal, barwa albo osoba) i korekcja.")}
+        guard let t=d["typ"] as? String,let kind=Area.Kind.allCases.first(where:{$0.word==t}) else {throw Failure.message("Maska ma pola typ (gradient, owal, rysowany, barwa albo osoba) i korekcja.")}
         var a=Area.fresh(kind)
         if kind == .colour {a.tone=try tone(d["barwa"])}
-        for (n,v) in d where n != "typ" && !besides.contains(n) && !(kind == .colour && n=="barwa") {
+        if kind == .path {a=try drawn(d["punkty"])}
+        // The track itself stays with the clip. Here it is only said that the shape keeps the one it has.
+        for (n,v) in d where n != "typ" && !besides.contains(n) && !(kind == .colour && n=="barwa") && !(kind == .path && n=="punkty") && n != "wlasny_slad" {
             if n=="odwroc" {a.invert=try flag(v,n)}
             else if n=="sledz",a.drawn {a.follow=try flag(v,n) ? true:nil}
             else if n=="rozmycie",!a.drawn {a.blur=try Assistant.number(v,n,0...1)}
-            else if a.drawn,let (_,k)=places.first(where:{$0.0==n}),kind == .oval || !["szerokosc","wysokosc"].contains(n) {a[keyPath:k]=try Assistant.number(v,n,limits(n))}
+            else if a.drawn,let (_,k)=places.first(where:{$0.0==n}),kind == .path ? ["kat","miekkosc"].contains(n):kind == .oval || !["szerokosc","wysokosc"].contains(n) {a[keyPath:k]=try Assistant.number(v,n,limits(n))}
             else {throw Failure.message("Nieznane pole maski „"+String(n.prefix(20))+"” dla typu \(t).")}
         }
         return a
     }
+    private static func drawn(_ raw:Any?) throws->Area {
+        guard let l=raw as? [[String:Any]],(Corner.least...Corner.most).contains(l.count),l.allSatisfy({$0.keys.allSatisfy(["x","y","luk"].contains)}) else {throw Failure.message("Typ rysowany potrzebuje pola punkty: od \(Corner.least) do \(Corner.most) punktów z polami x i y, a przy krzywej także luk: true.")}
+        let all=try l.map{(x:try Assistant.number($0["x"],"x",-0.5...1.5),y:try Assistant.number($0["y"],"y",-0.5...1.5),round:try $0["luk"].map{try flag($0,"luk")} ?? false)}
+        let a=Area.path(all,CGSize(width:1600,height:900));guard a.valid else {throw Failure.message("Punkty kształtu leżą zbyt blisko siebie albo za daleko od obrazu.")};return a
+    }
+    // A shape written anew is still the same shape of the same place, so it keeps its points' numbers and its track.
+    private static func keep(_ m:Mask,_ d:[String:Any],_ n:Int,_ old:[Mask]) throws->Mask {
+        var m=m;let was=old.first{$0.name != nil && $0.name==m.name} ?? (old.indices.contains(n) ? old[n]:nil),raw=[d]+((d["ksztalty"] as? [[String:Any]]) ?? [])
+        var all=m.areas
+        for k in all.indices {
+            let o=was.flatMap{$0.areas.indices.contains(k) && $0.areas[k].kind==all[k].kind ? $0.areas[k]:nil}
+            if let p=o?.points,p.count==all[k].points?.count {for i in p.indices {all[k].points![i].n=p[i].n}}
+            if let v=raw[k]["wlasny_slad"],try flag(v,"wlasny_slad") {
+                guard all[k].follow != true,let t=o?.track else {throw Failure.message("Pole wlasny_slad tylko podtrzymuje ślad, który kształt już ma. Nowy nada zmiana sledzenie z polami slad, maska i ksztalt.")}
+                all[k].track=t
+            }
+        }
+        m.first=all[0];m.more=Array(all.dropFirst());return m
+    }
     static func mask(_ d:[String:Any]) throws->Mask {
-        guard let g=d["korekcja"] as? [String:Any] else {throw Failure.message("Maska ma pola typ (gradient, owal, barwa albo osoba) i korekcja.")}
+        guard let g=d["korekcja"] as? [String:Any] else {throw Failure.message("Maska ma pola typ (gradient, owal, rysowany, barwa albo osoba) i korekcja.")}
         var m=Mask(try area(d,besides:["korekcja","nazwa","wlaczone","odwroc_calosc","ksztalty"]))
         if let v=d["nazwa"] {guard let s=v as? String else {throw Failure.message("Pole nazwa: krótki tekst, np. Niebo.")};m.name=Mask.named(s)}
         if let v=d["wlaczone"] {m.off=try !flag(v,"wlaczone")}
@@ -783,7 +834,7 @@ enum GradeText {
             }
         }
         guard g["maski"]==nil else {throw Failure.message("Maska nie może zawierać kolejnych masek.")}
-        guard (finish.map{$0.0}+["lut","sila_lut","profil","lut_wejsciowy","wylaczone","zamglenie"]+noise.map{$0.0}).allSatisfy({g[$0]==nil}) else {throw Failure.message("Odszumianie, zamglenie, winieta, ziarno, profil i LUT działają na cały kadr, nie w masce.")}
+        guard (finish.map{$0.0}+["lut","sila_lut","profil","lut_wejsciowy","wylaczone","zamglenie","kolejnosc","dokladne_jasnosci"]+noise.map{$0.0}).allSatisfy({g[$0]==nil}) else {throw Failure.message("Odszumianie, zamglenie, winieta, ziarno, profil, LUT, kolejność i dokładne jasności działają na cały kadr, nie w masce.")}
         if !g.isEmpty {m.grade=try read(g,over:Grade())}
         return m
     }
@@ -815,9 +866,10 @@ enum GradeText {
             guard g.lut != nil else {throw Failure.message("Pole sila_lut działa tylko z LUT. Podaj też lut.")}
             g.lutAmount=try Assistant.number(v,"sila_lut",0...1)
         }
-        for (name,v) in d where !["lut","sila_lut","profil","lut_wejsciowy"].contains(name) {
+        for (name,v) in d where !["lut","sila_lut","profil","lut_wejsciowy","kolejnosc"].contains(name) {
             if let (_,k,limit)=finish.first(where:{$0.0==name}) {g[keyPath:k]=try Assistant.number(v,name,limit)}
             else if let (_,k)=noise.first(where:{$0.0==name}) {g[keyPath:k]=try Assistant.number(v,name,0...1)}
+            else if name=="dokladne_jasnosci" {g.exact=try flag(v,name) ? true:nil}
             else if name=="zamglenie" {g.haze=try Assistant.number(v,name,0...1)}
             else if let (_,k)=simple.first(where:{$0.0==name}) {
                 let limit=name=="ekspozycja" ? 4.0:1.0
@@ -840,14 +892,15 @@ enum GradeText {
             } else if name=="maski" {
                 guard let list=v as? [[String:Any]],list.count<=Mask.most else {throw Failure.message("Pole maski: lista do \(Mask.most) masek.")}
                 var left=old.masks.map{($0,NSDictionary(dictionary:write($0)))}
-                g.masks=try list.map{d in
+                g.masks=try list.enumerated().map{n,d in
                     // A mask sent back unchanged keeps the user's exact values, without rounding.
                     if let i=left.firstIndex(where:{$0.1==NSDictionary(dictionary:d)}) {return left.remove(at:i).0}
-                    return try mask(d)
+                    return try keep(mask(d),d,n,old.masks)
                 }
                 guard g.shapes<=Mask.shapes else {throw Failure.message("Wszystkie maski ujęcia mogą mieć razem najwyżej \(Mask.shapes) kształtów.")}
                 // Places of an older project keep their order. New ones come after the colours of the whole picture.
                 if old.masks.isEmpty {g.order=g.masks.isEmpty ? nil:.after} else if g.masks.isEmpty {g.order=nil}
+                g.tidyFlow()
             } else if name=="wylaczone" {
                 guard let list=v as? [String],list.allSatisfy({Tile(rawValue:$0) != nil}) else {throw Failure.message("Pole wylaczone: lista z nagranie, biel, swiatlo, barwy, wyglad. Pusta włącza wszystkie.")}
                 let all=Tile.allCases.filter{list.contains($0.rawValue)};g.off=all.isEmpty ? nil:all
@@ -857,6 +910,11 @@ enum GradeText {
                     g[keyPath:k]=try list.map{Dot(x:try Assistant.number($0[0],"x",0...1),y:try Assistant.number($0[1],"y",0...1))}.sorted{$0.x<$1.x}
                 }
             } else {throw Failure.message("Nieznane ustawienie „"+String(name.prefix(20))+"”.")}
+        }
+        // Last, because it speaks of the places as they are now.
+        if let v=d["kolejnosc"] {
+            let words=(v as? [String])?.map{Move(rawValue:$0)}
+            guard let all=words?.compactMap({$0}),all.count==words?.count,g.arrange(all) else {throw Failure.message("Pole kolejnosc: każde z biel, swiatlo i barwy raz oraz słowo miejsce tyle razy, ile jest masek (\(g.masks.count)). Pusta lista przywraca zwykłą kolejność. Nagranie jest zawsze pierwsze, a wygląd ostatni.")}
         }
         return g
     }
