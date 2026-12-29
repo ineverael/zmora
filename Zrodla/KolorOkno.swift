@@ -217,7 +217,7 @@ struct ColorPanel:View {
                 }
             } else {
                 switch s.tile {
-                case .source:Block {title(.source);profile};if clip.show==nil {Block {noise}.id("n"+side)}
+                case .source:Block {title(.source);profile};Block {brights};if clip.show==nil {Block {noise}.id("n"+side)}
                 case .white:Block {title(.white);whites;picker}.id("w"+side)
                 case .light:Block {title(.light);lights}.id("a"+side);Block {EvenTools(s:s,clip:clip)}
                 case .colours:colours
@@ -249,6 +249,11 @@ struct ColorPanel:View {
             Button{s.pickWhite()} label:{Label(tr("Pipeta bieli"),systemImage:"eyedropper")}.controlSize(.small).disabled(!s.ready || !s.canPick(clip))
                 .help(tr("Kliknij na podglądzie coś szarego lub białego, np. asfalt, chmurę albo beton. Zmora sama ustawi temperaturę i odcień."))
         }
+    }
+    @ViewBuilder private var brights:some View {
+        Toggle(tr("Dokładne jasności"),isOn:Binding(get:{clip.grade.exact==true},set:{s.exact($0)})).font(.system(size:12)).disabled(!s.ready)
+            .help(tr("Między kafelkami nie giną miejsca jaśniejsze od bieli i ciemniejsze od czerni"))
+        Text(tr("Następny kafelek może odzyskać jasne niebo, które poprzedni za mocno rozjaśnił. Nie wróci to, czego kamera nie zapisała. Podgląd liczy się wtedy trochę dłużej.")).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)
     }
     @ViewBuilder private var noise:some View {
         HStack {

@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 extension Tile {
     var icon:String {["film","thermometer","sun.max","paintpalette","wand.and.stars"][Tile.allCases.firstIndex(of:self)!]}
@@ -42,6 +43,7 @@ extension Mask {
 }
 struct TileRow:View {
     let icon:String,name:String,line:String,on:Bool,chosen:Bool
+    var mark=AnyView(EmptyView())       // the handle for moving, or a lock
     let pick:()->Void,turn:(Bool)->Void
     var body:some View {
         HStack(spacing:8) {
@@ -54,17 +56,78 @@ struct TileRow:View {
                     }.frame(maxWidth:.infinity,alignment:.leading)
                 }.contentShape(Rectangle()).opacity(on ? 1:0.55)
             }.buttonStyle(.plain).accessibilityLabel(name+", "+(on ? line:tr("wyłączony"))).accessibilityAddTraits(chosen ? .isSelected:[])
+            mark
             Toggle(isOn:Binding(get:{on},set:turn)){EmptyView()}.help(on ? tr("Wyłącz. Ustawienia zostaną."):tr("Włącz")).accessibilityLabel(tr("Włączony: ")+name)
         }.padding(.horizontal,9).padding(.vertical,6)
         .background(RoundedRectangle(cornerRadius:6).fill(chosen ? Color.copper.opacity(0.17):Color.white.opacity(0.045)))
         .overlay(RoundedRectangle(cornerRadius:6).stroke(chosen ? Color.copper.opacity(0.6):Color.clear,lineWidth:1))
     }
 }
+// A step that never moves, and why.
+struct TileLock:View {
+    @ObservedObject var s:Studio
+    let why:String
+    @State private var open=false
+    var body:some View {
+        Button{open=true} label:{Image(systemName:"lock.fill").font(.system(size:9)).foregroundColor(.faint).frame(width:14,height:22).contentShape(Rectangle())}
+            .buttonStyle(.plain).help(why).accessibilityLabel(tr("Stałe miejsce. ")+why)
+            .popover(isPresented:$open){Text(verbatim:why).font(.system(size:12)).fixedSize(horizontal:false,vertical:true).frame(width:240,alignment:.leading).padding(12)}
+    }
+}
+// Dragged up or down. A click opens a menu that does the same.
+struct TileHandle:View {
+    @ObservedObject var s:Studio
+    let clip:Clip,at:Int,last:Int
+    @Binding var held:Int?
+    var body:some View {
+        Menu {
+            Button(tr("Przesuń wyżej")){s.moveTile(at,to:at-1)}.disabled(at==0)
+            Button(tr("Przesuń niżej")){s.moveTile(at,to:at+1)}.disabled(at==last)
+        } label:{Image(systemName:"line.3.horizontal")}
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).foregroundColor(.faint).frame(width:18).disabled(!s.ready)
+        .help(tr("Przeciągnij kafelek albo kliknij, żeby zmienić kolejność liczenia"))
+        .accessibilityLabel(tr("Kolejność kafelka"))
+    }
+}
+struct TileDrop:ViewModifier {
+    typealias Row=_ViewModifier_Content<TileDrop>
+    let s:Studio,clip:Clip,at:Int?
+    @Binding var held:Int?
+    @State private var over=false
+    @ViewBuilder func body(content:Row)->some View {
+        if let at {
+            content.overlay(RoundedRectangle(cornerRadius:6).stroke(Color.copper,lineWidth:over && held != nil && held != at ? 2:0))
+                .onDrag{held=at;return NSItemProvider(object:"zmora-kafelek" as NSString)}
+                .onDrop(of:[.plainText],delegate:Landing(s:s,clip:clip,at:at,held:$held,over:$over))
+        } else {content}
+    }
+}
+struct Landing:DropDelegate {
+    let s:Studio,clip:Clip,at:Int
+    @Binding var held:Int?
+    @Binding var over:Bool
+    func validateDrop(info:DropInfo)->Bool {held != nil && s.ready}
+    func dropEntered(info:DropInfo) {over=true}
+    func dropExited(info:DropInfo) {over=false}
+    func dropUpdated(info:DropInfo)->DropProposal? {DropProposal(operation:.move)}
+    func performDrop(info:DropInfo)->Bool {
+        over=false;defer {held=nil}
+        guard let from=held,from != at,s.target?.id==clip.id else {return false}
+        s.moveTile(from,to:at);return true
+    }
+}
 // The whole colour of a clip, step by step, in the order in which it is worked out.
 struct TileList:View {
     @ObservedObject var s:Studio
     let clip:Clip
+    @State private var held:Int?        // the step that is being dragged
     private var all:Grade {s.draft ?? s.side(clip)}
+    private func mark(_ x:Grade.Step,_ g:Grade)->AnyView {
+        guard let n=g.position(x) else {
+            return AnyView(TileLock(s:s,why:x == .tile(.source) ? tr("Nagranie jest zawsze pierwsze. Profil i odszumianie muszą dostać obraz prosto z pliku."):tr("Wygląd jest zawsze ostatni. Styl, LUT, winieta i ziarno działają na gotowy kolor.")))
+        }
+        return AnyView(TileHandle(s:s,clip:clip,at:n,last:g.moves.count-1,held:$held))
+    }
     var body:some View {
         let g=s.side(clip),now=all
         VStack(alignment:.leading,spacing:5) {
@@ -81,14 +144,20 @@ struct TileList:View {
             ForEach(now.rows(grouped:team != nil),id:\.self){row in
                 switch row {
                 case .team:
-                    if let team {TileRow(icon:"square.stack.3d.up",name:team.title,line:team.line,on:!team.off,chosen:s.openTeam != nil,pick:{s.mask=nil;s.onTeam=true}){on in s.changeTeam(team.id){$0.off = !on}}.help(tr("Wspólna korekcja. Włącznik działa na wszystkie ujęcia grupy."))}
+                    if let team {TileRow(icon:"square.stack.3d.up",name:team.title,line:team.line,on:!team.off,chosen:s.openTeam != nil,mark:AnyView(TileLock(s:s,why:tr("Kolor grupy działa zawsze po całej korekcji ujęcia, żeby każde ujęcie grupy dostało go tak samo."))),pick:{s.mask=nil;s.onTeam=true}){on in s.changeTeam(team.id){$0.off = !on}}.help(tr("Wspólna korekcja. Włącznik działa na wszystkie ujęcia grupy."))}
                 case .step(.tile(let t)):
-                    TileRow(icon:t.icon,name:trName(t.title),line:t == .light && clip.even ? (now.holds(.light) ? now.line(t,clip.worn)+", ":"")+tr("równa jasność"):now.line(t,clip.worn),on:now.works(t),chosen:s.activeMask==nil && s.openTeam==nil && s.tile==t,pick:{s.mask=nil;s.onTeam=false;s.tile=t}){on in var o=g;o.turn(t,on);s.grade(o)}
+                    TileRow(icon:t.icon,name:trName(t.title),line:t == .light && clip.even ? (now.holds(.light) ? now.line(t,clip.worn)+", ":"")+tr("równa jasność"):now.line(t,clip.worn),on:now.works(t),chosen:s.activeMask==nil && s.openTeam==nil && s.tile==t,mark:mark(.tile(t),now),pick:{s.mask=nil;s.onTeam=false;s.tile=t}){on in var o=g;o.turn(t,on);s.grade(o)}.modifier(TileDrop(s:s,clip:clip,at:now.position(.tile(t)),held:$held))
                 case .step(.place(let i)):
                     if now.masks.indices.contains(i) {
                         let m=now.masks[i]
-                        TileRow(icon:m.icon,name:m.label,line:m.line,on:!m.off,chosen:s.activeMask==i,pick:{s.mask=i;s.shape=0}){on in var o=g;guard o.masks.indices.contains(i) else {return};o.masks[i].off = !on;s.grade(o)}
+                        TileRow(icon:m.icon,name:m.label,line:m.line,on:!m.off,chosen:s.activeMask==i,mark:mark(.place(i),now),pick:{s.mask=i;s.shape=0}){on in var o=g;guard o.masks.indices.contains(i) else {return};o.masks[i].off = !on;s.grade(o)}.modifier(TileDrop(s:s,clip:clip,at:now.position(.place(i)),held:$held))
                     }
+                }
+            }
+            if g.flow != nil {
+                HStack {
+                    Text(tr("Własna kolejność. Każdy kafelek dostaje obraz od kafelka nad nim.")).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true);Spacer()
+                    Button(tr("Zwykła kolejność")){s.usualOrder()}.controlSize(.small).help(tr("Biel, Światło, Barwy, potem miejsca. Ustawienia kafelków zostają."))
                 }
             }
             if !g.masks.isEmpty,!g.late {Text(tr("W tym ujęciu miejsca działają przed korekcją całego kadru, tak jak w starszych projektach. Dzięki temu obraz się nie zmienił.")).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)}
@@ -106,6 +175,18 @@ extension Studio {
         guard reveal,let i=activeMask,let c=target else {return nil}
         return GradeTable.Spotlight(clip:c.id,place:i)
     }
+    // The order is the same in every point of colour, so it changes in all of them at once.
+    func moveTile(_ from:Int,to:Int) {
+        guard ready,let c=target else {return}
+        let was=side(c),picked=activeMask.flatMap{was.position(.place($0))};draft=nil
+        change{$0.eachGrade{$0.move(from,to:to)}}
+        // The open place stays open, also when it is now another one in the row.
+        guard let p=picked,let now=target.map({side($0)}) else {return}
+        let q=p==from ? to:(from<p && p<=to ? p-1:(to<=p && p<from ? p+1:p))
+        mask=now.masks.indices.first{now.position(.place($0))==q}
+    }
+    func usualOrder() {guard ready else {return};draft=nil;change{$0.eachGrade{$0.usualOrder()}};note=tr("Przywrócono zwykłą kolejność")}
+    func exact(_ on:Bool) {guard ready else {return};draft=nil;change{$0.eachGrade{$0.exact=on ? true:nil}}}
     func addPlace(_ k:Area.Kind) {
         guard ready,let c=target else {return}
         if k == .colour,canPick(c) {pause();picking = .place;return}

@@ -1,4 +1,5 @@
 import Foundation
+import CoreImage
 import simd
 import CryptoKit
 
@@ -357,6 +358,7 @@ final class GradeTable:@unchecked Sendable {
     func ask(_ p:Pipette?) {lock.lock();drop=p;lock.unlock()}
     func asked(_ id:UUID)->Pipette? {lock.lock();defer{lock.unlock()};guard let d=drop,d.clip==id else {return nil};drop=nil;return d}
     private var cubes:[Key:Data]=[:]
+    private var sheets:[Key:CIImage]=[:]
     private var order:[Key]=[]
     private var warming=Set<Key>()
     private var belts:[ShownBars]=[]
@@ -452,6 +454,7 @@ final class GradeTable:@unchecked Sendable {
     // Two cubes and how far the picture is from the first to the second. One cube when colour stands still.
     struct Paint {
         let first:Data?,second:Data?,part:Double
+        var sheets:(CIImage?,CIImage?) = (nil,nil)      // the same cubes for exact brightness
         var empty:Bool {first==nil && second==nil}
     }
     func first(_ id:UUID)->Grade {lock.lock();defer{lock.unlock()};return tints[id]?[0].grade ?? Grade()}
@@ -508,14 +511,16 @@ final class GradeTable:@unchecked Sendable {
         }
         let n=Double(GradeTable.steps),x=(leg==next ? 0:min(1,max(0,(at-stops[leg].part)/max(1e-9,stops[next].part-stops[leg].part))))*n,i=min(n-1,x.rounded(.down)),f=x-i,still=from==to
         let now=still ? from:Grade.mix(from,to,x/n),a=still ? from:Grade.mix(from,to,i/n),b=still ? from:Grade.mix(from,to,(i+1)/n)
+        let exact=from.exact==true
         func paint(_ p:Key,_ q:Key)->Paint {
             // Folding alone needs no cube.
-            if p==q {return Paint(first:p.plain ? nil:cube(p),second:nil,part:0)}
-            return Paint(first:cube(p),second:cube(q),part:f)
+            var out = p==q ? Paint(first:p.plain ? nil:cube(p),second:nil,part:0):Paint(first:cube(p),second:cube(q),part:f)
+            if exact {out.sheets=(out.first.map{sheet(p,$0)},out.second.map{sheet(q,$0)})}
+            return out
         }
         // The next one is made ahead, so playback does not wait for it.
         // The same row in every look of the clip, so the acts of two of them always go in pairs.
-        let fresh=from.flow != nil || from.exact==true,exact=from.exact==true
+        let fresh=from.flow != nil || exact
         func keys(_ g:Grade)->[Key?] {
             var begun=false
             return g.acts(clean:clean).map{act in
@@ -571,6 +576,10 @@ final class GradeTable:@unchecked Sendable {
     }
     // Enough for every place of a clip whose colour changes in time, and for the clips next to it. A cube takes 4 MB.
     private static let kept=80
+    private func sheet(_ k:Key,_ d:Data)->CIImage {
+        lock.lock();let known=sheets[k];lock.unlock();if let known {return known}
+        let made=Open.sheet(d);lock.lock();sheets[k]=made;lock.unlock();return made
+    }
     private func cube(_ grade:Key)->Data? {
         if grade.idle {return nil}
         lock.lock();let known=cubes[grade];lock.unlock()
@@ -583,7 +592,7 @@ final class GradeTable:@unchecked Sendable {
         lock.lock();defer{lock.unlock()}
         if cubes[grade]==nil {order.append(grade)}
         cubes[grade]=fresh
-        if order.count>GradeTable.kept {cubes[order.removeFirst()]=nil}
+        if order.count>GradeTable.kept {let old=order.removeFirst();cubes[old]=nil;sheets[old]=nil}
         return fresh
     }
 }

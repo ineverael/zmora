@@ -260,12 +260,11 @@ class Renderer:NSObject,AVVideoCompositing {
         if look.empty,!power.none,compare == .split {image = halves(image)}
         if !look.empty {
             func one(_ i:CIImage,_ cube:Data?)->CIImage {cube.map{i.applyingFilter("CIColorCube",parameters:["inputCubeDimension":Grader.size,"inputCubeData":$0])} ?? i}
-            // With exact brightness a cube gets bent numbers and gives real ones.
+            // With exact brightness a cube takes and gives real numbers.
             func exact(_ i:CIImage,_ p:GradeTable.Paint)->CIImage {
-                if p.empty {return i}
-                let bent = Open.into(i,cpu:step.cpu)
-                if p.second==nil && p.part==0 {return one(bent,p.first)}
-                return (p.first==nil ? i:one(bent,p.first)).applyingFilter("CIDissolveTransition",parameters:["inputTargetImage":p.second==nil ? i:one(bent,p.second),"inputTime":p.part])
+                func one(_ s:CIImage?)->CIImage {s.map{Open.paint(i,$0,cpu:step.cpu)} ?? i}
+                if p.second==nil && p.part==0 {return one(p.sheets.0)}
+                return one(p.sheets.0).applyingFilter("CIDissolveTransition",parameters:["inputTargetImage":one(p.sheets.1),"inputTime":p.part])
             }
             func colour(_ i:CIImage,_ p:GradeTable.Paint)->CIImage {
                 look.exact ? exact(i,p):p.second==nil && p.part==0 ? one(i,p.first):one(i,p.first).applyingFilter("CIDissolveTransition",parameters:["inputTargetImage":one(i,p.second),"inputTime":p.part])

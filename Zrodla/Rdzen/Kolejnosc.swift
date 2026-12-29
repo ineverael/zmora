@@ -87,7 +87,7 @@ extension Grade {
     }
 }
 // Exact brightness: between the steps a picture keeps its real numbers, also far above white and below black.
-// A cube takes only 0...1, so on its way in a number is bent by straight lines that meet exactly on the knots of the cube.
+// A cube takes only 0...1, so on its way to one a number is bent by straight lines that meet exactly on the knots of the cube.
 enum Open {
     // Number of the picture and the knot of the cube it lies on.
     static let bends:[(v:Double,k:Double)] = [(-1,0),(-0.2,1),(0,3),(1,53),(2,58),(6,63)]
@@ -96,15 +96,39 @@ enum Open {
         return a.v+(b.v-a.v)*(k-a.k)/(b.k-a.k)
     }
     static func out(_ c:SIMD3<Double>)->SIMD3<Double> {Light.each(c,out)}
-    private static let bend = Dots.made("openBend",["src"],[],"""
+    // The system's cube keeps 8 bits and nothing outside 0...1, so this one is looked up here: a sheet of 8 by 8 slices, one for every blue.
+    // Between the knots it goes along the four corners around the number, so greys stay grey.
+    private static let look = Dots.made("openCube",["src","cube"],[],"""
     float bent(float v) {
      float k = v<-0.2 ? (v+1.0)*1.25 : (v<0.0 ? 1.0+(v+0.2)*10.0 : (v<1.0 ? 3.0+v*50.0 : (v<2.0 ? 53.0+(v-1.0)*5.0 : 58.0+(v-2.0)*1.25)));
-     return clamp(k/63.0,0.0,1.0);
+     return clamp(k,0.0,63.0);
     }
-    ""","vec4 c = READ(src,g);return vec4(bent(c.r),bent(c.g),bent(c.b),c.a);")
-    static func warm() {_ = bend}
-    static func into(_ i:CIImage,cpu:Bool)->CIImage {
-        guard let k = cpu ? bend.old:(bend.new ?? bend.old) else {return i}
-        return k.apply(extent:i.extent,roiCallback:{_,r in r},arguments:[i]) ?? i
+    vec2 spot(vec3 k) {
+     float row = floor(k.b/8.0+0.01);return vec2((k.b-row*8.0)*64.0+k.r+0.5,511.5-row*64.0-k.g);
+    }
+    ""","""
+     vec4 c = READ(src,g);vec3 k = vec3(bent(c.r),bent(c.g),bent(c.b)), a = min(floor(k),vec3(62.0)), f = k-a;
+     vec3 one = vec3(f.r>=f.g && f.r>=f.b ? 1.0 : 0.0,f.g>f.r && f.g>=f.b ? 1.0 : 0.0,f.b>f.r && f.b>f.g ? 1.0 : 0.0);
+     vec3 low = vec3(f.r<f.g && f.r<=f.b ? 1.0 : 0.0,f.g<=f.r && f.g<f.b ? 1.0 : 0.0,0.0);low.b = 1.0-low.r-low.g;
+     float hi = max(f.r,max(f.g,f.b)), lo = min(f.r,min(f.g,f.b)), mid = f.r+f.g+f.b-hi-lo;
+     vec2 p0 = spot(a), p1 = spot(a+one), p2 = spot(a+vec3(1.0)-low), p3 = spot(a+vec3(1.0));
+     vec3 o = READ(cube,p0).rgb*(1.0-hi)+READ(cube,p1).rgb*(hi-mid)+READ(cube,p2).rgb*(mid-lo)+READ(cube,p3).rgb*lo;
+     return vec4(o,c.a);
+    """)
+    static func warm() {_ = look}
+    // The numbers of a cube laid out for the kernel.
+    static func sheet(_ cube:Data)->CIImage {
+        let n = Grader.size;var out = [Float](repeating:1,count:n*n*n*4)
+        cube.withUnsafeBytes{(raw:UnsafeRawBufferPointer) in
+            let from = raw.bindMemory(to:Float.self)
+            for b in 0..<n {for g in 0..<n {
+                let to = ((b/8*n+g)*8*n+b%8*n)*4,at = (b*n+g)*n*4;for i in 0..<n*4 {out[to+i] = from[at+i]}
+            }}
+        }
+        return CIImage(bitmapData:out.withUnsafeBufferPointer{Data(buffer:$0)},bytesPerRow:8*n*16,size:CGSize(width:8*n,height:8*n),format:.RGBAf,colorSpace:nil)
+    }
+    static func paint(_ i:CIImage,_ sheet:CIImage,cpu:Bool)->CIImage {
+        guard let k = cpu ? look.old:(look.new ?? look.old) else {return i}
+        return k.apply(extent:i.extent,roiCallback:{n,r in n==0 ? r:sheet.extent},arguments:[i,sheet]) ?? i
     }
 }
