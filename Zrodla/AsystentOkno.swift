@@ -140,7 +140,7 @@ import Combine
             proposal=nil;proposalState=(id,.przyjeta)
             s.sourceViewer.dismiss();s.pause();s.keepNote();var new=Project.remembering(p,without:skipped);new.memory=s.project.memory
             s.update(new,at:s.place(in:p.result),seek:min(s.position,p.result.length));notebook.saw(s.project)
-            if let d=p.delivery {s.delivery=d;s.deliveryKept=true}
+            if let d=p.delivery {s.delivery=d;s.deliveryKept=s.project.four}
             for x in p.keeps {do {try s.styles.save(x)} catch {s.alert=error.localizedDescription}}
             log(tr("Zastosowano: ")+p.title+(left.isEmpty ? "":"."+left));chat.tell(tr("Użytkownik zastosował propozycję „")+p.title+"”."+left)
         } else {proposal=nil;proposalState=(id,.odrzucona);s.remember{$0.refuse(p.title)};log(tr("Odrzucono: ")+p.title);chat.tell(tr("Użytkownik odrzucił propozycję „")+p.title+"”.")}

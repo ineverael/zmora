@@ -279,6 +279,12 @@ extension Extra {
     var names:[String:String] {if case .preset(let s) = self {return s.names};return [:]}
 }
 extension Delivery {
+    // The montage was set for a size, so the export begins with it.
+    // Settings from a proposal the user accepted stay as they were accepted, each time the window opens, until the size of the montage changes.
+    func opened(four:Bool,kept:Bool?)->Delivery {
+        guard kept != four,preset == (four ? .film:.four) else {return self}
+        var d = Delivery(four ? .four:.film);d.even = even;return d
+    }
     var word:String {Extra.deliveries.first{$0.1==preset}?.0 ?? ""}
     // In the assistant's language, put together from small words.
     var said:String {

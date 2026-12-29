@@ -98,5 +98,8 @@ private func bad(_ r:[String:Any])->Bool {r["isError"] as? Bool==true}
     let part = try q.taking([.frame]);check(part.delivery==nil && part.result.format == .tall,"bez ustawień eksportu")
     await refused("HDR w H.264",[["typ":"ustawienia_eksportu","kodek":"h264","hdr":true]],"hevc");await refused("to samo",[["typ":"ustawienia_eksportu","gotowe":"film_1080p"]],"już obowiązują");await refused("sprzeczne",[["typ":"ustawienia_eksportu","gotowe":"instagram","w_4k":true]],"wlasne")
     check((json(await s.call("odczytaj_montaz",[:]))["ustawienia_eksportu"] as? [String:Any])?["gotowe"] as? String=="film_1080p","AI zna ustawienia");w.delivery = nil;await refused("bez okna",[["typ":"ustawienia_eksportu","gotowe":"instagram"]],"nie ma ustawień")
+    // The export window opens with the size of the montage, but never overwrites what the user accepted.
+    var four = Delivery(.four);four.even = true;let usual = four.opened(four:false,kept:nil);check(usual.preset == .film && usual.even && usual.opened(four:true,kept:nil).preset == .four,"okno idzie za wielkością montażu")
+    check(four.opened(four:false,kept:false).opened(four:false,kept:false)==four && four.opened(four:false,kept:true).preset == .film && Delivery(.instagram).opened(four:true,kept:nil)==Delivery(.instagram),"przyjęte ustawienia zostają także za drugim razem")
     print("OK • AI: grupy zdjęć, presety, ustawienia eksportu")
 }

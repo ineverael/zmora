@@ -10,7 +10,7 @@ struct NoteOffer:View {
         let note=s.project.memory?.note ?? "",clean=Memory.clean(text),room=note.count+clean.count+1<=Memory.length
         VStack(alignment:.leading,spacing:8) {
             Text(tr("Dopisać do notatki projektu?")).font(.system(size:13,weight:.semibold))
-            TextField(tr("Wpis"),text:$text,axis:.vertical).textFieldStyle(.roundedBorder).lineLimit(1...6).accessibilityLabel(tr("Treść wpisu"))
+            TextField(tr("Wpis"),text:$text,axis:.vertical).textFieldStyle(.plain).lineLimit(1...12).plate(6).accessibilityLabel(tr("Treść wpisu"))
             // Written by the assistant, so it is shown as plain text only.
             if !o.why.isEmpty {Text(verbatim:o.why).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)}
             if !room {Text(tr("Notatka jest za długa. Skróć ją.")).font(.small).foregroundColor(.warn)}
@@ -33,13 +33,20 @@ struct NoteBox:View {
                 Heading(tr("Notatka projektu"));Spacer()
                 if !note.isEmpty {Button{writing=false;text="";s.noteDraft=nil;s.remember{$0.write(note:"")}} label:{Image(systemName:"trash")}.buttonStyle(.borderless).help(tr("Usuń notatkę")).accessibilityLabel(tr("Usuń notatkę"))}
             }
-            TextField(tr("np. film dla rodziny, spokojny, około 2 minut"),text:$text,axis:.vertical).textFieldStyle(.roundedBorder).lineLimit(2...10).focused($writing).accessibilityLabel(tr("Notatka projektu"))
+            // Grows with the text up to a limit, then scrolls. The same words, not seen, give the height.
+            Text(verbatim:text+" ").font(.system(size:13)).padding(.horizontal,5).frame(maxWidth:.infinity,minHeight:34,maxHeight:170,alignment:.topLeading).fixedSize(horizontal:false,vertical:true).hidden().accessibilityHidden(true)
+            .overlay {
+                TextEditor(text:$text).font(.system(size:13)).scrollContentBackground(.hidden).focused($writing).accessibilityLabel(tr("Notatka projektu"))
+            }
+            .overlay(alignment:.topLeading) {
+                if text.isEmpty {Text(tr("np. film dla rodziny, spokojny, około 2 minut")).font(.system(size:13)).foregroundColor(.faint).padding(.horizontal,5).allowsHitTesting(false).accessibilityHidden(true)}
+            }.plate(6)
             if text.count>Memory.length {Text(tr("Notatka jest za długa. Skróć ją.")).font(.small).foregroundColor(.warn)}
             if text.count>Memory.length-200 {Text("\(text.count) / \(Memory.length)").font(.small.monospacedDigit()).foregroundColor(text.count>Memory.length ? .warn:.faint)}
             Text(tr("Dzięki niej AI wie, o co chodzi w tym filmie, także gdy wrócisz do niego później. Notatkę dostaje firma, której AI używasz. Zapisuje się w projekcie, więc zobaczy ją też osoba, której wyślesz plik projektu. AI może tylko zaproponować wpis.")).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)
             if let n=s.project.memory?.refused.count,n>0 {
                 HStack {
-                    Text(tr("AI pamięta odrzucone propozycje: \(n)")).font(.small).foregroundColor(.faint);Spacer(minLength:4)
+                    Text(tr("AI pamięta odrzucone propozycje: \(n)")).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true);Spacer(minLength:4)
                     Button(tr("Zapomnij odrzucone")){s.remember{$0.forgetRefused()}}.controlSize(.small)
                 }
             }

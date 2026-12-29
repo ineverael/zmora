@@ -50,7 +50,7 @@ import Metal
         if t.count<=Memory.length {remember{$0.write(note:t)}} else {noteDraft=t}
     }
     // From here on it is another project.
-    private func turnPage() {page=UUID();noteDraft=nil;assistant.leave()}
+    private func turnPage() {page=UUID();noteDraft=nil;deliveryKept=nil;assistant.leave()}
     @Published var undo:[Project] = []
     @Published var redo:[Project] = []
     // Selected overlay or sound. Nothing selected means the clip under index.
@@ -93,7 +93,8 @@ import Metal
     var tunes:Tunes {let home=recovery.deletingLastPathComponent();return Tunes(folder:home.appendingPathComponent("Utwory"),loans:home.appendingPathComponent("Muzyka"))}
     @Published var showingStorage = false
     @Published var exporting:Double?
-    var deliveryKept=false
+    // Export settings from a proposal were accepted when the montage was in 4K, or was not. They stay until that changes.
+    var deliveryKept:Bool?
     @Published var delivery = Studio.savedDelivery() {didSet{UserDefaults.standard.set(try? JSONEncoder().encode(delivery),forKey:"delivery")}}
     @Published var exportToPhotos = UserDefaults.standard.bool(forKey:"exportToPhotos") {didSet{UserDefaults.standard.set(exportToPhotos,forKey:"exportToPhotos")}}
     @Published var exportGuide = UserDefaults.standard.bool(forKey:"exportGuide") {didSet{UserDefaults.standard.set(exportGuide,forKey:"exportGuide")}}
