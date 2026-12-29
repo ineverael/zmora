@@ -83,14 +83,24 @@ extension Color {static let magenta=Color(red:1,green:0,blue:1)}
 struct CurveView:View {
     let points:[Dot]
     let color:Color
+    var kind:HueCurves.Kind?=nil       // a curve by hue, brightness or saturation, flat in the middle
     let live:([Dot])->Void
     let commit:([Dot])->Void
     @State private var held:Int?
-    private var full:[Dot] {points.isEmpty ? [Dot(x:0,y:0),Dot(x:1,y:1)]:points}
+    private var full:[Dot] {!points.isEmpty ? points:(kind.map{HueCurves.rest($0)} ?? [Dot(x:0,y:0),Dot(x:1,y:1)])}
+    private var shades:[Color] {
+        switch kind {
+        case .hue,.vivid,.light:return (0...12).map{Color(hue:Double($0)/12,saturation:0.75,brightness:0.8)}
+        case .byLight:return [.black,Color(white:0.85)]
+        case .byVivid:return [Color(white:0.5),Color(hue:0.06,saturation:0.9,brightness:0.85)]
+        case nil:return []
+        }
+    }
     var body:some View {
         GeometryReader {g in
             let w=g.size.width,h=g.size.height
             ZStack {
+                if kind != nil {LinearGradient(colors:shades,startPoint:.leading,endPoint:.trailing).opacity(0.3);VStack(spacing:0){Spacer(minLength:0);LinearGradient(colors:shades,startPoint:.leading,endPoint:.trailing).frame(height:5)}}
                 Canvas {ctx,size in
                     for v in [0.25,0.5,0.75] {
                         var l=Path()
@@ -98,7 +108,7 @@ struct CurveView:View {
                         l.move(to:CGPoint(x:0,y:size.height*v));l.addLine(to:CGPoint(x:size.width,y:size.height*v))
                         ctx.stroke(l,with:.color(.white.opacity(0.12)),lineWidth:0.5)
                     }
-                    let c=Curve(full);var p=Path()
+                    let c=kind.map{HueCurves.line(full,$0)} ?? Curve(full);var p=Path()
                     for i in 0...80 {
                         let x=Double(i)/80,q=CGPoint(x:x*size.width,y:(1-c(x))*size.height)
                         if i==0 {p.move(to:q)} else {p.addLine(to:q)}
@@ -123,11 +133,12 @@ struct CurveView:View {
             if let i=p.indices.min(by:{hypot(p[$0].x-sx,p[$0].y-sy)<hypot(p[$1].x-sx,p[$1].y-sy)}),hypot(p[i].x-sx,p[i].y-sy)<0.09 {held=i}
             else if p.count<16 {
                 let i=p.firstIndex{$0.x>sx} ?? p.count
-                p.insert(Dot(x:min(1,max(0,sx)),y:min(1,max(0,sy))),at:i);held=i
+                if let kind {let n=HueCurves.adding(sx,sy,to:p,kind);p=n.0;held=n.1}
+                else {p.insert(Dot(x:min(1,max(0,sx)),y:min(1,max(0,sy))),at:i);held=i}
             }
         }
         guard let i=held,p.indices.contains(i) else {return p}
-        let ends=i==0 || i==p.count-1
+        let ends=kind?.round != true && (i==0 || i==p.count-1)
         if !ends,d.location.y < -25 || d.location.y>h+25 {p.remove(at:i);held = -1;return p}
         p[i]=Dot(x:min(i+1<p.count ? p[i+1].x-0.01:1,max(i>0 ? p[i-1].x+0.01:0,x)),y:y)
         return p
@@ -141,6 +152,7 @@ struct ColorPanel:View {
     @State private var file:(stated:Bool,profile:Profile?)=(false,nil)     // what the recording says about itself
     @State private var openProfile=false
     @State private var channel=0
+    @AppStorage("hueCurve") private var curve=HueCurves.Kind.vivid
     @AppStorage("colourFamily") private var family=5
     // The tools below change one grade: of the whole picture or of the chosen place.
     private var all:Grade {s.draft ?? s.side(clip)}
@@ -295,6 +307,32 @@ struct ColorPanel:View {
                       live:{var n=g;n[keyPath:channels[channel]]=$0;live(n)}){var n=g;n[keyPath:channels[channel]]=$0;commit(n)}.id(channel)
             Text(tr("Kliknij, aby dodać punkt. Wyciągnij go poza ramkę, aby usunąć.")).font(.small).foregroundColor(.faint)
         }.id("d"+side)
+        Block {hueCurves}.id("h"+side)
+    }
+    @ViewBuilder private var hueCurves:some View {
+        let picking=s.picking == .curve(curve)
+        HStack {
+            Heading(tr("Krzywe barw"));Spacer()
+            Button(tr("Zeruj")){var n=g;n.setHue(curve,[]);commit(n)}.controlSize(.small).disabled(saved.hueCurve(curve).isEmpty)
+        }
+        HStack {
+            Menu(trName(curve.title)) {ForEach(HueCurves.Kind.allCases,id:\.self){k in Button(trName(k.title)+(g.hueCurve(k).isEmpty ? "":"  •")){if case .curve=s.picking {s.picking=nil};curve=k}}}
+                .menuStyle(.borderlessButton).fixedSize().help(tr("Co wybiera kolor i co się w nim zmienia. Kropka oznacza krzywą, która już działa."))
+            Spacer()
+            Button{if picking {s.picking=nil} else {s.pause();s.picking = .curve(curve)}} label:{Label(picking ? tr("Anuluj"):tr("Pipeta"),systemImage:"eyedropper")}.controlSize(.small).disabled(!s.ready || !s.canPick(clip))
+                .help(tr("Kliknij kolor na podglądzie. Na krzywej pojawi się jego punkt."))
+        }
+        CurveView(points:g.hueCurve(curve),color:.white,kind:curve,live:{var n=g;n.setHue(curve,$0);live(n)}){var n=g;n.setHue(curve,$0);commit(n)}.id(curve)
+        Text(picking ? tr("Kliknij kolor na podglądzie."):hueHint).font(.small).foregroundColor(picking ? .copper:.faint).fixedSize(horizontal:false,vertical:true)
+    }
+    private var hueHint:String {
+        switch curve {
+        case .hue:return tr("W górę i w dół zmienia odcień, do 90° w każdą stronę. Szarości zostają.")
+        case .vivid:return tr("W górę wzmacnia wybrany kolor, na samym dole robi z niego szarość.")
+        case .light:return tr("W górę rozjaśnia wybrany kolor, w dół przyciemnia. Szarości zostają.")
+        case .byLight:return tr("Od lewej cienie, po prawej światła. W górę więcej koloru, w dół mniej.")
+        case .byVivid:return tr("Od lewej kolory blade, po prawej mocne. W górę więcej koloru, w dół mniej.")
+        }
     }
     private var recording:String {saved.profile?.title ?? saved.inputLut.map{tr("Tabela ")+Luts.title($0)} ?? tr("brak")}
     private func set(_ p:Profile?,_ table:String?) {var n=saved;n.profile=p;n.inputLut=table;commit(n)}

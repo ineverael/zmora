@@ -197,6 +197,7 @@ enum Lab {
                 case "wskazane":try await testFound(dir)
                 case "wskazanemiara":testFoundQuality()
                 case "szukane":try await testSought(dir)
+                case "krzywebarw":try await testHueCurves(dir)
                 case "sylwetki":try await testSilhouettes(dir)
                 case "wykonczenie":try await testFinish(dir)
                 case "barwy":try await testBands(dir)

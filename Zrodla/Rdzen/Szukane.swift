@@ -32,12 +32,12 @@ extension Clip {
 }
 extension Grade {
     // Written with something that versions with numbers up to 23 do not know.
-    var charted:Bool {masks.contains{$0.areas.contains{[.object,.sky,.depth].contains($0.kind)}}}
+    var charted:Bool {hues != nil || masks.contains{$0.grade.hues != nil || $0.areas.contains{[.object,.sky,.depth].contains($0.kind)}}}
 }
 extension Project {
     var charted:Bool {
-        func on(_ c:Clip)->Bool {c.grades.contains{$0.charted} || c.looks.contains{$0.tint.looks.contains{$0.charted}}}
-        func on(_ p:Project)->Bool {(p.clips+p.library+p.layers.map{$0.clip}).contains(where:on)}
+        func on(_ c:Clip)->Bool {c.grades.contains{$0.charted} || c.worn?.style.grade.charted==true || c.looks.contains{$0.worn?.style.grade.charted==true || $0.tint.looks.contains{$0.charted}}}
+        func on(_ p:Project)->Bool {p.teams.contains{$0.grade.charted} || (p.clips+p.library+p.layers.map{$0.clip}).contains(where:on)}
         return on(self) || past.contains{on($0.was)}
     }
     // Every piece of masks needed by this montage. Pieces of one object stay in the order in which they have to be made.

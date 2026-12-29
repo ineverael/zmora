@@ -28,6 +28,7 @@ extension Grade {
         }
         let curves:[WritableKeyPath<Grade,[Dot]>] = [\.master,\.red,\.green,\.blue]
         for k in curves {g[keyPath:k] = mix(a[keyPath:k],b[keyPath:k],t)}
+        if a.hues != b.hues {let c = HueCurves.mix(a.hues ?? HueCurves(),b.hues ?? HueCurves(),t);g.hues = c.empty ? nil:c}
         if !a.bands.isEmpty || !b.bands.isEmpty {
             let p = a.bands.isEmpty ? [Band](repeating:Band(),count:8):a.bands,q = b.bands.isEmpty ? [Band](repeating:Band(),count:8):b.bands
             g.bands = zip(p,q).map{(x:Band,y:Band)->Band in var n = x;n.hue = mid(x.hue,y.hue);n.saturation = mid(x.saturation,y.saturation);n.light = mid(x.light,y.light);return n}

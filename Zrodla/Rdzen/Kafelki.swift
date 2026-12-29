@@ -41,7 +41,7 @@ extension Grade {
         for k in Tile.numbers[t] ?? [] {g[keyPath:k] = none[keyPath:k]}
         switch t {
         case .source:g.profile = nil;g.inputLut = nil
-        case .colours:g.lift = Wheel();g.gamma = Wheel();g.gain = Wheel();g.bands = [];g.master = [];g.red = [];g.green = [];g.blue = []
+        case .colours:g.lift = Wheel();g.gamma = Wheel();g.gain = Wheel();g.bands = [];g.master = [];g.red = [];g.green = [];g.blue = [];g.hues = nil
         case .look:g.lut = nil;g.lutAmount = 1;g.vignetteSize = 0.5;g.grainSize = 0.3
         default:break
         }

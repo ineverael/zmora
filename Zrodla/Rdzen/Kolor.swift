@@ -53,6 +53,7 @@ struct Grade:Codable,Hashable {
     var cleanColour:Double?
     var quiet:Double {get {cleanLight ?? 0} set {cleanLight = newValue==0 ? nil:newValue}}
     var quietColour:Double {get {cleanColour ?? 0} set {cleanColour = newValue==0 ? nil:newValue}}
+    var hues:HueCurves?     // curves by hue, brightness and saturation. Nothing when none is drawn
     var valid:Bool {
         let one = [temperature,tint,contrast,highlights,shadows,saturation]
         let wheels = [lift,gamma,gain].flatMap{[$0.x,$0.y,$0.level]}
@@ -60,7 +61,7 @@ struct Grade:Codable,Hashable {
             && (bands.isEmpty || bands.count==8) && bands.allSatisfy{(-1...1).contains($0.hue) && (-1...1).contains($0.saturation) && (-1...1).contains($0.light)}
             && (-1...1).contains(vignette) && [vignetteSize,grain,grainSize,sharp,haze,quiet,quietColour].allSatisfy{(0...1).contains($0)}
             && !(profile != nil && inputLut != nil) && masks.count<=Mask.most && shapes<=Mask.shapes && masks.allSatisfy{$0.valid} && flowValid && exact != false && (off.map{!$0.isEmpty && Set($0).count==$0.count} ?? true)
-            && [master,red,green,blue].allSatisfy{$0.count<=Grade.mostDots && $0.allSatisfy{(0...1).contains($0.x) && (0...1).contains($0.y)}}
+            && [master,red,green,blue].allSatisfy{$0.count<=Grade.mostDots && $0.allSatisfy{(0...1).contains($0.x) && (0...1).contains($0.y)}} && (hues?.valid ?? true)
     }
 }
 extension Grade {
@@ -84,6 +85,7 @@ extension Grade {
         order = try c.decodeIfPresent(Order.self,forKey:.order);off = try c.decodeIfPresent([Tile].self,forKey:.off)
         flow = try c.decodeIfPresent([Move].self,forKey:.flow);exact = try c.decodeIfPresent(Bool.self,forKey:.exact)
         clearing = try c.decodeIfPresent(Double.self,forKey:.clearing)
+        hues = try c.decodeIfPresent(HueCurves.self,forKey:.hues)
         cleanLight = try c.decodeIfPresent(Double.self,forKey:.cleanLight);cleanColour = try c.decodeIfPresent(Double.self,forKey:.cleanColour)
     }
 }
@@ -204,6 +206,7 @@ struct Grader {
     private let gains:SIMD3<Double>,lift:SIMD3<Double>,power:SIMD3<Double>,top:SIMD3<Double>
     private let master:Curve,red:Curve,green:Curve,blue:Curve,lut:Lut?,entry:Lut?
     static let luma=SIMD3(0.2126,0.7152,0.0722)
+    private let hues:HueCurves.Table?
     private let bare:Bool,converted:Bool
     private let dye:Dye?,after:[Grader]     // a style, made of another correction of the same kind
     private let fold:Fold
@@ -224,7 +227,7 @@ struct Grader {
         let e=g.gamma.rgb
         power=SIMD3(exp2(-e.x),exp2(-e.y),exp2(-e.z))
         top=SIMD3(repeating:1)+g.gain.rgb*0.5
-        master=Curve(g.master);red=Curve(g.red);green=Curve(g.green);blue=Curve(g.blue)
+        master=Curve(g.master);red=Curve(g.red);green=Curve(g.green);blue=Curve(g.blue);hues=HueCurves.Table(g.hues)
         lut=g.lut.flatMap{try? Luts.shared.load($0)}
         entry=g.inputLut.flatMap{try? Luts.shared.load($0)}
     }
@@ -282,6 +285,7 @@ struct Grader {
             c=SIMD3(repeating:y)+(c-y)*(1+g.saturation)
         }
         if !g.bands.isEmpty {c=Bands.apply(g.bands,c);if !loose {c=simd_max(c,SIMD3(repeating:0))}}
+        if let hues {c=hues(c);if !loose {c=simd_max(c,SIMD3(repeating:0))}}
         c=loose ? SIMD3(red.open(master.open(c.x)),green.open(master.open(c.y)),blue.open(master.open(c.z))):SIMD3(red(master(c.x)),green(master(c.y)),blue(master(c.z)))
         for t in chain {c=t.develop(c)}
         if let t=team.first {c=t.develop(c)}

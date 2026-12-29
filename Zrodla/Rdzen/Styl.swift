@@ -41,6 +41,7 @@ extension Grade {
         for k in Grade.numbers {g[keyPath:k] = Grade.tidy(g[keyPath:k])}
         for k in [\Grade.lift,\.gamma,\.gain] {let w = g[keyPath:k];g[keyPath:k] = Wheel(x:Grade.tidy(w.x),y:Grade.tidy(w.y),level:Grade.tidy(w.level))}
         for k in [\Grade.master,\.red,\.green,\.blue] {g[keyPath:k] = g[keyPath:k].map{Dot(x:Grade.tidy($0.x),y:Grade.tidy($0.y))}}
+        g.hues = g.hues?.tidy
         g.bands = g.bands.map{var b = $0;b.hue = Grade.tidy(b.hue);b.saturation = Grade.tidy(b.saturation);b.light = Grade.tidy(b.light);return b}
         return g
     }

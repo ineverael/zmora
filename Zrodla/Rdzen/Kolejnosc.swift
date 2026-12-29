@@ -57,7 +57,7 @@ extension Grade {
         switch m {
         case .white:temperature = g.temperature;tint = g.tint
         case .light:exposure = g.exposure;contrast = g.contrast;highlights = g.highlights;shadows = g.shadows
-        case .colours:saturation = g.saturation;lift = g.lift;gamma = g.gamma;gain = g.gain;bands = g.bands;master = g.master;red = g.red;green = g.green;blue = g.blue
+        case .colours:saturation = g.saturation;lift = g.lift;gamma = g.gamma;gain = g.gain;bands = g.bands;master = g.master;red = g.red;green = g.green;blue = g.blue;hues = g.hues
         case .place:break
         }
     }

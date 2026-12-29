@@ -24,6 +24,7 @@ extension Grade {
             if [lift,gamma,gain].contains(where:{$0 != Wheel()}) {w.append(tr("koła"))}
             if bands.contains(where:{$0 != Band()}) {w.append(tr("wybrane barwy"))}
             if ![master,red,green,blue].allSatisfy({$0.isEmpty}) {w.append(tr("krzywe"))}
+            if hues != nil {w.append(tr("krzywe barw"))}
         case .look:
             if let worn {w.append(tr("styl ")+trName(worn.style.name))}
             if lut != nil {w.append("LUT")}
@@ -169,7 +170,7 @@ struct TileList:View {
     }
 }
 extension Studio {
-    enum Picking:Equatable {case place,area(Int,Int),more(Int),white}
+    enum Picking:Equatable {case place,area(Int,Int),more(Int),white,curve(HueCurves.Kind)}
     // The place shown apart from the rest of the picture.
     var spot:GradeTable.Spotlight? {
         guard reveal,let i=activeMask,let c=target else {return nil}
@@ -253,13 +254,27 @@ extension Studio {
         catch Balance.Trouble.dark {note=tr("To miejsce jest za ciemne. Kliknij coś jaśniejszego.")}
         catch {note=tr("Tu nie ma obrazu. Kliknij w innym miejscu.")}
     }
+    // The curves that are open now: of the whole picture, of a place or of a group.
+    private func pinned(_ all:[SIMD3<Double>],_ k:HueCurves.Kind,_ c:Clip) {
+        guard !all.isEmpty else {note=tr("Tu nie ma obrazu. Kliknij w innym miejscu.");return}
+        let mean=all.reduce(SIMD3(repeating:0),+)/Double(all.count),g=side(c),team=openTeam
+        var seen=g.reaching(mean,place:activeMask)
+        if let team {seen=team.grade.reaching(Grader(g.seen.plain.without(.source))(mean))}
+        guard let x=HueCurves.place(seen,k) else {note=tr("To miejsce jest szare i nie ma odcienia. Kliknij coś kolorowego.");return}
+        picking=nil;var full=false
+        func put(_ g:inout Grade) {var h=g.hues ?? HueCurves();full = !h.pin(k,x);g.hues=h.empty ? nil:h}
+        if let team {changeTeam(team.id){put(&$0.grade)}}
+        else {var n=g;if let i=activeMask,n.masks.indices.contains(i) {put(&n.masks[i].grade)} else {put(&n);n.turn(.colours,true)};grade(n)}
+        note=full ? tr("Krzywa może mieć najwyżej 16 punktów."):tr("Dodano punkt. Przeciągnij go na krzywej w górę albo w dół.")
+    }
     private func took(_ all:[SIMD3<Double>],_ what:Picking,_ id:UUID) {
         guard picking==what,let c=target,c.id==id else {return}
+        if case .curve(let k)=what {pinned(all,k,c);return}
         picking=nil
         guard !all.isEmpty else {note=tr("Tu nie ma obrazu. Kliknij w innym miejscu.");return}
         var a=Area.fresh(.colour);a.tone=Tone(around:all);note=tr("Wybrano kolor")
         switch what {
-        case .white:break
+        case .white,.curve:break
         case .place:put(a)
         case .more(let i):put(a,in:i)
         case .area(let i,let k):
