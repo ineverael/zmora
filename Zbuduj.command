@@ -44,9 +44,14 @@ groups=(predkosc eksport rozmycie wykonczenie montaz miks media proxy kolor barw
 printf '%s\n' "${groups[@]}" | xargs -P 4 -I{} sh -c '"$1/etapy" "$2" > "$1/$2.log" 2>&1 && touch "$1/$2.ok"; true' _ "$work" {} & pids+=($!)
 ok=0; finish || ok=1
 for g in "${groups[@]}"; do [[ -f "$work/$g.ok" ]] || { echo "Nie przeszła grupa: $g"; ok=1; }; done
-# Maski, kafelki, krajobraz, odszumianie, osoby i płynne zwolnienie mocno obciążają kartę graficzną, więc działają same, po pozostałych grupach.
+# Maski, kształty, ślady, kafelki, krajobraz, odszumianie, osoby i płynne zwolnienie mocno obciążają kartę graficzną, więc działają same, po pozostałych grupach.
 "$work/etapy" maski > "$work/maski.log" 2>&1 || ok=1
 "$work/etapy" kafelki > "$work/kafelki.log" 2>&1 || ok=1
+"$work/etapy" ksztalt > "$work/ksztalt.log" 2>&1 || ok=1
+"$work/etapy" slady > "$work/slady.log" 2>&1 || ok=1
+"$work/etapy" kolejnosc > "$work/kolejnosc.log" 2>&1 || ok=1
+"$work/etapy" jasnosci > "$work/jasnosci.log" 2>&1 || ok=1
+"$work/etapy" swobodaai > "$work/swobodaai.log" 2>&1 || ok=1
 "$work/etapy" krajobraz > "$work/krajobraz.log" 2>&1 || ok=1
 "$work/etapy" zamglenie > "$work/zamglenie.log" 2>&1 || ok=1
 "$work/etapy" odszumianie > "$work/odszumianie.log" 2>&1 || ok=1
@@ -54,7 +59,7 @@ for g in "${groups[@]}"; do [[ -f "$work/$g.ok" ]] || { echo "Nie przeszła grup
 "$work/etapy" razem > "$work/razem.log" 2>&1 || ok=1
 "$work/etapy" sylwetki > "$work/sylwetki.log" 2>&1 || ok=1
 "$work/etapy" plynnie > "$work/plynnie.log" 2>&1 || ok=1
-for g in regresja "${groups[@]}" maski kafelki krajobraz zamglenie odszumianie dopasowanie razem sylwetki plynnie; do echo "— $g"; cat "$work/$g.log"; done
+for g in regresja "${groups[@]}" maski kafelki ksztalt slady kolejnosc jasnosci swobodaai krajobraz zamglenie odszumianie dopasowanie razem sylwetki plynnie; do echo "— $g"; cat "$work/$g.log"; done
 [[ $ok == 0 ]] || { echo "Testy nie przeszły."; exit 1; }
 for arch in x86_64 arm64; do
     echo "Zmora $version — $arch"
