@@ -77,9 +77,9 @@ struct PlaceTools:View {
                 dial(tr("Miękkość"),\.soft,0...1,fresh.soft);dial(tr("Kąt"),\.angle,-180...180,0,degrees:true)
                 if a.sized {dial(tr("Szerokość"),\.width,0.05...2,fresh.width);dial(tr("Wysokość"),\.height,0.05...2,fresh.height)}
             }
-            if a.kind == .path {CornerTools(s:s,i:i,k:k,area:a)}
+            if a.kind == .path,s.mending==nil {CornerTools(s:s,i:i,k:k,area:a)}
             if a.sized {TieTools(s:s,clip:clip,i:i,k:k,area:a)}
-            hint((clip.gradeEnd==nil ? "":tr("Kształt może mieć inne miejsce w każdym punkcie koloru. "))+(a.kind == .path ? tr("Przeciągnij punkt, aby go przesunąć. Kliknij krawędź, aby dodać punkt. Dwa kliknięcia w punkt zmieniają róg w łuk."):tr("Ustaw go kółkami na podglądzie.")))
+            if s.mending==nil {hint((clip.gradeEnd==nil ? "":tr("Kształt może mieć inne miejsce w każdym punkcie koloru. "))+(a.kind == .path ? tr("Przeciągnij punkt, aby go przesunąć. Kliknij krawędź, aby dodać punkt. Dwa kliknięcia w punkt zmieniają róg w łuk."):tr("Ustaw go kółkami na podglądzie.")))}
         case .colour:
             HStack(spacing:8) {
                 Button{s.pause();s.picking = .area(i,k)} label:{Label(tr("Pipeta"),systemImage:"eyedropper")}.controlSize(.small).disabled(!s.ready || !s.canPick(clip)).help(tr("Kliknij na podglądzie kolor, który ma objąć miejsce."))

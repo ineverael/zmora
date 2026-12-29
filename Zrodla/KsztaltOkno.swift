@@ -106,13 +106,13 @@ struct TieTools:View {
     let clip:Clip
     let i:Int,k:Int,area:Area
     private var trail:Trail? {area.follow==true ? clip.trail:clip.way(area.track)}
-    private func text(_ t:String)->some View {Text(t).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)}
+    private func text(_ t:String,_ tone:Color = .faint)->some View {Text(t).font(.small).foregroundColor(tone).fixedSize(horizontal:false,vertical:true)}
     var body:some View {
         VStack(alignment:.leading,spacing:6) {
             if let x=s.tracking {
                 HStack {Text(tr("Śledzę obiekt  •  \(Int(x*100))%")).font(.small).foregroundColor(.copper);Spacer();Button(tr("Przerwij")){s.trackTask?.cancel()}.controlSize(.small)}
             } else if let m=s.mending,m.place==i,m.shape==k {
-                text(tr("Przeciągnij kształt na obiekt w tej klatce. Drugim kółkiem zmienisz jego wielkość.")).foregroundColor(.copper)
+                text(tr("Przeciągnij kształt na obiekt w tej klatce. Drugim kółkiem zmienisz jego wielkość."),.copper)
                 HStack(spacing:4) {
                     Button(tr("Śledź dalej")){s.mend(true)}.help(tr("Zmora szuka obiektu od tego miejsca jeszcze raz."))
                     Button(tr("Tylko przesuń")){s.mend(false)}.help(tr("Dalszy ślad zostaje taki sam, tylko przesunięty. Dobre, gdy obiektu nie widać."))
@@ -139,7 +139,7 @@ struct TieTools:View {
         }
     }
     private func missing(_ t:String,_ at:Double)->some View {
-        HStack(alignment:.top) {text(t).foregroundColor(.warn);Spacer();Button(tr("Pokaż")){s.go(clip,at)}.controlSize(.small).help(tr("Przenosi głowicę w to miejsce"))}
+        HStack(alignment:.top) {text(t,.warn);Spacer();Button(tr("Pokaż")){s.go(clip,at)}.controlSize(.small).help(tr("Przenosi głowicę w to miejsce"))}
     }
 }
 // Clicks on the preview put points of a new shape.
