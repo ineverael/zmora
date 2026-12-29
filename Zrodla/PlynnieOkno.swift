@@ -87,7 +87,10 @@ extension Studio {
     }
     private func seek(_ all:[FoundStore.Need],_ store:FoundStore) async throws {
         guard !all.isEmpty else {return}
+        // The model opens for some seconds, the first time for longer, so its line is shown at once.
+        if all.contains(where:{$0.quest.kind == .depth}) {workStage=Quest.Kind.depth.stage;smoothing=(0,1)}
         let depth=all.contains{$0.quest.kind == .depth} ? try await Task.detached{try DepthShelf.shared.model()}.value:nil
+        try Task.checkCancellation()
         // What is on the screen first, so the place is seen at once.
         if let c=target ?? current {
             for q in c.quests where all.contains(where:{$0.quest==q && $0.path==c.path}) {
