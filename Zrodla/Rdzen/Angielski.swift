@@ -1829,6 +1829,12 @@ ujęcia. Kształt czeka w pierwszym znanym miejscu. = of the clip. The shape wai
 Łuk = Curve
 Ślad gotowy. = Track ready.
 Śledź dalej = Track on
+Ten model AI nie przyjmuje obrazu. = This AI model does not take a picture.
+Mapa głębi wymaga modelu AI. = The depth map needs an AI model.
+Najpierw kliknij obiekt w podglądzie. = First click the object in the preview.
+Za mało miejsca na dysku na maski. Potrzeba około 1 GB. = Not enough disk space for masks. About 1 GB is needed.
+Nie widać obiektu w tym miejscu. Kliknij go dokładniej. = No object can be seen in this place. Click it more exactly.
+Brakuje wcześniejszej części maski. Policz ją od początku. = An earlier part of the mask is missing. Compute it from the start.
 """#
     static let phrases = #"""
 styl = style
