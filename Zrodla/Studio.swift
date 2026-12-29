@@ -7,6 +7,8 @@ import Metal
     @Published var project = Project() {didSet{assistant.projectChanged()}}
     let assistant = AssistantLink()
     let eraser = EraseDesk()
+    let depths = DepthDesk()
+    @Published var taking=false      // a click on an object takes a part away from it
     @Published var index = 0 {didSet{if index != oldValue,!playing {frameEnd=false}}}
     @Published var position = 0.0
     @Published var playing = false

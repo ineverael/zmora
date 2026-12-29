@@ -150,7 +150,7 @@ extension Clip {
     // Colour of another clip. Tracks belong to a recording, so they come along only when it is the same one.
     mutating func take(_ from:Clip) {
         tint = from.tint(for:self)
-        if from.path==path {let mine = Set((trails ?? []).map{$0.id});let new = (from.trails ?? []).filter{!mine.contains($0.id)};if !new.isEmpty {trails = (trails ?? [])+new}}
+        if from.path==path {let mine = Set((trails ?? []).map{$0.id});let new = (from.trails ?? []).filter{!mine.contains($0.id)};if !new.isEmpty {trails = (trails ?? [])+new}} else {forgetClicks()}
         tidyWays()
     }
     var waysValid:Bool {trails.map{!$0.isEmpty && $0.count<=OwnTrail.most && Set($0.map{$0.id}).count==$0.count && $0.allSatisfy{$0.trail.valid}} ?? true}

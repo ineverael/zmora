@@ -22,8 +22,12 @@ extension Studio {
                 // Found earlier, for another clip or before the program was opened.
                 if !people.isEmpty {await Task.detached{prep.load(people)}.value;redraw()}
                 let lights=all.filter{$0.kind == .light};if !lights.isEmpty {await Task.detached{prep.load(lights)}.value;movie?.grades.set(project);redraw();objectWillChange.send()}
-                let wants=nearest(prep.missing(all)),crowd=wants.filter{$0.kind == .person}.count;var found=0
-                if first.isEmpty,wants.isEmpty,gone.isEmpty {if !Task.isCancelled {smoothing=nil;makeCalm()};return}
+                let wants=nearest(prep.missing(all)),crowd=wants.filter{$0.kind == .person}.count;var met=0
+                // So is what was found around clicks, in the sky and by distance. Without its model depth waits and stops nothing else.
+                let found=FoundStore(folder:store.folder),sought=p.foundNeeds()
+                if !sought.isEmpty {await Task.detached{FoundShelf.shared.load(sought,found)}.value;redraw()}
+                let chase=sorted(found.missing(sought).filter{$0.quest.kind != .depth || DepthShelf.shared.ready})
+                if first.isEmpty,wants.isEmpty,gone.isEmpty,chase.isEmpty {if !Task.isCancelled {smoothing=nil;makeCalm()};return}
                 try await Task.sleep(nanoseconds:900_000_000)
                 if crowd>0,let c=target ?? current,c.seeksPerson {
                     // What is on the screen first, so the place is seen at once.
@@ -33,9 +37,9 @@ extension Studio {
                 for need in wants where prep.find(need)==nil {
                     if need.kind == .person {
                         // Many short pieces, one line of progress. They are drawn from memory, so no new preview is needed.
-                        let done=Double(found);workStage=need.kind.stage;smoothing=(done/Double(crowd),1)
+                        let done=Double(met);workStage=need.kind.stage;smoothing=(done/Double(crowd),1)
                         try await prep.make(need,rest:{while await self.playing,!Task.isCancelled {try? await Task.sleep(nanoseconds:200_000_000)}},progress:{x in Task {@MainActor in if let was=self.smoothing,self.workStage==need.kind.stage,!(self.smoothTask?.isCancelled ?? true) {self.smoothing=(max((done+x)/Double(crowd),was.part),1)}}})
-                        found+=1;redraw();continue
+                        met+=1;redraw();continue
                     }
                     workStage=need.kind.stage;smoothing=(0,1)
                     try await prep.make(need,progress:{x in Task {@MainActor in if let was=self.smoothing,self.workStage==need.kind.stage,!(self.smoothTask?.isCancelled ?? true) {self.smoothing=(max(x,was.part),1)}}})
@@ -43,6 +47,7 @@ extension Studio {
                     if need.kind == .light {movie?.grades.set(project);redraw();continue}
                     made=true
                 }
+                try await seek(chase,found)
                 for need in gone where clean.find(need)==nil {
                     workStage=Studio.erasing;smoothing=(0,1);eraser.began=Date();let painter=try paintModel.painter()
                     let work=Task.detached(priority:.medium){try await EraseMaker.make(need,in:clean,painter:painter,rest:{while await self.playing,!Task.isCancelled {try? await Task.sleep(nanoseconds:200_000_000)}},progress:{x in Task {@MainActor in if let was=self.smoothing,self.workStage==Studio.erasing,!(self.smoothTask?.isCancelled ?? true) {self.smoothing=(max(x,was.part),1)}}})}
@@ -66,6 +71,34 @@ extension Studio {
                 if made,ready {prepare(project)} else {makeCalm()}
             } catch is CancellationError {}
             catch {if !Task.isCancelled {smoothing=nil;smoothProblem=error.localizedDescription}}
+        }
+    }
+    // Pieces of the chosen clip go first. Those of one object keep their order, because each begins where the one before ended.
+    private func sorted(_ all:[FoundStore.Need])->[FoundStore.Need] {
+        guard let c=target ?? current else {return all}
+        let t=c.source(at:part(of:c)*c.length),mine=all.filter{$0.path==c.path},things=mine.filter{$0.quest.kind == .object}
+        func far(_ n:FoundStore.Need)->Double {let mid:Double=(n.from+n.to)/2;return abs(mid-t)}
+        let rest=mine.filter{$0.quest.kind != .object}.sorted{far($0)<far($1)}
+        return things+rest+all.filter{$0.path != c.path}
+    }
+    private func seek(_ all:[FoundStore.Need],_ store:FoundStore) async throws {
+        guard !all.isEmpty else {return}
+        let depth=all.contains{$0.quest.kind == .depth} ? try await Task.detached{try DepthShelf.shared.model()}.value:nil
+        // What is on the screen first, so the place is seen at once.
+        if let c=target ?? current {
+            for q in c.quests where all.contains(where:{$0.quest==q && $0.path==c.path}) {
+                workStage=q.kind.stage;smoothing=(0,1);let t=moment(c),rate=SilhouetteMaker.rate(c,project.fps)
+                if try await FoundMaker.first(q,c.path,t,rate,depth:depth) {redraw()}
+                else if q.kind == .object {throw Failure.message(tr("Nie widać obiektu w tym miejscu. Kliknij go dokładniej."))}
+            }
+        }
+        for kind in Quest.Kind.allCases {
+            let some=all.filter{$0.quest.kind==kind}
+            for (n,need) in some.enumerated() where !store.has(need) {
+                let done=Double(n),many=Double(some.count);workStage=kind.stage;smoothing=(done/many,1)
+                try await FoundMaker.make(need,in:store,depth:depth,rest:{while await self.playing,!Task.isCancelled {try? await Task.sleep(nanoseconds:200_000_000)}},progress:{x in Task {@MainActor in if let was=self.smoothing,self.workStage==kind.stage,!(self.smoothTask?.isCancelled ?? true) {self.smoothing=(max((done+x)/many,was.part),1)}}})
+                redraw()
+            }
         }
     }
     // People are looked for around the playhead first.

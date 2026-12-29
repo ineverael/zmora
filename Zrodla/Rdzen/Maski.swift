@@ -5,7 +5,7 @@ import simd
 // One shape of a place in the picture. Positions are parts of the upright picture, from its top left corner.
 struct Area:Codable,Hashable {
     // The words are written in projects.
-    enum Kind:String,Codable,CaseIterable {case gradient,oval,colour,person,path}
+    enum Kind:String,Codable,CaseIterable {case gradient,oval,colour,person,path,object,sky,depth}
     enum Join:String,Codable,CaseIterable {case add,subtract,common}
     static let most = 4
     var kind:Kind
@@ -23,12 +23,15 @@ struct Area:Codable,Hashable {
     var tone:Tone?          // colours only
     var blur:Double?        // colours and people: how soft the found edge is
     var join:Join?          // how it meets the shapes before it. Nothing means added
+    var clicks:[Quest.Click]? // objects: where they were pointed at. Nothing until the first click
+    var band:DepthBand?     // depth: how near things have to be
     static func fresh(_ k:Kind)->Area {
         switch k {
         case .gradient:return Area(kind:k,y:0.45,soft:0.3)
         case .oval:return Area(kind:k)
         case .colour:return Area(kind:k,tone:Tone(),blur:0.15)
-        case .person:return Area(kind:k,blur:0.05)
+        case .person,.object,.sky:return Area(kind:k,blur:0.05)
+        case .depth:return Area(kind:k,blur:0,band:DepthBand())
         // A soft square to begin with.
         case .path:return Area(kind:k,width:0.4,height:0.4,soft:0.1,points:[(-0.5,-0.5),(0.5,-0.5),(0.5,0.5),(-0.5,0.5)].enumerated().map{Corner(n:$0.offset,x:$0.element.0,y:$0.element.1)})
         }
@@ -36,13 +39,13 @@ struct Area:Codable,Hashable {
     // Drawn from numbers, not found in the picture.
     var drawn:Bool {kind == .gradient || kind == .oval || kind == .path}
     var title:String {
-        switch kind {case .gradient:return tr("gradient");case .oval:return tr("owal");case .colour:return tr("barwa");case .person:return tr("osoba");case .path:return tr("rysowany")}
+        switch kind {case .gradient:return tr("gradient");case .oval:return tr("owal");case .colour:return tr("barwa");case .person:return tr("osoba");case .path:return tr("rysowany");case .object:return tr("obiekt");case .sky:return tr("niebo");case .depth:return tr("głębia")}
     }
     // A drawn shape may lie beside the picture and wait there for its object.
     var room:ClosedRange<Double> {kind == .path ? -1...2:0...1}
     var valid:Bool {
         room.contains(x) && room.contains(y) && (0.05...2).contains(width) && (0.05...2).contains(height)
-            && (-180...180).contains(angle) && (0...1).contains(soft) && (0...1).contains(blur ?? 0) && (kind == .colour)==(tone != nil) && (tone?.valid ?? true) && (drawn ? blur==nil:!moving) && pointsValid && !(follow==true && track != nil)
+            && (-180...180).contains(angle) && (0...1).contains(soft) && (0...1).contains(blur ?? 0) && (kind == .colour)==(tone != nil) && (tone?.valid ?? true) && (kind == .depth)==(band != nil) && (band?.valid ?? true) && (clicks==nil || (kind == .object && Quest(kind:.object,clicks:clicks!).valid)) && (drawn ? blur==nil:!moving) && pointsValid && !(follow==true && track != nil)
     }
     var firm:Double {max(0.01,soft)}
     // How strongly the correction works at one point of a picture of the given size, 0...1.
@@ -170,14 +173,14 @@ struct Tone:Codable,Hashable {
     // Both ends of a change in time must have the same shapes. Only drawn ones move.
     func matches(_ o:Mask)->Bool {
         name==o.name && off==o.off && outside==o.outside && areas.count==o.areas.count && zip(areas,o.areas).allSatisfy{a,b in
-            a.kind==b.kind && a.invert==b.invert && (a.follow==true)==(b.follow==true) && a.track==b.track && a.points?.map{Corner(n:$0.n,x:0,y:0,round:$0.round)}==b.points?.map{Corner(n:$0.n,x:0,y:0,round:$0.round)} && a.tone==b.tone && a.blur==b.blur && (a.join ?? .add)==(b.join ?? .add)
+            a.kind==b.kind && a.invert==b.invert && (a.follow==true)==(b.follow==true) && a.track==b.track && a.points?.map{Corner(n:$0.n,x:0,y:0,round:$0.round)}==b.points?.map{Corner(n:$0.n,x:0,y:0,round:$0.round)} && a.tone==b.tone && a.clicks==b.clicks && a.band==b.band && a.blur==b.blur && (a.join ?? .add)==(b.join ?? .add)
         }
     }
     // The other end after something was changed at this one: its own places and numbers, everything else from here.
     func following(_ now:Mask)->Mask {
         guard areas.count==now.areas.count,zip(areas,now.areas).allSatisfy({$0.kind==$1.kind}) else {var m = now;m.grade = grade;return m}
         var m = self;m.name = now.name;m.off = now.off;m.outside = now.outside
-        m.areas = zip(areas,now.areas).map{a,b in var n = a;n.invert = b.invert;n.follow = b.follow;n.track = b.track;n.points = a.points(following:b);n.tone = b.tone;n.blur = b.blur;n.join = b.join;return n}
+        m.areas = zip(areas,now.areas).map{a,b in var n = a;n.invert = b.invert;n.follow = b.follow;n.track = b.track;n.points = a.points(following:b);n.tone = b.tone;n.clicks = b.clicks;n.band = b.band;n.blur = b.blur;n.join = b.join;return n}
         return m
     }
     private enum Key:String,CodingKey {case more,grade,name,off,outside}
@@ -220,7 +223,7 @@ struct Tone:Codable,Hashable {
 }
 extension Area.Kind {
     // How the assistant calls them.
-    var word:String {switch self {case .gradient:return "gradient";case .oval:return "owal";case .colour:return "barwa";case .person:return "osoba";case .path:return "rysowany"}}
+    var word:String {switch self {case .gradient:return "gradient";case .oval:return "owal";case .colour:return "barwa";case .person:return "osoba";case .path:return "rysowany";case .object:return "obiekt";case .sky:return "niebo";case .depth:return "glebia"}}
 }
 extension Area.Join {
     var word:String {switch self {case .add:return "dodaj";case .subtract:return "odejmij";case .common:return "wspolna"}}

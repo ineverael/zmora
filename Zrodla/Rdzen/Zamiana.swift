@@ -31,7 +31,7 @@ extension Project {
         n.tricks = zip(old.tricks,n.tricks).filter{$0.hits.isEmpty || !$1.hits.isEmpty}.map{$1}
         // Points of colour keep their place in the clip as well.
         n.shades = n.shades?.map{Shade(at:from+($0.at-old.start)*span/old.span,grade:$0.grade)}
-        n.path = source.path;n.start = from;n.end = from+span;n.stopTracking();n.erased = [];n.join = old.join
+        n.path = source.path;n.start = from;n.end = from+span;n.stopTracking();n.forgetClicks();n.erased = [];n.join = old.join
         // A film without gyroscope data is steadied by its picture.
         if n.gyro != nil,GyroShelf.shared.probe(n.path) != .ready {n.gyro = nil}
         n.fadeIn = min(n.fadeIn,n.length);n.fadeOut = min(n.fadeOut,n.length)

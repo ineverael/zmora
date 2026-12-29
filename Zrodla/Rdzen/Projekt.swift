@@ -301,7 +301,7 @@ struct Project:Codable,Equatable {
         let files = sources ?? []
         let all = clips+files+music+layers.map{$0.clip}
         let ids = Set(clips.map{$0.id})
-        guard (1...23).contains(version),all.allSatisfy({$0.tricksValid}),Project.rates.contains(fps),all.allSatisfy({($0.trail?.valid ?? true) && $0.waysValid}),all.allSatisfy({$0.erased.count<=Erase.most && Set($0.erased.map{$0.id}).count==$0.erased.count && $0.erased.allSatisfy{$0.valid}}), Set(music.map{$0.path}).count==music.count, name?.count ?? 0<=120, Set(files.map{$0.id}).count==files.count,
+        guard (1...24).contains(version),all.allSatisfy({$0.tricksValid}),Project.rates.contains(fps),all.allSatisfy({($0.trail?.valid ?? true) && $0.waysValid}),all.allSatisfy({$0.erased.count<=Erase.most && Set($0.erased.map{$0.id}).count==$0.erased.count && $0.erased.allSatisfy{$0.valid}}), Set(music.map{$0.path}).count==music.count, name?.count ?? 0<=120, Set(files.map{$0.id}).count==files.count,
             Set(files.map{$0.path}).count==files.count, length < 360000, ids.count == clips.count,
             Set(layers.map{$0.id}).count==layers.count,
             layers.allSatisfy({$0.at.isFinite && abs($0.at)<360000 && ($0.anchor.map(ids.contains) ?? true) && ($0.pane.map{$0.valid} ?? true)}),
@@ -364,6 +364,8 @@ struct Project:Codable,Equatable {
         if hushed {p.version=22}
         // Drawn shapes, tracks of single shapes, steps in another order and exact brightness.
         if free {p.version=23}
+        // Places found by clicks, sky and distance.
+        if charted {p.version=24}
         return p
     }
     func save(_ url:URL)throws {
@@ -389,8 +391,8 @@ struct Project:Codable,Equatable {
     }
     // Which clips are steadied, and from what. A change needs new data although the cuts stay the same.
     var steadying:[String] {(clips+layers.map{$0.clip}).filter{$0.steady>0}.map{"\($0.id) \($0.gyro != nil) \(($0.gyro?.repair ?? 0)>0)"}+(clips+layers.map{$0.clip}).filter{$0.levels}.map{"\($0.id) jasnosc"}}
-    // Clips with a place around people. A new one needs its people found, although the cuts stay the same.
-    var seeking:Set<UUID> {Set((clips+layers.map{$0.clip}).filter{$0.seeksPerson}.map{$0.id})}
+    // Clips with something to be found in every frame, and what it is. A new one needs work, although the cuts stay the same.
+    var seeking:Set<String> {Set((clips+layers.map{$0.clip}).flatMap{c in (c.seeksPerson ? ["\(c.id)"]:[])+c.quests.map{"\(c.id) \($0.hashValue)"}})}
     var missing:[String] {paths.filter{!FileManager.default.fileExists(atPath:$0)}.sorted()}
     // Point every use of a moved file at its new place. Cuts must still fit inside.
     mutating func relink(_ old:String,to fresh:Clip) throws {

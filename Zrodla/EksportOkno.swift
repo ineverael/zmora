@@ -212,6 +212,21 @@ extension Studio {
                     if need.kind == .person {found+=1;if found<crowd {continue}}
                     exportStage="Zapisuję film";exporting=0;exportStarted=Date()
                 }
+                // Places found in every frame, those not ready yet.
+                let shapes=FoundStore(folder:store.folder),chase=shapes.missing(p.foundNeeds())
+                if !chase.isEmpty {
+                    if chase.contains(where:{$0.quest.kind == .depth}),!DepthShelf.shared.ready {throw Failure.message(tr("Miejsce „Głębia” wymaga modelu AI. Pobierz go w kafelku tego miejsca albo je wyłącz."))}
+                    let depth=chase.contains{$0.quest.kind == .depth} ? try await Task.detached{try DepthShelf.shared.model()}.value:nil
+                    for kind in Quest.Kind.allCases {
+                        let some=chase.filter{$0.quest.kind==kind};guard !some.isEmpty else {continue}
+                        exportStage=kind.stage;exporting=0;exportStarted=Date()
+                        for (n,need) in some.enumerated() {
+                            let from=Double(n),many=Double(some.count)
+                            try await FoundMaker.make(need,in:shapes,depth:depth,progress:{x in Task {@MainActor in if self.exporting != nil,self.exportStage==kind.stage {self.exporting=max(self.exporting!,(from+x)/many)}}})
+                        }
+                    }
+                    exportStage="Zapisuję film";exporting=0;exportStarted=Date()
+                }
                 let gone=EraseStore(folder:store.folder)
                 for need in gone.missing(await p.eraseNeeds()) {
                     exportStage=Studio.erasing;exporting=0;exportStarted=Date()

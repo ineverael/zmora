@@ -146,6 +146,8 @@ struct Movie {
         if let prep {
             let needs = await project.preps(media)
             prep.load(needs)
+            let found = FoundStore(folder:prep.folder),sought = project.foundNeeds();FoundShelf.shared.load(sought,found)
+            if fine,let lost = found.missing(sought).first {throw Failure.message(trName(lost.quest.kind.stage)+tr(" w „")+URL(fileURLWithPath:lost.path).lastPathComponent+tr("”. Poczekaj na koniec albo to wyłącz."))}
             if fine,let lost = prep.missing(needs).first {throw Failure.message(trName(lost.kind.stage)+tr(" w „")+URL(fileURLWithPath:lost.path).lastPathComponent+tr("”. Poczekaj na koniec albo to wyłącz."))}
         }
         guard !project.clips.isEmpty else {throw Failure.message(tr("Brak klipów."))}

@@ -4,7 +4,7 @@ import AVFoundation
 extension Project {
     // Something in it has to be worked out before it looks and sounds as set.
     var prepares:Bool {
-        (clips+layers.map{$0.clip}).contains{$0.smooth || !$0.erased.isEmpty || $0.steady>0 || $0.seeksPerson || $0.levels || ($0.wind>0 && !$0.muted)} || layers.contains{$0.duck>0 && !$0.clip.muted}
+        (clips+layers.map{$0.clip}).contains{$0.smooth || !$0.erased.isEmpty || $0.steady>0 || $0.seeksPerson || !$0.quests.isEmpty || $0.levels || ($0.wind>0 && !$0.muted)} || layers.contains{$0.duck>0 && !$0.clip.muted}
     }
 }
 // Progress of what is being worked out in the background, next to the switch that asked for it.
@@ -13,8 +13,8 @@ struct WorkLine:View {
     let stage:String
     var body:some View {
         if let x=s.smoothing,s.workStage==stage {
-            ProgressView(value:x.part).tint(.copper).accessibilityLabel(tr("Postęp: ")+stage)
-            HStack {Text(stage+"  •  \(Int(x.part*100))%").font(.small).foregroundColor(.faint).monospacedDigit();Spacer();Button(tr("Przerwij")){s.stopSmooth()}.controlSize(.small)}
+            ProgressView(value:x.part).tint(.copper).accessibilityLabel(tr("Postęp: ")+trName(stage))
+            HStack {Text(trName(stage)+"  •  \(Int(x.part*100))%").font(.small).foregroundColor(.faint).monospacedDigit();Spacer();Button(tr("Przerwij")){s.stopSmooth()}.controlSize(.small)}
         } else if let p=s.smoothProblem,s.workStage==stage {
             Text(p).font(.small).foregroundColor(.warn).fixedSize(horizontal:false,vertical:true)
             Button(tr("Spróbuj ponownie")){s.makeSmooth(again:true)}.controlSize(.small)

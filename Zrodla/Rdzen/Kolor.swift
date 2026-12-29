@@ -343,7 +343,7 @@ final class GradeTable:@unchecked Sendable {
         var plain:Bool {grade==Grade() && dye==nil && team==nil && then.isEmpty}
     }
     private var faces:[UUID:Clip]=[:]
-    // A clip with a place found around people.
+    // A clip with a place found in every frame.
     func face(_ id:UUID)->Clip? {lock.lock();defer{lock.unlock()};return faces[id]}
     // One place shown apart from the rest: the rest goes grey and dark, or the place alone in white. Never set for an export.
     struct Spotlight:Equatable {let clip:UUID;let place:Int;var plain=false}
@@ -405,7 +405,7 @@ final class GradeTable:@unchecked Sendable {
         groups=Dictionary((project.clips+project.layers.filter{$0.kind == .video}.map{$0.clip}).filter{$0.show != nil}.map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
         tints=Dictionary((project.clips+project.layers.map{$0.clip}).map{($0.id,$0.stops.map{($0.part,$0.grade.seen)})},uniquingKeysWith:{a,_ in a})
         self.evens=evens
-        faces=Dictionary((project.clips+project.layers.map{$0.clip}).filter{$0.seeksPerson}.map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
+        faces=Dictionary((project.clips+project.layers.map{$0.clip}).filter{$0.seeksPerson || !$0.quests.isEmpty}.map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
         teams=Dictionary(project.painted.compactMap{c in project.shared(c).map{(c.id,$0)}},uniquingKeysWith:{a,_ in a})
         styles=Dictionary((project.clips+project.layers.map{$0.clip}).filter{$0.grade.works(.look)}.compactMap{c in c.worn.map{(c.id,$0)}},uniquingKeysWith:{a,_ in a})
         frames=Dictionary(project.clips.map{($0.id,$0.framing(project.format))}+project.layers.map{($0.clip.id,$0.clip.framing(Slot(format:project.format,pane:$0.pane)))},uniquingKeysWith:{a,_ in a})
@@ -538,7 +538,7 @@ final class GradeTable:@unchecked Sendable {
         // Past a point another change begins.
         else if next<last0,still ? stops[next].part-at<0.1:true,stops[next+1].grade != to {ahead(Grade.mix(to,stops[next+1].grade,1/n))}
         var out=Look(polish:Polish(worn?.finish(now) ?? now),effects:worn?.effects ?? Effects())
-        out.free=from.free
+        out.free=from.free || from.charted
         func lit() {
             guard let lamp,lamp.clip==id,now.masks.indices.contains(lamp.place) else {return}
             let m=now.masks[lamp.place];out.shown=Place(mask:moved(m),paint:Paint(first:nil,second:nil,part:0),tones:tones(m));out.plain=lamp.plain

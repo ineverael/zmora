@@ -94,6 +94,9 @@ struct PlaceTools:View {
                 tone(tr("Miękkość"),\.soft,0.3);dial(tr("Rozm. brzegu"),\.edge,0...1,0.15)
             }
             hint(clip.gradeEnd==nil ? tr("Kolor jest liczony z obrazu sprzed korekcji, więc inne kafelki go nie zmienią."):tr("Kolor jest liczony z obrazu sprzed korekcji. Zakres barwy jest wspólny dla całego ujęcia."))
+        case .object,.sky,.depth:
+            FoundTools(s:s,clip:clip,area:a){f in s.grade(with(f))}
+            Knobs {dial(tr("Rozm. brzegu"),\.edge,0...1,fresh.edge)}
         case .person:
             Knobs {dial(tr("Rozm. brzegu"),\.edge,0...1,0.05)}
             if clip.show != nil {hint(tr("W grupie zdjęć osoby nie da się wybrać. Użyj owalu albo barwy.")).foregroundColor(.warn)}

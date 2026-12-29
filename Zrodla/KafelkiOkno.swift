@@ -5,8 +5,8 @@ extension Tile {
     var icon:String {["film","thermometer","sun.max","paintpalette","wand.and.stars"][Tile.allCases.firstIndex(of:self)!]}
 }
 extension Area.Kind {
-    var icon:String {switch self {case .gradient:return "square.tophalf.filled";case .oval:return "oval";case .colour:return "eyedropper";case .person:return "person.fill";case .path:return "skew"}}
-    static var menu:[(Area.Kind,String,String)] {[(.colour,tr("Barwa"),tr("Miejsce o wybranym kolorze, np. niebo albo liście")),(.person,tr("Osoba"),tr("Sylwetka człowieka w każdej klatce")),(.gradient,tr("Gradient"),tr("Przejście przez kadr, np. samo niebo")),(.oval,tr("Owal"),tr("Miejsce w kadrze, np. twarz")),(.path,tr("Rysowany"),tr("Własny kształt z punktów stawianych na podglądzie"))]}
+    var icon:String {switch self {case .gradient:return "square.tophalf.filled";case .oval:return "oval";case .colour:return "eyedropper";case .person:return "person.fill";case .path:return "skew";case .object:return "cursorarrow.click";case .sky:return "cloud";case .depth:return "square.3.layers.3d"}}
+    static var menu:[(Area.Kind,String,String)] {[(.colour,tr("Barwa"),tr("Miejsce o wybranym kolorze, np. niebo albo liście")),(.person,tr("Osoba"),tr("Sylwetka człowieka w każdej klatce")),(.object,tr("Obiekt"),tr("Rzecz kliknięta na podglądzie, szukana w każdej klatce")),(.sky,tr("Niebo"),tr("Niebo znalezione w każdej klatce, z dokładnym brzegiem")),(.depth,tr("Głębia"),tr("To, co jest blisko albo daleko od kamery")),(.gradient,tr("Gradient"),tr("Przejście przez kadr, np. samo niebo")),(.oval,tr("Owal"),tr("Miejsce w kadrze, np. twarz")),(.path,tr("Rysowany"),tr("Własny kształt z punktów stawianych na podglądzie"))]}
 }
 extension Grade {
     // A few words about what a tile does now.
@@ -196,7 +196,7 @@ extension Studio {
     func canPick(_ c:Clip)->Bool {place(of:c) != nil}
     func put(_ a:Area) {
         guard let c=target else {return}
-        if a.kind == .person {smoothProblem=nil}
+        if !a.drawn {smoothProblem=nil}
         var g=side(c);g.add(Mask(a));let n=g.masks.count-1;grade(g);mask=n;shape=0
     }
     // Another shape of a place that is already there.
@@ -208,7 +208,7 @@ extension Studio {
     }
     func put(_ a:Area,in i:Int,join:Area.Join = .add) {
         guard let c=target else {return}
-        if a.kind == .person {smoothProblem=nil}
+        if !a.drawn {smoothProblem=nil}
         var g=side(c);guard g.masks.indices.contains(i),g.masks[i].areas.count<Area.most else {return}
         var a=a;a.join=join;g.masks[i].more.append(a);let n=g.masks[i].areas.count-1;grade(g);mask=i;shape=n
     }

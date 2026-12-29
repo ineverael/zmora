@@ -37,6 +37,11 @@ struct StorageSheet:View {
     @ObservedObject var m:StorageModel
     @State private var asking=false
     static func size(_ n:Int64)->String {ByteCountFormatter.string(fromByteCount:n,countStyle:.file)}
+    // Everything in a folder.
+    static func weight(_ u:URL)->Int64 {
+        let all=FileManager.default.enumerator(at:u,includingPropertiesForKeys:[.fileSizeKey])
+        return (all?.compactMap{($0 as? URL).flatMap{try? $0.resourceValues(forKeys:[.fileSizeKey]).fileSize}} ?? []).reduce(0){$0+Int64($1)}
+    }
     var body:some View {
         VStack(alignment:.leading,spacing:14) {
             Text(tr("Projekty i miejsce na dysku")).font(.title2.bold())
@@ -65,6 +70,9 @@ struct StorageSheet:View {
                 }.frame(maxWidth:.infinity,alignment:.leading).plate()
                 if s.eraser.ready || s.paintModel.ready {
                     HStack {Text(tr("Model AI do dorysowania: ")+StorageSheet.size(s.paintModel.size));Spacer();Button(tr("Przenieś model do Kosza")){s.dropModel();m.objectWillChange.send()}.controlSize(.small)}.plate()
+                }
+                if s.depths.ready || s.depthPackage.ready {
+                    HStack {Text(tr("Model AI głębi: ")+StorageSheet.size(StorageSheet.weight(s.depthPackage.folder)));Spacer();Button(tr("Przenieś model do Kosza")){s.dropDepth();m.objectWillChange.send()}.controlSize(.small)}.plate()
                 }
                 if let r=m.result {Text(r).font(.small).foregroundColor(.copper).fixedSize(horizontal:false,vertical:true)}
                 HStack {

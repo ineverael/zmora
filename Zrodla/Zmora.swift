@@ -99,7 +99,7 @@ struct Workbench:View {
         GeometryReader {g in studio(g.size)}
         .frame(minWidth:1080,minHeight:660).background(Color.ground)
         .disabled(s.busy)
-        .onAppear{s.start();if s.assistantOut {s.detachAssistant()};Tour.shared.welcome()}.onDisappear{s.sourceViewer.dismiss();s.assistantWindow?.leave();s.assistantWindow=nil}
+        .onAppear{s.start();s.readyDepth();if s.assistantOut {s.detachAssistant()};Tour.shared.welcome()}.onDisappear{s.sourceViewer.dismiss();s.assistantWindow?.leave();s.assistantWindow=nil}
         .onReceive(Timer.publish(every:0.05,on:.main,in:.common).autoconnect()){_ in s.tick()}
         .alert("Zmora",isPresented:Binding(get:{s.alert != nil},set:{if !$0{s.alert=nil}})){
             Button("OK"){s.alert=nil}
@@ -189,7 +189,7 @@ struct Monitor:View {
             HStack(spacing:0) {
             ZStack {
                 Color.black
-                if s.ready || (s.busy && s.player.currentItem != nil) {Screen(player:s.player);FramingOverlay(s:s);PlacingOverlay(s:s);ZStack {MaskOverlay(s:s);SketchOverlay(s:s)};PipetteOverlay(s:s);TrackOverlay(s:s);EraseOverlay(s:s,d:s.eraser)}
+                if s.ready || (s.busy && s.player.currentItem != nil) {Screen(player:s.player);FramingOverlay(s:s);PlacingOverlay(s:s);ZStack {MaskOverlay(s:s);SketchOverlay(s:s);ClickOverlay(s:s)};PipetteOverlay(s:s);TrackOverlay(s:s);EraseOverlay(s:s,d:s.eraser)}
                 else if !s.busy && !s.missing.isEmpty && s.current != nil {MissingFiles(s:s)}
                 else if !s.busy {
                     VStack(spacing:14) {
