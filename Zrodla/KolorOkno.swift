@@ -235,6 +235,7 @@ struct ColorPanel:View {
                 case .colours:colours
                 case .look:Block {title(.look);StyleTools(s:s,clip:clip)};Block {lut};Block {finish}
                 }
+                Block {SkyTools(s:s,clip:clip)}
             }
             Block {LookTools(s:s,clip:clip)}
             Block {
