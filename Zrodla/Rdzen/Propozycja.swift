@@ -663,7 +663,7 @@ struct Proposal:Identifiable {
         for (name,key) in GradeText.noise where abs(a[keyPath:key]-b[keyPath:key])>0.0001 {on[.source,default:[]].append((name=="szum_jasnosci" ? "odszumianie jasności ":"odszumianie barwy ")+Blur.percent(a[keyPath:key])+" → "+Blur.percent(b[keyPath:key]))}
         for (name,key) in GradeText.wheels where a[keyPath:key] != b[keyPath:key] {on[.colours,default:[]].append("koło "+name.replacingOccurrences(of:"swiatla",with:"światła").replacingOccurrences(of:"srednie",with:"średnie"))}
         for (name,key) in GradeText.curves where a[keyPath:key] != b[keyPath:key] {on[.colours,default:[]].append("krzywa "+name.uppercased())}
-        for k in HueCurves.Kind.allCases where (a.hues ?? HueCurves())[k] != (b.hues ?? HueCurves())[k] {on[.colours,default:[]].append("krzywa barw „"+k.title.lowercased()+"”"+((b.hues ?? HueCurves())[k].isEmpty ? " usunięta":""))}
+        for k in HueCurves.Kind.allCases where (a.hues ?? HueCurves())[k] != (b.hues ?? HueCurves())[k] {on[.colours,default:[]].append("krzywa barw "+k.title.lowercased()+((b.hues ?? HueCurves())[k].isEmpty ? " usunięta":""))}
         for i in 0..<8 {
             let x=a.bands.isEmpty ? Band():a.bands[i],y=b.bands.isEmpty ? Band():b.bands[i]
             let parts=[("odcień",x.hue,y.hue),("nasycenie",x.saturation,y.saturation),("jasność",x.light,y.light)].filter{abs($0.1-$0.2)>0.0001}

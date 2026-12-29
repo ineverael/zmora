@@ -14,6 +14,8 @@ Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami
 - Kolor od prostych suwaków po krzywe, LUT i nagrania LOG.
 - Kolor w kafelkach: Nagranie, Biel, Światło, Barwy, miejsca w kadrze i Wygląd. Każdy ma opis i wyłącznik, a kolejność na liście jest kolejnością liczenia. Biel, Światło, Barwy i miejsca możesz przestawiać.
 - Miejsca w kadrze z własną korekcją: po kolorze (pipeta), osoba, gradient, owal i własny kształt z punktów. Kształty można dodawać, odejmować i brać ich część wspólną. Do 6 miejsc w ujęciu.
+- Obiekt kliknięty na podglądzie, niebo i głębia (blisko albo daleko) jako miejsca, które Zmora znajduje w każdej klatce.
+- Podmiana nieba, które idzie za ruchem kamery.
 - Prędkość, płynne zwolnienie, rozmycie ruchu i śledzenie obiektu.
 - Asystent, który mierzy film, proponuje zmiany i czeka na Twoje „Zastosuj”.
 
@@ -61,6 +63,11 @@ Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami
 - Usuwanie zamglenia: jedno pokrętło oczyszcza daleki plan, bliski zostaje prawie bez zmian.
 - Rysowany kształt: stawiasz punkty na podglądzie, z prostymi i krzywymi krawędziami. Punkty przesuwasz, dodajesz i usuwasz.
 - Osobny ślad dla każdego kształtu. Zmora mówi, kiedy obiekt zniknął, i pozwala poprawić ślad od wybranego miejsca.
+- 🆕 Obiekt: klikasz rzecz na podglądzie, a Zmora prowadzi ją przez całe ujęcie. Osobne kliknięcia odejmują to, co do niej nie należy. Gdy obiekt się zgubi, Zmora podaje sekundę i prosi o kliknięcie.
+- 🆕 Niebo: znajdowane w każdej klatce, z dokładnym brzegiem. Jasna gładka ściana, śnieg i woda mogą zostać wzięte za niebo, wtedy odejmij je owalem.
+- 🆕 Głębia: miejsce według odległości od kamery, z miękkim przejściem. Wymaga modelu AI, który pobierasz sam (99 MB) i możesz usunąć.
+- 🆕 Krzywe barw: odcień do odcienia, nasycenia i jasności, jasność do nasycenia oraz nasycenie do nasycenia. Pipeta dodaje punkt koloru z obrazu. Działają w całym kadrze, w miejscach i w punktach w czasie.
+- 🆕 Podmiana nieba: cztery wbudowane nieba albo własny obraz, z położeniem, wielkością, miękkością brzegu i światłem na ziemi. Zmora mówi, kiedy nie umie pewnie zmierzyć ruchu kamery.
 - Dokładne jasności: miejsca jaśniejsze od bieli nie giną między kafelkami, więc następny może je odzyskać.
 - Odszumianie nagrania: osobno ziarno i kolorowe plamy. Zmora porównuje też sąsiednie klatki i sama może dobrać siłę.
 - Kolor zmieniający się w czasie, z punktami w dowolnych chwilach ujęcia (do 12 w środku).

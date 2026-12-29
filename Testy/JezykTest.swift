@@ -64,6 +64,7 @@ func testLanguage(_ dir:URL) throws {
     names += Storage.Piece.Kind.allCases.map{$0.rawValue};names += Erase.Way.allCases.map{$0.title};names += Pane.Layout.allCases.map{$0.title}
     names += [Planned.Kind.added,.changed,.removed].map{$0.rawValue};names += Styles.built.map{$0.name};names += ["Dorabiam klatki","Zapisuję film","Usuwam obiekt"]
     names += Preset.built.map{$0.name}+Vibe.all.map{$0.name}+Preset.Keep.allCases.map{$0.rawValue}+Drift.allCases.map{$0.rawValue}
+    names += HueCurves.Kind.allCases.map{$0.title}+NewSky.Kind.allCases.map{$0.title}+Quest.Kind.allCases.map{$0.stage}
     names += Match.Doubt.allCases.map{$0.rawValue}
     names += Way.allCases.map{$0.title}+Show.Kind.allCases.map{$0.title}+Title.fonts.prefix(1).map{$0.title};names += Bank.all.flatMap{[$0.name,$0.about]}
     for n in names {check(English.table[n] != nil,"nazwa \(n)")}
@@ -80,6 +81,7 @@ func testLanguage(_ dir:URL) throws {
     check(lines.count>100 && bad.isEmpty,"wiersze propozycji \(lines.count): \(bad)")
     if ProcessInfo.processInfo.environment["POKAZ"] != nil {for l in lines.sorted() {print(l," → ",English.line(l))}}
     check(English.line("Ujęcie 3 • prędkość 1× → 0,5×, długość 0:04 → 0:08")=="Clip 3 • speed 1× → 0.5×, length 0:04 → 0:08","wiersz \(English.line("Ujęcie 3 • prędkość 1× → 0,5×, długość 0:04 → 0:08"))")
+    for (a,b) in [("Ujęcie 1 • nowe niebo: zachód słońca, światło na ziemi 0,50, odbite w poziomie","Clip 1 • new sky: sunset, light on the ground 0.50, mirrored horizontally"),("Ujęcie 1 • nagrane niebo z powrotem","Clip 1 • the recorded sky is back"),("Ujęcie 2 • Barwy: krzywa barw odcień → nasycenie","Clip 2 • Colors: hue curve hue → saturation")] {check(English.line(a)==b,"wiersz \(English.line(a))")}
     check(English.line("Napis N1 • usunięcie „Nad morze od rana”")=="Title N1 • removed “Nad morze od rana”","słowa użytkownika zostają")
 
     // Values, edges and the language itself.
