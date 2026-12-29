@@ -253,7 +253,7 @@ struct ColorPanel:View {
     @ViewBuilder private var brights:some View {
         Toggle(tr("Dokładne jasności"),isOn:Binding(get:{clip.grade.exact==true},set:{s.exact($0)})).font(.system(size:12)).disabled(!s.ready)
             .help(tr("Między kafelkami nie giną miejsca jaśniejsze od bieli i ciemniejsze od czerni"))
-        Text(tr("Następny kafelek może odzyskać jasne niebo, które poprzedni za mocno rozjaśnił. Nie wróci to, czego kamera nie zapisała. Podgląd liczy się wtedy trochę dłużej.")).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)
+        Text(tr("Następny kafelek może odzyskać jasne niebo, które poprzedni za mocno rozjaśnił. Nie wróci to, czego kamera nie zapisała.")).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)
     }
     @ViewBuilder private var noise:some View {
         HStack {
