@@ -5,23 +5,23 @@ import simd
 
 private func far(_ a:SIMD3<Double>,_ b:SIMD3<Double>)->Double {let d = simd_abs(a-b);return max(d.x,d.y,d.z)}
 // A chart of patches in half floats, so it can hold numbers above white and below black, and what a clip makes of it.
-private struct Chart {
+private struct Patches {
     static let wide = 12,high = 6,size = CGSize(width:960,height:480)
     let values:[SIMD3<Double>],buffer:CVPixelBuffer
     init(_ f:(Int,Int)->SIMD3<Double>) {
-        var all:[SIMD3<Double>] = [];for y in 0..<Chart.high {for x in 0..<Chart.wide {all.append(f(x,y))}};values = all
+        var all:[SIMD3<Double>] = [];for y in 0..<Patches.high {for x in 0..<Patches.wide {all.append(f(x,y))}};values = all
         var made:CVPixelBuffer?;CVPixelBufferCreate(nil,960,480,kCVPixelFormatType_64RGBAHalf,[kCVPixelBufferIOSurfacePropertiesKey:[:],kCVPixelBufferMetalCompatibilityKey:true] as CFDictionary,&made)
         let i = CIContext(options:[.workingColorSpace:NSNull(),.outputColorSpace:NSNull(),.workingFormat:CIFormat.RGBAf]);var bits = [Float](repeating:1,count:960*480*4)
-        for y in 0..<480 {for x in 0..<960 {let c = all[y/80*Chart.wide+x/80],k = (y*960+x)*4;bits[k] = Float(c.x);bits[k+1] = Float(c.y);bits[k+2] = Float(c.z)}}
-        let image = CIImage(bitmapData:Data(bytes:bits,count:bits.count*4),bytesPerRow:960*16,size:Chart.size,format:.RGBAf,colorSpace:nil)
-        i.render(image,to:made!,bounds:CGRect(origin:.zero,size:Chart.size),colorSpace:nil);buffer = made!
+        for y in 0..<480 {for x in 0..<960 {let c = all[y/80*Patches.wide+x/80],k = (y*960+x)*4;bits[k] = Float(c.x);bits[k+1] = Float(c.y);bits[k+2] = Float(c.z)}}
+        let raw = Data(bytes:bits,count:bits.count*4),image = CIImage(bitmapData:raw,bytesPerRow:960*16,size:Patches.size,format:.RGBAf,colorSpace:nil)
+        i.render(image,to:made!,bounds:CGRect(origin:.zero,size:Patches.size),colorSpace:nil);buffer = made!
     }
     // The middle of every patch, as it leaves the compositor.
     @MainActor func through(_ p:Project,hdr:Bool = false,cpu:Bool = false,at t:Double = 0.5) async throws->[SIMD3<Double>] {
-        let movie = try await Movie.make(p,preview:true,cpu:cpu,hdr:hdr),step = movie.video.instructions[0] as! Step,frame = CGRect(origin:.zero,size:Chart.size)
+        let movie = try await Movie.make(p,preview:true,cpu:cpu,hdr:hdr),step = movie.video.instructions[0] as! Step,frame = CGRect(origin:.zero,size:Patches.size)
         let image = Renderer.compose(step,frame,at:t){_ in buffer};var bits = [Float](repeating:0,count:960*480*4)
         (cpu ? Renderer.software:Renderer.gpu).render(image,toBitmap:&bits,rowBytes:960*16,bounds:frame,format:.RGBAf,colorSpace:nil)
-        return (0..<Chart.wide*Chart.high).map{n in let k = ((n/Chart.wide*80+40)*960+n%Chart.wide*80+40)*4;return SIMD3(Double(bits[k]),Double(bits[k+1]),Double(bits[k+2]))}
+        return (0..<Patches.wide*Patches.high).map{n in let k = ((n/Patches.wide*80+40)*960+n%Patches.wide*80+40)*4;return SIMD3(Double(bits[k]),Double(bits[k+1]),Double(bits[k+2]))}
     }
     static func middle(_ n:Int)->(Double,Double) {((Double(n%wide)+0.5)/Double(wide),(Double(n/wide)+0.5)/Double(high))}
 }
@@ -34,7 +34,7 @@ private func byHand(_ g:Grade,_ c:SIMD3<Double>,_ n:Int)->SIMD3<Double> {
     let raw = c;var c = c,k = 0,first = true
     for m in g.moves {
         if m == .place {
-            let x = g.masks[k],q = Chart.middle(n),w = x.share(x.areas.map{$0.tone?.weight(raw) ?? $0.weight(q.0,q.1,Chart.size)});k += 1
+            let x = g.masks[k],q = Patches.middle(n),w = x.share(x.areas.map{$0.tone?.weight(raw) ?? $0.weight(q.0,q.1,Patches.size)});k += 1
             c = c*(1-w)+Grader(x.grade,fold:[.free,.out])(c)*w
         } else {
             var one = Grade();one.take(m,g);if first {one.profile = g.profile}
@@ -75,7 +75,7 @@ private func soft(_ x:Int,_ y:Int)->SIMD3<Double> {
     print("OK • kolejność kafelków: przesuwanie, zapis, zwykła kolejność, stare projekty")
 
     // The picture is what the steps give when they are really done one after another.
-    let chart = Chart(soft);var flows:[(String,Grade)] = []
+    let chart = Patches(soft);var flows:[(String,Grade)] = []
     var t = g;t.move(2,to:0);flows.append(("barwy pierwsze",t));t = g;t.move(3,to:1);flows.append(("miejsce po bieli",t));t.move(0,to:3);flows.append(("biel późno",t));t = g;t.move(4,to:0);t.move(1,to:4);flows.append(("miejsca na obu końcach",t))
     t = g;t.masks = [];t.order = nil;t.bands = [];t.saturation = 0.6;t.move(2,to:1);flows.append(("same kafelki",t))
     var tone = Area.fresh(.colour);tone.tone = Tone(around:[SIMD3<Double>](repeating:soft(8,1),count:20));tone.blur = nil;t = g;var warm = Mask(tone);warm.grade.exposure = -0.6;t.masks[1] = warm;t.move(4,to:1);flows.append(("barwa",t))
@@ -97,7 +97,7 @@ private func soft(_ x:Int,_ y:Int)->SIMD3<Double> {
 @MainActor func testExact(_ dir:URL) async throws {
     // Bent numbers come back, and every knot lies where the cube has it.
     for k in 0...63 {let v = Open.out(Double(k)/63);check(v>=(-1) && v<=6,"węzeł \(k)")};check(same(Open.out(3/63),0) && same(Open.out(53/63),1) && same(Open.out(1),6),"stałe węzły")
-    let ramp = Chart{x,y in let v = -0.3+Double(y*12+x)/71*3.3;return SIMD3(v,v*0.8,v*0.6)}
+    let ramp = Patches{x,y in let v = -0.3+Double(y*12+x)/71*3.3;return SIMD3(v,v*0.8,v*0.6)}
     var p = try await made(dir);let plain = p
     // A sky brought down by a later tile is not flat any more.
     var up = Grade();up.exposure = 1.5;var place = Area.fresh(.oval);place.x = 0.5;place.y = 0.5;place.width = 2;place.height = 2;place.soft = 0
@@ -113,7 +113,7 @@ private func soft(_ x:Int,_ y:Int)->SIMD3<Double> {
     var low = Grade();low.exposure = -0.5;p.clips[0].grade = low;let cut = try await ramp.through(p);low.exact = true;p.clips[0].grade = low;let kept = try await ramp.through(p)
     let hot = ramp.values.indices.filter{ramp.values[$0].x>1.02 && ramp.values[$0].x<1.12};check(hot.count>=2 && abs(cut[hot[0]].x-cut[hot.last!].x)<0.002 && kept[hot.last!].x-kept[hot[0]].x>0.01,"jasności ponad biel: \(hot.map{(cut[$0].x,kept[$0].x)})")
     // What fits between black and white looks the same with the switch on and off, in every kind of film.
-    let calm = Chart(soft);var g = Grade();g.exposure = 0.2;g.contrast = 0.1;g.saturation = 0.2;g.temperature = 0.1
+    let calm = Patches(soft);var g = Grade();g.exposure = 0.2;g.contrast = 0.1;g.saturation = 0.2;g.temperature = 0.1
     var small = Area.fresh(.oval);small.x = 0.4;small.width = 0.5;small.height = 0.7;small.soft = 0.3;var m = Mask(small);m.grade.exposure = -0.3;m.grade.saturation = 0.2
     for (kind,hdr) in [("SDR",false),("LOG",false),("HDR",true)] {
         let film = hdr ? try await made(dir,hdr:true):plain
