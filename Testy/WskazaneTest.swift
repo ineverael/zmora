@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import AVFoundation
 import CoreImage
@@ -121,6 +122,29 @@ func testFound(_ dir:URL) async throws {
     let two = CIImage(color:CIColor(red:1,green:0,blue:0)).cropped(to:CGRect(x:0,y:90,width:160,height:90)).composited(over:CIImage(color:.black).cropped(to:CGRect(x:0,y:0,width:320,height:180)))
     let r = try PictureModel(made,units:.cpuOnly).look(two,CGSize(width:320,height:180));check(r.w==32 && r.h==18 && r.near[2*32+3]>100 && r.near[2*32+28]<1 && r.near[15*32+3]<1,"model Core ML: kierunek obrazu \(r.near[2*32+3])")
     check(PictureModel.half(0x3C00)==1 && PictureModel.half(0xC000) == -2 && PictureModel.half(0x3555)>0.333 && PictureModel.half(0x3555)<0.3334 && PictureModel.half(1)>0,"liczby połówkowe")
+    // The model is fetched, checked, marked for the older system and only then used. Nothing here touches the internet.
+    let spec = Data([8,8])+Data("..CoreML7..CoreML7..".utf8),paper = Data("{}".utf8)
+    func hash(_ d:Data)->String {SHA256.hash(data:d).map{String(format:"%02x",$0)}.joined()}
+    let pack = DepthPackage(folder:dir.appendingPathComponent("Model"),parts:[.init(name:"Manifest.json",bytes:2,sha256:hash(paper),git:nil),.init(name:DepthPackage.spec,bytes:Int64(spec.count),sha256:hash(spec),git:nil)],base:URL(string:"https://example.invalid/m/")!)
+    func rest()->[String] {((try? FileManager.default.contentsOfDirectory(atPath:pack.folder.path)) ?? []).sorted()}
+    check(try pack.model()==nil && !pack.ready,"model przed pobraniem")
+    check(await fails{try await pack.get({u,_ in u.lastPathComponent=="Manifest.json" ? paper:spec+[1]},prepare:{_ in raw})} && !pack.ready && rest().isEmpty,"zły plik modelu odrzucony")
+    check(await fails{try await pack.get({_,_ in throw URLError(.notConnectedToInternet)},prepare:{_ in raw})} && rest().isEmpty,"model bez internetu")
+    var marked = Data()
+    try await pack.get({u,_ in u.lastPathComponent=="Manifest.json" ? paper:spec},prepare:{marked = try Data(contentsOf:$0.appendingPathComponent(DepthPackage.spec));return try await MLModel.compileModel(at:raw)})
+    check(marked==Data([8,7])+Data("..CoreML6..CoreML6..".utf8) && pack.ready && rest()==["Glebia.mlmodelc"],"model oznaczony dla macOS 13 \(rest())")
+    check(DepthPackage.older(Data([8,9])+Data("CoreML7".utf8))==Data([8,9])+Data("CoreML7".utf8),"inna wersja modelu bez zmian")
+    // A graphics card that counts wrongly is left out, and the check is not repeated.
+    struct Bent:DepthModel {let by:Float;func look(_ i:CIImage,_ s:CGSize) throws->(near:[Float],w:Int,h:Int) {((0..<100).map{Float($0)/99+($0==50 ? by:0)},10,10)}}
+    for (off,good) in [(Float(0.3),false),(0.001,true)] {
+        try? FileManager.default.removeItem(at:pack.folder.appendingPathComponent("karta.txt"));var used:[MLComputeUnits] = []
+        func open(_ u:URL,_ k:MLComputeUnits)->DepthModel {used.append(k);return Bent(by:k == .cpuOnly ? 0:off)}
+        let a = try pack.model(open) as? Bent;check(a?.by==(good ? off:0) && used.count==2,"wybór karty lub procesora \(off)")
+        used = [];let b = try pack.model(open) as? Bent;check(b?.by==(good ? off:0) && used==[good ? .all:.cpuOnly],"zapamiętany wybór \(off)")
+    }
+    try? FileManager.default.removeItem(at:pack.folder.appendingPathComponent("karta.txt"))
+    let ours = try pack.model()?.look(two,CGSize(width:320,height:180));check(ours?.w==32 && ours?.near.count==32*18,"pobrany model liczy")
+    check(DepthPackage.small.allSatisfy{$0.sha256?.count==64 || $0.git?.count==40} && DepthPackage.small.map(\.bytes).max()!<100_000_000 && DepthPackage.source.scheme=="https","opis modelu")
     // The chosen part of the distance is the same on the graphics card, on the processor and in numbers.
     let ramp = FoundShelf.picture(Data((0..<256).map{UInt8($0)}),256,1)!
     for b in [DepthBand(from:0.3,to:0.6,soft:0.3),DepthBand(from:0,to:0.4,soft:0.1),DepthBand(from:0.7,to:1,soft:1)] {
