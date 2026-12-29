@@ -233,6 +233,7 @@ enum Lab {
                 case "wspolne":try await testShared(dir)
                 case "jezyk":try testLanguage(dir)
                 case "mozliwosci":try await testSkills(dir)
+                case "aimontaz":try await testLayoutAI(dir)
                 case "pamiec":try await testHabits(dir)
                 case "obraz":try await testStill(dir)
                 case "dodatki":try await testExtras(dir)

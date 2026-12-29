@@ -134,8 +134,8 @@ private func taps(_ s:[Double],_ a:Double,_ b:Double,apart:Double=0.045)->[Doubl
     await refused("muzyka jak obraz",[["typ":"predkosc","element":"D1","tempo":"obraz"]],"Muzyka nie należy")
     await refused("odcinki",[["typ":"predkosc","element":"D1","odcinki":[["od":0,"do":1,"start":2,"koniec":2]]]],"nie dzieli")
     await refused("odłączony",[["typ":"predkosc","element":"D2","start":2,"koniec":2]],"rozjechałby")
-    await refused("usunięcie muzyki",[["typ":"usun_dzwiek","element":"D1"]],"usuwa użytkownik")
-    await refused("usunięcie dźwięku ujęcia",[["typ":"usun_dzwiek","element":"D2"]],"usuwa użytkownik")
+    await refused("usunięcie muzyki",[["typ":"usun_dzwiek","element":"D1"]],"usun_muzyke")
+    await refused("usunięcie dźwięku ujęcia",[["typ":"usun_dzwiek","element":"D2"]],"usun_muzyke")
     y=await take([["typ":"predkosc","element":"D1","start":0.5,"koniec":0.5]]);check(same(y.layers[0].clip.speed,0.5) && same(y.layers[0].clip.span,30),"prędkość muzyki")
     // 8 and 9. Replacing in one proposal, reading, saving.
     w.project=m;w.project=await take([add(["element":"3"])])

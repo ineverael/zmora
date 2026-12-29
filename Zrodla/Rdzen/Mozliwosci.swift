@@ -3,7 +3,7 @@ import Foundation
 // Everything the assistant can do, told in one place. Each type of change has one topic and one description.
 // The short instruction names the topics, and the tool „opis_dzialu” gives the rest when it is needed.
 enum Topic:String,CaseIterable {
-    case colour="kolor",places="maski",shared="wspolny_wyglad",cuts="ciecia_predkosc",sound="dzwiek_muzyka",titles="napisy_przejscia",layout="uklad_sciezki",tracking="sledzenie_usuwanie",looks="efekty_style",choice="wybor_ujec"
+    case colour="kolor",places="maski",shared="wspolny_wyglad",cuts="ciecia_predkosc",sound="dzwiek_muzyka",titles="napisy_przejscia",layout="uklad_sciezki",tracking="sledzenie_usuwanie",looks="efekty_style",choice="wybor_ujec",film="gotowy_film"
     var title:String {
         switch self {
         case .colour:return "Kolor i światło"
@@ -16,6 +16,7 @@ enum Topic:String,CaseIterable {
         case .tracking:return "Śledzenie, stabilizacja i usuwanie"
         case .looks:return "Style i efekty"
         case .choice:return "Wybór ujęć"
+        case .film:return "Gotowy film i eksport"
         }
     }
     // A few words for the short instruction.
@@ -31,6 +32,7 @@ enum Topic:String,CaseIterable {
         case .tracking:return "ślad obiektu, drgania kamery, usuwanie rzeczy"
         case .looks:return "wygląd całego filmu, śnieg, błysk i inne efekty"
         case .choice:return "przegląd biblioteki i dodawanie ujęć"
+        case .film:return "presety, grupy zdjęć, ustawienia eksportu"
         }
     }
     // Rules of work, one paragraph each. Some of them belong to more than one topic.
@@ -106,12 +108,35 @@ enum Topic:String,CaseIterable {
             Topic.words,
             Topic.photos
         ]
+        case .film:return [
+            "Preset układa cały film od nowa z zaznaczonych filmów, zdjęć i muzyki, i zastępuje wszystko, co jest na osi. Proponuj go, gdy oś jest pusta albo użytkownik chce gotowy film, a przy ułożonym montażu najpierw zapytaj. Musi być jedyną zmianą w propozycji i potrzebuje zakresu „Cała oś”. Potem poprawiaj film zwykłymi typami zmian.",
+            Topic.presets,
+            Topic.vibes,
+            "Z muzyką preset tnie na uderzeniach. Bez filmów zmierzonych w zmierz_filmy nie wie, które miejsca są dobre, więc zmierz je najpierw. Gdy użytkownikowi nie podoba się wybór ujęć, daj ten sam preset z innym wariant.",
+            "Grupa zdjęć to jedno ujęcie, w którym kilka zdjęć pokazuje się razem albo szybko po sobie. Dobrze wygląda na uderzeniach muzyki.",
+            "Eksport zaczyna i zapisuje tylko użytkownik. Możesz przygotować ustawienia (ustawienia_eksportu) i fragment (fragment_eksportu). Do Instagrama: format 9:16 albo 4:5 i gotowe instagram. Obecne ustawienia są w polu ustawienia_eksportu w odczytaj_montaz."
+        ]
         }
     }
+    private static let presets:String = {
+        let all = Preset.built.map{p->String in
+            var t = p.id+" ("+p.name
+            if p.stills==true {t += ", dla zdjęć"}
+            if p.words != .none {t += ", ma miejsce na tekst"}
+            return t+")"
+        }
+        return "Presety: "+all.joined(separator:", ")+". Własne presety użytkownika to U1, U2… z pola wlasne_presety w odczytaj_montaz."
+    }()
+    private static let vibes:String = "Wygląd (wyglad): "+Vibe.all.map{v->String in v.id+" ("+v.name+")"}.joined(separator:", ")+"."
     private static let untouched = "Kafelków i miejsc użytkownika nie zmieniaj, nie wyłączaj i nie usuwaj bez prośby. Pole maski zastępuje całą listę, więc powtórz istniejące miejsca bez zmian i dopisz nowe na końcu. Kafelek z pola wylaczone nie działa: zanim zmienisz jego ustawienia, zapytaj, czy go włączyć. Kolejność kafelków (kolejnosc) zmieniaj tylko na prośbę albo gdy to jedyny sposób, i zawsze to napisz. Gdy niebo jest wypalone po rozjaśnieniu, a nagranie ma w nim szczegóły, włącz dokladne_jasnosci i przyciemnij niebo miejscem. Po każdej próbie porównaj roznica_do_odniesienia i zmień ustawienia, aż różnica r, g i b będzie mała."
     private static let rhythm = "Cięcia do muzyki: najpierw zmierz_rytm, nie zgaduj rytmu z zmierz_dzwiek. Najważniejsze zmiany ujęć ustaw na mocne_wejscia i takty_s, pozostałe na zwykłe uderzenia, ale nie na każdym. Czasy rytmu są na osi montażu, a cięcia od początku ujęcia. Zmiana długości jednego ujęcia przesuwa wszystkie następne, więc licz od początku osi. Muzyka zostaje w miejscu. Przy niskiej pewności powiedz o tym użytkownikowi."
     private static let words = "Pole tresc podaje słowa rozpoznane na komputerze użytkownika, np. rower albo las. Bywają niepełne i mylne, a brak słowa nie znaczy, że czegoś nie ma."
     private static let photos = "Element z polem zdjecie to nieruchome zdjęcie: dodawaj je na 3–5 s od od_s, potem w osobnej propozycji daj mu wolny ruch kadru. Nie zmieniaj mu prędkości, rozmycia ani stabilizacji."
+}
+// What only the user does, why, and where in the program.
+struct Reserved {
+    let id:String,what:String,why:String,place:String
+    init(_ id:String,_ what:String,_ why:String,_ place:String) {self.id = id;self.what = what;self.why = why;self.place = place}
 }
 struct Skill {
     let type:String,topic:Topic,text:String
@@ -131,6 +156,10 @@ enum Skills {
         Skill("usun_fragment",.cuts,"element, od i do w sekundach od początku ujęcia, wycina ten kawałek. Reszta filmu przesuwa się w lewo."),
         Skill("usun_ujecie",.cuts,"element, samo ujęcie albo przebitka w całości, bez od i do. Następne ujęcia przesuwają się w lewo, a napisy, pasy i podział tego ujęcia znikają razem z nim."),
         Skill("zamien",.cuts,"element i z, dwa ujęcia zamieniają się miejscami."),
+        Skill("kolejnosc",.cuts,"elementy: ujęcia z głównej ścieżki w nowej kolejności. Podane ujęcia zajmują miejsca, które mają teraz razem, a pozostałe się nie ruszają. Napisy i przebitki idą ze swoim ujęciem, przejście zostaje na swoim cięciu."),
+        Skill("potnij",.cuts,"element i chwile_s, dzieli ujęcie w tych sekundach od jego początku, nic nie usuwa."),
+        Skill("brzegi",.cuts,"element oraz poczatek_o_s lub koniec_o_s, plus wydłuża o tyle sekund z zapasu nagrania, minus skraca. Działa też na przebitki i dźwięki."),
+        Skill("powiel",.cuts,"element, kopia ujęcia z głównej ścieżki staje zaraz za nim."),
         Skill("podmien",.cuts,"element, film i od, inny film w miejsce ujęcia z tą samą długością, kolorem i napisami."),
         Skill("predkosc",.cuts,"element i odcinki, Zmora sama dzieli ujęcie. Dla osobnego dźwięku D: element oraz tempo obraz albo start i koniec, bez odcinki."),
         Skill("krzywa",.cuts,"element i krzywa, prędkość całego ujęcia zmienia się płynnie przez podane punkty."),
@@ -140,9 +169,12 @@ enum Skills {
         Skill("rozmycie",.cuts,"element i smuga, ped_start, ped_koniec, srodek_x, srodek_y, bez zmiany prędkości. Pominięte pola zostają."),
         Skill("klatki_filmu",.cuts,"kl_na_s 30 albo 60."),
         Skill("znacznik",.cuts,"element, od, nazwa."),
+        Skill("usun_znacznik",.cuts,"nazwa, a gdy kilka znaczników nazywa się tak samo, także element."),
         Skill("dzwiek",.sound,"element oraz dowolne z pól glosnosc (0–2, 1 = bez zmian), narastanie i zanikanie w sekundach. Pominięte pola zostają."),
         Skill("dodaj_dzwiek",.sound,"nagranie i element, opcjonalnie od i do w ujęciu (domyślnie całe), poczatek_nagrania, glosnosc (domyślnie 0,3), narastanie i zanikanie (domyślnie do 1 s). tempo obraz daje mu prędkość ujęcia, start i koniec własną. Zamiast element można podać elementy: ujęcia leżące jedno po drugim. Nie łącz z usun_fragment ani predkosc tego samego ujęcia."),
         Skill("usun_dzwiek",.sound,"element, tylko dźwięk otoczenia."),
+        Skill("usun_muzyke",.sound,"element, zdejmuje z osi muzykę albo dźwięk odłączony od ujęcia. Plik zostaje w bibliotece. Proponuj tylko na prośbę."),
+        Skill("odlacz_dzwiek",.sound,"element, dźwięk ujęcia przechodzi na osobną ścieżkę i można go zmieniać osobno."),
         Skill("dzwiek_z_bazy",.sound,"nagranie (słowo z odczytaj_dzwieki, np. swist), chwile (lista sekund osi po wszystkich zmianach tej propozycji, w nich wypada najmocniejszy moment) i glosnosc, domyślnie 0.7."),
         Skill("dodaj_muzyke",.sound,"utwor, opcjonalnie od i do w sekundach utworu, start_na_osi, glosnosc (domyślnie 1), narastanie, zanikanie, zastap (muzyka na osi, którą zamienia)."),
         Skill("dopasuj_muzyke",.sound,"element z muzyką i opcjonalnie do (sekunda osi, domyślnie koniec filmu), Zmora wycina albo powtarza takty w środku utworu, początek i koniec zostają. Daj to w osobnej propozycji, gdy długość filmu jest już gotowa."),
@@ -150,8 +182,9 @@ enum Skills {
         Skill("tylko_do_montazu",.sound,"element z muzyką i wlacz, słychać ją w podglądzie, a gotowy film jej nie ma."),
         Skill("wiatr",.sound,"element i sila 0–1, usuwa szum wiatru z jego dźwięku."),
         Skill("metronom",.sound,"tempo_bpm, pierwszy_s i takt albo wlacz: false."),
-        Skill("napis",.titles,"element, tekst, od i do w sekundach ujęcia, opcjonalnie miejsce, styl, wielkosc, kolor_napisu. Istniejący zmienisz, podając napis (np. N1) i tylko nowe pola. Ma też pole za_osoba: true, wtedy człowiek w kadrze zasłania napis."),
+        Skill("napis",.titles,"element, tekst, od i do w sekundach ujęcia, opcjonalnie miejsce, styl, wielkosc, kolor_napisu, lagodnie. Istniejący zmienisz, podając napis (np. N1) i tylko nowe pola. Ma też pole za_osoba: true, wtedy człowiek w kadrze zasłania napis."),
         Skill("usun_napis",.titles,"napis, np. N1."),
+        Skill("napisy_srt",.titles,"srt: cała treść napisów z pliku SRT, które podał użytkownik albo które napisałeś na jego prośbę. Czasy to sekundy osi po wszystkich zmianach tej propozycji."),
         Skill("przejscie",.titles,"element, które wchodzi, rodzaj, dlugosc."),
         Skill("pasy",.titles,"czarne pasy kinowe wysuwają się z góry i z dołu. Nowe: przebitka (pełne zamknięcie dokładnie na całą przebitkę) albo element z od i do, oraz wysokosc, wsuwanie, wysuwanie. Istniejące: pasy, np. B1."),
         Skill("usun_pasy",.titles,"pasy, np. B1."),
@@ -172,14 +205,37 @@ enum Skills {
         Skill("zapisz_styl",.looks,"element i nazwa, zapisuje wygląd ujęcia na listę stylów użytkownika."),
         Skill("efekt",.looks,"element albo elementy, nazwa_efektu (\(Trick.Kind.allCases.map{$0.word}.joined(separator:", "))), sila 0–1, dla śniegu, deszczu, mgły i promieni strona od -1 (lewo) do 1 (prawo), dla śniegu, deszczu i mgły za_osoba: true. chwile_s działa z jednym elementem i efektami \(Trick.Kind.allCases.filter{$0.timed}.map{$0.word}.joined(separator:", ")): sekundy od początku ujęcia przed zmianami, kiedy efekt ma się zdarzyć, [] usuwa chwile. Pominięte pola zostają. Błyski rzadziej niż co 0,34 s, bo szybsze mogą wywołać atak u osób z padaczką światłoczułą."),
         Skill("usun_efekt",.looks,"element albo elementy i nazwa_efektu, bez nazwy znikają wszystkie."),
-        Skill("dodaj",.choice,"film, od, do i opcjonalnie kadr, trafia na koniec osi w podanej kolejności.")
+        Skill("dodaj",.choice,"film, od, do i opcjonalnie kadr, trafia na koniec osi w podanej kolejności."),
+        Skill("uloz_presetem",.film,"preset, opcjonalnie filmy, utwor, dlugosc_s, tempo_ciec, wyglad, tekst, uklad_zdjec, udzial_zdjec, wariant, dzwieki_na_cieciach, ruch_napisow, smugi, poczatek_utworu_s, mocne_wejscie_s. Układa cały film od nowa."),
+        Skill("grupa_zdjec",.film,"filmy (same zdjęcia z biblioteki) i uklad_zdjec, opcjonalnie co_s, dlugosc_s i po. Istniejącej grupie zmienisz układ, podając element i uklad_zdjec."),
+        Skill("ustawienia_eksportu",.film,"gotowe albo dokładnie w_4k, kodek, jakosc, bity_10 i hdr, oraz rowna_glosnosc. Zmora ustawi okno eksportu, a zapis zaczyna użytkownik.")
+    ]
+    static let user = "robi_uzytkownik"
+    static let reserved:[Reserved] = [
+        Reserved("decyzja","Przyjęcie albo odrzucenie propozycji","Tylko użytkownik decyduje o swoim filmie","zakładka AI, „Zastosuj” albo „Odrzuć”"),
+        Reserved("cofanie","Cofnięcie zmiany i powrót do koloru sprzed niej","To decyzja użytkownika. Możesz zaproponować nową zmianę","⌘Z albo historia w zakładce AI"),
+        Reserved("eksport","Rozpoczęcie eksportu i miejsce zapisu filmu","Zapisuje plik na dysku użytkownika","przycisk „Eksportuj…”"),
+        Reserved("kasowanie","Usuwanie plików, filmów i muzyki z biblioteki oraz z list","Tego może nie dać się cofnąć","menu przy pliku w bibliotece i Plik, „Projekty i miejsce na dysku…”"),
+        Reserved("zgody","Zgody na klatki i na dźwięki z internetu, wybór filmów, muzyki i zakresu dla AI","Użytkownik decyduje, co widzi AI","zakładka AI, „Zgody”, „Filmy do przejrzenia” i „Zakres dla AI”"),
+        Reserved("konto","Klucze, logowanie i połączenie z AI","To dane do logowania użytkownika","zakładka AI, „Połącz…”"),
+        Reserved("nagrywanie","Nagrywanie dźwięku, mikrofon i wystukiwanie rytmu","Nagrywa otoczenie albo dźwięk komputera","„Nagraj z Maca” w moich utworach, „Rytm…” nad osią"),
+        Reserved("import","Dodawanie filmów, zdjęć, muzyki, własnego obrazu nieba, tabel LUT i wskazywanie brakujących plików","AI nie ma dostępu do dysku ani do Zdjęć","przycisk plus w bibliotece, „Importuj…”, kafelek Wygląd w zakładce Kolor"),
+        Reserved("projekt","Nowy montaż, otwieranie, zapisywanie, nazwa i pakowanie projektu","Dotyczy plików użytkownika","menu Plik"),
+        Reserved("modele","Pobieranie i usuwanie modeli AI, które działają na komputerze","To pobieranie z internetu","kafelek Głębia i okno usuwania obiektu"),
+        Reserved("wydajnosc","Pliki proxy i płynny podgląd","Zajmują miejsce na dysku, a film się od nich nie zmienia","menu Plik, „Utwórz proxy…” i ustawienia podglądu"),
+        Reserved("listy","Zapis i usuwanie własnych presetów, usuwanie stylów, wersji koloru i zapisanych utworów","To listy użytkownika wspólne dla wszystkich filmów","okno Presety, zakładka Kolor i Moje utwory"),
+        Reserved("blokada","Odblokowanie ścieżki","Blokada chroni to, czego użytkownik nie chce zmieniać","kłódka przy ścieżce"),
+        Reserved("zasady","Zapamiętanie, zmiana i usunięcie zasady","Zasady zapisują się tylko za zgodą. Nową zaproponujesz przez zaproponuj_zasade","zakładka AI, „Zapamiętany styl”")
     ]
     static let types = all.map{$0.type}
     // The description of the field „typ”.
     static let words = all.map{$0.type+": "+$0.text}.joined(separator:" ")
     static let topics = Topic.allCases.map{$0.rawValue}.joined(separator:", ")
     static func told(_ raw:Any?) throws->[String:Any] {
-        guard let t = (raw as? String).flatMap(Topic.init) else {throw Failure.message("Pole dzial: "+topics+".")}
+        if raw as? String==user {
+            return ["dzial":user,"tytul":"Co robi użytkownik","zasady":["Tych rzeczy nie zrobisz. Powiedz użytkownikowi prosto, co i gdzie ma kliknąć, i zaproponuj to, co możesz zrobić obok."],"tylko_uzytkownik":reserved.map{["co":$0.what,"dlaczego":$0.why,"gdzie":$0.place]}]
+        }
+        guard let t = (raw as? String).flatMap(Topic.init) else {throw Failure.message("Pole dzial: "+topics+", "+user+".")}
         return ["dzial":t.rawValue,"tytul":t.title,"zasady":t.rules,"typy_zmian":Dictionary(uniqueKeysWithValues:all.filter{$0.topic==t}.map{($0.type,$0.text)})]
     }
 }

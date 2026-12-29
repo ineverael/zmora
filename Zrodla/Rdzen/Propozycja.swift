@@ -130,7 +130,7 @@ struct TitleEdit {
     var label:String?,element:String?
     var text:String?,from:Double?,to:Double?
     var place:Title.Place?,look:Title.Look?,size:Double?,gold:Bool?,behind:Bool?
-    var spotX:Double?,spotY:Double?,font:String??,move:Title.Move??
+    var spotX:Double?,spotY:Double?,font:String??,move:Title.Move??,soft:Bool?
 }
 // Several library films at once over one clip. Times in seconds of that clip.
 struct Split {
@@ -181,10 +181,13 @@ struct Proposal:Identifiable {
     let names:[String:String]
     // Looks that go to the user's list of styles together with the change.
     let keeps:[Style]
+    // Settings of the export. They belong to the program, not to the project.
+    let delivery:Delivery?
     var shown:[String] {plain.map(English.line)}
     private var plain:[String] {lines.map{l in
         if let r=l.range(of:"styl U[0-9]+",options:.regularExpression),let own=names[String(l[r].dropFirst(5))] {return l.replacingCharacters(in:r,with:"styl „"+own+"”")}
         if let r=l.range(of:"podmiana na film F[0-9]+",options:.regularExpression),let own=names[String(l[r].dropFirst(17))] {return l.replacingCharacters(in:r,with:"podmiana na „"+own+"”")}
+        if let r=l.range(of:"preset [A-Za-z0-9]+",options:.regularExpression),let own=names[String(l[r].dropFirst(7))] {return l.replacingCharacters(in:r,with:"preset „"+own+"”")}
         if l.hasPrefix("Muzyka M"),let end=l.range(of:" • ") {
             return "Muzyka „"+(names[String(l[l.index(l.startIndex,offsetBy:7)..<end.lowerBound])] ?? "")+"”"+String(l[end.lowerBound...])
         }
@@ -263,7 +266,7 @@ struct Proposal:Identifiable {
         var dropped:[Reach.Item]=[]
         for case .drop(let label) in changes {
             let i=try reach.item(label);try whole(i)
-            guard i.kind != .dzwiek else {throw Failure.message("Typ usun_ujecie działa na ujęcia i przebitki. Dźwięk otoczenia usuwa usun_dzwiek, muzykę usuwa użytkownik.")}
+            guard i.kind != .dzwiek else {throw Failure.message("Typ usun_ujecie działa na ujęcia i przebitki. Dźwięk otoczenia usuwa usun_dzwiek, a muzykę i odłączony dźwięk usun_muzyke.")}
             guard reach.layer(i)?.pane==nil else {throw Failure.message("Element \(i.label) to pole podziału ekranu. Cały podział usuwa usun_podzial.")}
             guard !dropped.contains(where:{$0.id==i.id}) else {throw Failure.message("Element \(i.label) jest usuwany dwa razy.")}
             guard !changes.contains(where:{$0.about.contains{$0.lowercased()==i.label.lowercased()}}) else {throw Failure.message("Element \(i.label) jest w tej propozycji usuwany i zmieniany.")}
@@ -283,7 +286,7 @@ struct Proposal:Identifiable {
             switch c {
             case .format,.unsplit,.rate,.smooth,.drop:break
             case .more(let x):
-                if x.late {continue}
+                if x.late || x.last {continue}
                 if case .style(_,let e)=x,let l=e.label,let s=e.style {known[l]=s.name}
                 lines+=try x.apply(&n,reach,timed:timed,keeps:&keeps)
             case .track(let label,let t,let frame,let spot,let masks):
@@ -336,7 +339,7 @@ struct Proposal:Identifiable {
                     guard e.from==nil,e.to==nil else {throw Failure.message("Zmiana czasu napisu potrzebuje pola element.")}
                     who+=" • „"+String(t.line.prefix(60))+"”"
                 } else {throw Failure.message("Nowy napis potrzebuje pola element.")}
-                if let v=e.place {t.place=v;t.spotX=nil;t.spotY=nil};if let v=e.look {t.look=v};if let v=e.size {t.size=v};if let v=e.gold {t.gold=v};if let v=e.behind {t.behind=v}
+                if let v=e.place {t.place=v;t.spotX=nil;t.spotY=nil};if let v=e.look {t.look=v};if let v=e.size {t.size=v};if let v=e.gold {t.gold=v};if let v=e.soft {t.soft=v};if let v=e.behind {t.behind=v}
                 if let x=e.spotX,let y=e.spotY {t.spotX=x;t.spotY=y};if let v=e.font {t.font=v};if let v=e.move {t.move=v}
                 guard t.valid else {throw Failure.message("Pole tekst: od 1 do \(Title.most) znaków.")}
                 if let k=n.titles.firstIndex(where:{$0.id==t.id}) {if n.titles[k]==t {continue};n.titles[k]=t} else {n.titles.append(t)}
@@ -455,7 +458,7 @@ struct Proposal:Identifiable {
                 lines.append(who+" • dźwięk „"+s.sound.title+"” ("+s.sound.author+", CC0), "+short(parts[0].at)+"–"+short(parts[parts.count-1].at+tail)+(s.skip>0 ? ", od "+short(s.skip)+" nagrania":"")+", \(Int((s.volume*100).rounded()))%"+tempo)
             case .silence(let label):
                 let i=try reach.item(label);try whole(i)
-                guard let l=reach.layer(i),i.kind == .dzwiek,p.sort(l) == .otoczenie else {throw Failure.message("Usunąć można tylko dodany dźwięk otoczenia. Muzykę i dźwięk ujęcia usuwa użytkownik.")}
+                guard let l=reach.layer(i),i.kind == .dzwiek,p.sort(l) == .otoczenie else {throw Failure.message("Typ usun_dzwiek usuwa tylko dodany dźwięk otoczenia. Muzykę i odłączony dźwięk ujęcia usuwa usun_muzyke.")}
                 guard gone.insert(i.label).inserted else {throw Failure.message("Dźwięk \(i.label) jest usuwany dwa razy.")}
                 n.layers.removeAll{$0.id==l.id};lines.append(name(i)+" • usunięcie dźwięku")
             case .tempo(let label,let t):
@@ -621,7 +624,10 @@ struct Proposal:Identifiable {
             if p.layers.contains(where:{$0.kind == .audio && $0.anchor==nil}) {lines.append("Muzyka zostaje w swoim miejscu na osi")}
             if p.layers.contains(where:{$0.kind == .video && $0.anchor==nil && $0.at>early}) {lines.append("Przebitka bez ujęcia pod spodem zostaje w swoim miejscu na osi")}
         }
+        if changes.contains(where:{if case .more(.preset)=$0 {return true};return false}) {guard changes.count==1 else {throw Failure.message("Preset układa cały film od nowa, więc musi być jedyną zmianą w propozycji. Resztę zaproponuj po jego przyjęciu.")}}
+        guard changes.filter({if case .more(.delivery)=$0 {return true};return false}).count<2 else {throw Failure.message("Podaj jedną zmianę ustawienia_eksportu.")}
         for case .more(let x) in changes where x.late {
+            known.merge(x.names){_,b in b}
             if case .replace(_,let film,_)=x {let f=try reach.film(film);known[f.label]=f.clip.name}
             lines+=try x.apply(&n,reach,timed:timed,keeps:&keeps)
         }
@@ -641,6 +647,7 @@ struct Proposal:Identifiable {
             n.layers[k].clip.fadeOut=t.fadeOut ?? (cut ? min(1.5,(n.length-t.at)/4):0)
             lines.append("Muzyka "+f.label+" • od "+short(a)+" utworu, na osi od "+short(t.at)+", \(Int((t.volume*100).rounded()))%"+(t.instead.map{", zamiast "+$0.uppercased()} ?? ""))
         }
+        for case .more(let x) in changes where x.last {lines+=try x.apply(&n,reach,timed:timed,keeps:&keeps)}
         if !gaps.isEmpty {
             if n.clips.isEmpty {lines.append("Oś będzie pusta")}
             else {for l in n.layers where p.layers.contains(where:{$0.id==l.id}) && p.visible(l) != nil && n.visible(l)==nil {lines.append((l.kind == .video ? "Przebitka ":"Dźwięk ")+(p.numbers[l.id] ?? "")+" • wypadnie za koniec filmu")}}
@@ -648,7 +655,8 @@ struct Proposal:Identifiable {
         guard gone.isDisjoint(with:heard),gone.isDisjoint(with:paced) else {throw Failure.message("Ten sam dźwięk jest w tej propozycji usuwany i zmieniany.")}
         names=Dictionary((added.map{$0.0}+tunes.map{$0.0}+filmed).map{($0.label,$0.clip.name)},uniquingKeysWith:{a,_ in a}).merging(known){a,_ in a}
         self.keeps=keeps;n.tidyTeams();n.tidyWays()
-        guard n != p || !keeps.isEmpty else {throw Failure.message("Te ustawienia już obowiązują. Nie ma czego zmieniać.")}
+        delivery=changes.compactMap{c->Delivery? in if case .more(.delivery(let e))=c {return e.to};return nil}.last
+        guard n != p || !keeps.isEmpty || delivery != nil else {throw Failure.message("Te ustawienia już obowiązują. Nie ma czego zmieniać.")}
         guard !n.breaks(p) else {throw Failure.message("Ta propozycja zmienia coś na zablokowanej ścieżce. Pomiń te elementy albo poproś użytkownika, żeby kliknął kłódkę przy ścieżce.")}
         try n.validate()
         base=p;result=n;self.lines=lines;self.changes=changes;self.reach=reach

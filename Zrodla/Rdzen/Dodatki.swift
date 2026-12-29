@@ -36,8 +36,22 @@ enum Extra {
     case untrick([String],Trick.Kind?)
     // Matching and groups of colour. Their work is in WspolneAI.swift.
     case shared(SharedEdit)
+    // Laying out the film. Their work is in DodatkiMontazu.swift.
+    case preset(Served)
+    case group(GroupEdit)
+    case subtitles([(from:Double,to:Double,text:String)])
+    case order([String])
+    case cut(String,[Double])
+    case edges(String,Double,Double)
+    case unsound(String)
+    case detach(String)
+    case copy(String)
+    case unmark(String,String?)
+    case delivery(DeliveryEdit)
     // These change what lies in a place, so they go after everything that speaks of the old one.
-    var late:Bool {switch self {case .swap,.replace,.row,.turn,.lock,.roll,.fragment,.song,.sound:return true;default:return false}}
+    var late:Bool {switch self {case .swap,.replace,.row,.turn,.lock,.roll,.fragment,.song,.sound,.preset,.group,.order,.cut,.edges,.unsound,.detach,.copy,.unmark,.delivery:return true;default:return false}}
+    // Moments of the finished timeline, so it has to be finished first.
+    var last:Bool {if case .subtitles = self {return true};return false}
     var about:[String] {
         switch self {
         case .style(let l,_):return l ?? []
@@ -48,7 +62,11 @@ enum Extra {
         case .sky(let l,_):return l
         case .shared(let e):return e.about
         case .bars(let e):return [e.element,e.over].compactMap{$0}
-        case .metro,.unbars,.fragment,.sound:return []
+        case .group(let e):return [e.element,e.after].compactMap{$0}.filter{$0.lowercased() != GroupEdit.start}
+        case .order(let l):return l
+        case .cut(let l,_),.edges(let l,_,_),.unsound(let l),.detach(let l),.copy(let l):return [l]
+        case .unmark(_,let l):return l.map{[$0]} ?? []
+        case .metro,.unbars,.fragment,.sound,.preset,.subtitles,.delivery:return []
         }
     }
 }
@@ -118,12 +136,12 @@ extension Style {
     }
 }
 extension Extra {
-    static let types = ["styl","zapisz_styl","stabilizacja","wiatr","wyrownaj_jasnosc","podmien_niebo","sciszanie","tylko_do_montazu","zamien","podmien","zapisz_wersje","wersja_koloru","metronom","pasy","usun_pasy","usun_obiekt","cofnij_usuniecie","dzwiek_z_bazy"]+trackTypes+trickTypes+sharedTypes
+    static let types = ["styl","zapisz_styl","stabilizacja","wiatr","wyrownaj_jasnosc","podmien_niebo","sciszanie","tylko_do_montazu","zamien","podmien","zapisz_wersje","wersja_koloru","metronom","pasy","usun_pasy","usun_obiekt","cofnij_usuniecie","dzwiek_z_bazy"]+trackTypes+trickTypes+sharedTypes+cookTypes
     static var schema:[String:Any] {
         return ["chwile":["type":"array","minItems":1,"maxItems":40,"items":["type":"number","minimum":0],"description":"tylko dla dzwiek_z_bazy: sekundy osi"],"pasy":["type":"string","description":"np. B1, istniejące pasy"],"przebitka":["type":"string","description":"np. P1, tylko dla pasy"],"wysokosc":["description":"tylko dla pasy: część wysokości na jeden pas od 0.03 do 0.3 albo „kinowe”"],"wsuwanie":["type":"number","minimum":0,"maximum":3,"description":"tylko dla pasy, sekundy, domyślnie 0.7"],"wysuwanie":["type":"number","minimum":0,"maximum":3],
             "caly_film":["type":"boolean","description":"dla styl i dopasuj_kolor, zamiast elementy"],"sila":["type":"number","minimum":0,"maximum":1,"description":"dla styl, stabilizacja, wiatr, sciszanie i efekt"],
             "efekty":effects,"z":["type":"string","description":"tylko dla zamien: drugie ujęcie"],"numer":["type":"integer","minimum":1,"description":"dla wersja_koloru i cofnij_usuniecie"],"proba":["type":"string","description":"tylko dla usun_obiekt, np. W1"],
-            "tempo_bpm":["type":"number","minimum":40,"maximum":240],"pierwszy_s":["type":"number","minimum":0,"description":"chwila pierwszego mocnego uderzenia na osi"],"takt":["type":"integer","minimum":1,"maximum":12]].merging(trackSchema){a,_ in a}.merging(trickSchema){a,_ in a}.merging(sharedSchema){a,_ in a}.merging(SteadyEdit.schema){a,_ in a}.merging(SkyEdit.schema){a,_ in a}
+            "tempo_bpm":["type":"number","minimum":40,"maximum":240],"pierwszy_s":["type":"number","minimum":0,"description":"chwila pierwszego mocnego uderzenia na osi"],"takt":["type":"integer","minimum":1,"maximum":12]].merging(trackSchema){a,_ in a}.merging(trickSchema){a,_ in a}.merging(sharedSchema){a,_ in a}.merging(SteadyEdit.schema){a,_ in a}.merging(SkyEdit.schema){a,_ in a}.merging(cookSchema){a,_ in a}
     }
     static var effects:[String:Any] {
         ["type":"object","description":"efekty stylu, 0 wyłącza","properties":Dictionary(uniqueKeysWithValues:Effects.all.map{($0.word,["type":"number","minimum":0,"maximum":1,"description":$0.title] as [String:Any])}),"additionalProperties":false]
@@ -133,6 +151,7 @@ extension Extra {
         guard types.contains(kind),!sharedTypes.contains(kind) else {return nil}
         if let x = try readTrack(kind,c) {return x}
         if let x = try readTrick(kind,c) {return x}
+        if let x = try readCook(kind,c) {return x}
         func only(_ keys:String...) throws {guard c.keys.allSatisfy((keys+["typ"]).contains) else {throw Failure.message("Zmiana „\(kind)” ma pola: "+keys.joined(separator:", "))}}
         func word(_ k:String) throws->String {guard let v = c[k] as? String,!v.isEmpty else {throw Failure.message("Zmiana „\(kind)” potrzebuje pola \(k).")};return v}
         func part() throws->Double {try Assistant.number(c["sila"],"sila",0...1)}
@@ -301,6 +320,7 @@ extension Extra {
         case .place,.row,.turn,.lock,.curve,.slide,.roll,.fragment,.song:return try applyTrack(&n,reach,timed:timed)
         case .trick,.untrick:return try applyTrick(&n,reach)
         case .shared(let e):return try e.apply(&n,reach)
+        case .preset,.group,.subtitles,.order,.cut,.edges,.unsound,.detach,.copy,.unmark,.delivery:return try applyCook(&n,reach,timed:timed)
         case .bars(let e):return try e.apply(&n,reach)
         case .unbars(let label):
             var m = reach.project;m.bars = n.bars;n.bars.remove(at:try BarsEdit.find(label,reach,m));return ["Pasy "+label.uppercased()+" • usunięcie"]

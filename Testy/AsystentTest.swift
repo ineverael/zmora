@@ -170,7 +170,7 @@ private func bad(_ r:[String:Any])->Bool {r["isError"] as? Bool==true}
     await refused("usuwane i zamieniane",[["typ":"zamien","element":"1","z":"2"],drop("2")],"usuwany i zmieniany")
     await refused("napis w usuwanym",[drop("2"),["typ":"napis","element":"2","tekst":"Las","od":0,"do":1]],"usuwany i zmieniany")
     await refused("dwa razy",[drop("2"),drop("2")],"dwa razy");await refused("nie ma takiego",[drop("9")],"Nie ma elementu");await refused("zbędne pola",[["typ":"usun_ujecie","element":"2","od":0,"do":1]],"ma pola")
-    w.project=full;await refused("muzyka",[drop("D1")],"usuwa użytkownik");w.project=p
+    w.project=full;await refused("muzyka",[drop("D1")],"usun_muzyke");w.project=p
     w.range=0..<3;await refused("częściowo w zakresie",[drop("2")],"wystaje poza wybrany zakres");q=await take([drop("1")]);check(q.result.clips.count==2,"całe w zakresie");w.range=nil
     print("OK • usuwanie całych ujęć i przebitek, z tym, co do nich należy")
 }

@@ -169,6 +169,8 @@ extension Studio {
     }
     func showExport() {guard ready,!busy else {return};sourceViewer.dismiss();pause()
         // The montage was set for a size, so the export begins with it.
+        // Settings from a proposal the user has just accepted stay as they were accepted.
+        if deliveryKept {deliveryKept=false;showingExport=true;return}
         let even=delivery.even
         if delivery.preset == .film && project.four {delivery=Delivery(.four)} else if delivery.preset == .four && !project.four {delivery=Delivery(.film)}
         delivery.even=even

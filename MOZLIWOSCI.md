@@ -124,12 +124,19 @@ na Twoim abonamencie Claude lub ChatGPT albo na własnym płatnym kluczu API.
 - „Daj pasy kinowe na przebitkę”.
 - „Połóż ujęcie 4 małe w rogu nad ujęciem 2”.
 - „Dopasuj muzykę do długości filmu”.
+- „Ułóż z tych filmów rolkę presetem FPV do tej muzyki”.
+- „Zrób z tych zdjęć siatkę za ujęciem 2”.
+- „Daj ujęcie 5 na początek”.
+- „Dodaj te napisy SRT”.
+- „Usuń muzykę z osi”.
+- „Przygotuj eksport na Instagram”.
 
 **Zasady:**
 - Nic się nie zmienia, dopóki nie klikniesz „Zastosuj”. Jedno ⌘Z cofa całą propozycję.
 - Klatki filmu widzi tylko za Twoją zgodą. Wtedy trafiają do firmy, która prowadzi asystenta.
 - Bez zgody dostaje pomiary, układ osi, treść napisów i nazwy znaczników, bez samego obrazu.
-- Nie eksportuje filmu, nie kasuje plików i nie widzi niezaznaczonych filmów z biblioteki.
+- Przygotuje ustawienia eksportu, ale eksport zaczynasz Ty. Nie kasuje plików i nie widzi niezaznaczonych filmów z biblioteki.
+- Gdy czegoś nie może zrobić, powie dlaczego i gdzie w programie zrobisz to sam.
 - Zablokowanej ścieżki nie zmieni i nie odblokuje.
 - Nie słyszy dźwięku jak człowiek. Mierzy głośność i rytm.
 - Oś pokazuje kolorem, co propozycja doda, zmieni i usunie. Możesz przyjąć tylko część.

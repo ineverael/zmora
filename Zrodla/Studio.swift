@@ -74,6 +74,7 @@ import Metal
     var tunes:Tunes {let home=recovery.deletingLastPathComponent();return Tunes(folder:home.appendingPathComponent("Utwory"),loans:home.appendingPathComponent("Muzyka"))}
     @Published var showingStorage = false
     @Published var exporting:Double?
+    var deliveryKept=false
     @Published var delivery = Studio.savedDelivery() {didSet{UserDefaults.standard.set(try? JSONEncoder().encode(delivery),forKey:"delivery")}}
     @Published var exportToPhotos = UserDefaults.standard.bool(forKey:"exportToPhotos") {didSet{UserDefaults.standard.set(exportToPhotos,forKey:"exportToPhotos")}}
     @Published var exportGuide = UserDefaults.standard.bool(forKey:"exportGuide") {didSet{UserDefaults.standard.set(exportGuide,forKey:"exportGuide")}}

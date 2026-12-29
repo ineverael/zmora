@@ -3,7 +3,7 @@ import Foundation
 // A proposal in parts, so the user can take its cuts and leave its colour.
 extension Change {
     enum Part:String,CaseIterable {
-        case shots,cuts,colour,effects,frame,sound,text
+        case shots,cuts,colour,effects,frame,sound,text,export
         var title:String {
             switch self {
             case .shots:return tr("Dodane i zamienione ujęcia")
@@ -13,6 +13,7 @@ extension Change {
             case .frame:return tr("Kadr i format")
             case .sound:return tr("Dźwięk i muzyka")
             case .text:return tr("Napisy, przejścia i pasy")
+            case .export:return tr("Ustawienia eksportu")
             }
         }
     }
@@ -33,6 +34,11 @@ extension Change {
             case .curve,.slide,.roll:return .cuts
             case .bars,.unbars:return .text
             case .trick,.untrick:return .effects
+            case .preset,.group,.copy:return .shots
+            case .order,.cut,.edges:return .cuts
+            case .unsound,.detach:return .sound
+            case .subtitles,.unmark:return .text
+            case .delivery:return .export
             }
         }
     }

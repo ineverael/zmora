@@ -72,8 +72,8 @@ func testLanguage(_ dir:URL) throws {
 
     // Lines of a proposal: each piece of text they are made of.
     var lines = Set<String>()
-    for (f,s) in files where ["Propozycja.swift","Dodatki.swift","Pasy.swift","Roznice.swift","WspolneAI.swift","GrupyKoloru.swift"].contains(f) {
-        for row in s.components(separatedBy:"\n") where !row.contains("Failure.message") && ["lines.append","d.append","w.append","what.append","return [","who","d=[","static let faint","\"smuga","add(.","pinned("].contains(where:row.contains) {
+    for (f,s) in files where ["Propozycja.swift","Dodatki.swift","Pasy.swift","Roznice.swift","WspolneAI.swift","GrupyKoloru.swift","DodatkiMontazu.swift"].contains(f) {
+        for row in s.components(separatedBy:"\n") where !row.contains("Failure.message") && ["lines.append","d.append","w.append","what.append","return [","who","d=[","static let faint","\"smuga","add(.","pinned(","lines = [","parts.append","main = ","line:\"","after = "].contains(where:row.contains) {
             for l in literals(Array(row)) where !l.text.hasPrefix("tylko dla pasy") && !l.text.hasPrefix("np. ") {lines.insert(l.text.replacingOccurrences(of:"{}",with:"1"))}
         }
     }
