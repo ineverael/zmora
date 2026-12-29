@@ -32,6 +32,25 @@ import Metal
         func named(_ p:Project)->Project {var n=p;if p.name==old {n.name=new};return n}
         project.name=new;undo=undo.map(named);redo=redo.map(named);saveBackup()
     }
+    // Going back may reach a project opened before. Every step knows which one it belongs to, so a note never lands in another project.
+    private var page=UUID(),undoPages:[UUID]=[],redoPages:[UUID]=[]
+    // What the user is writing in the note right now.
+    var noteDraft:String?
+    // Like the name: steps of the same montage take the new memory too, so undo never brings an old note back.
+    func remember(_ f:(inout Project)->Void) {
+        var p=project;f(&p);let new=p.memory
+        guard new != project.memory else {return}
+        for i in undo.indices where i<undoPages.count && undoPages[i]==page {undo[i].memory=new}
+        for i in redo.indices where i<redoPages.count && redoPages[i]==page {redo[i].memory=new}
+        project.memory=new;saveBackup()
+    }
+    func keepNote() {
+        guard let t=noteDraft else {return}
+        noteDraft=nil
+        if t.count<=Memory.length {remember{$0.write(note:t)}} else {noteDraft=t}
+    }
+    // From here on it is another project.
+    private func turnPage() {page=UUID();noteDraft=nil;assistant.leave()}
     @Published var undo:[Project] = []
     @Published var redo:[Project] = []
     // Selected overlay or sound. Nothing selected means the clip under index.
@@ -316,7 +335,7 @@ import Metal
         if matched != nil {matched=nil}
         if !free,p.breaks(project) {draft=nil;draftFraming=nil;draftPlacing=nil;movie?.grades.set(project);redraw();alert=Project.shut;return}
         writing=nil
-        undo = Array((undo+[project]).suffix(60));redo.removeAll()
+        undo = Array((undo+[project]).suffix(60));redo.removeAll();undoPages=Array((undoPages+[page]).suffix(60));redoPages=[]
         rebuild(p,at:i,seek:t)
     }
     func history(_ forward:Bool) {
@@ -324,8 +343,10 @@ import Metal
         // While a shape is drawn, a step back takes its last point.
         if !forward,let q=sketching {if q.points.isEmpty {sketching=nil} else {sketching!.points.removeLast()};return}
         writing=nil
-        if forward,let next = redo.popLast(){undo.append(project);rebuild(next,at:index,seek:position)}
-        else if !forward,let previous = undo.popLast(){redo.append(project);rebuild(previous,at:index,seek:position)}
+        keepNote();let was=page
+        if forward,let next = redo.popLast(){undo.append(project);undoPages.append(page);page=redoPages.popLast() ?? page;rebuild(next,at:index,seek:position)}
+        else if !forward,let previous = undo.popLast(){redo.append(project);redoPages.append(page);page=undoPages.popLast() ?? page;rebuild(previous,at:index,seek:position)}
+        if page != was {assistant.leave()}
     }
     func rebuild(_ p:Project,at i:Int,seek t:Double,force:Bool=false) {
         // A finished steadied file fits only its own settings.
@@ -584,13 +605,14 @@ import Metal
                 try? self.storage.remember(u,p)
                 self.keepCopy()
                 self.sourceViewer.dismiss()
-                self.update(p,at:0,seek:0,free:true)
+                self.update(p,at:0,seek:0,free:true);self.turnPage()
                 if !self.busy && !self.ready {self.rebuild(p,at:0,seek:0)}
             } catch {self.alert=error.localizedDescription}
         }
     }
     // Forced copy before the whole montage is replaced.
     func keepCopy(){
+        keepNote()
         do {try backups.store(project,force:true)} catch {alert=tr("Nie zapisano kopii. ")+error.localizedDescription}
     }
     func newProject(_ name:String=""){newProject(ProjectSetup(name:name,suit:false))}
@@ -601,7 +623,7 @@ import Metal
         beatsOn=false;picked=[]
         var p=Project(name:text.isEmpty ? nil:text)
         if c.suit {p.suit=true} else {p.format=c.format;p.fps=c.fps;p.four=c.four}
-        update(p,at:0,seek:0,free:true)
+        update(p,at:0,seek:0,free:true);turnPage()
     }
     // Copies never change, so each name is read once.
     private static var names:[URL:String]=[:]
@@ -617,7 +639,7 @@ import Metal
         do {
             // A copy is not the file. The next save asks where to go.
             var p=try Project.open(url).sounded();p.home=nil
-            keepCopy();sourceViewer.dismiss();update(p,at:0,seek:0,free:true)
+            keepCopy();sourceViewer.dismiss();update(p,at:0,seek:0,free:true);turnPage()
         } catch {alert=error.localizedDescription}
     }
     func retry(){

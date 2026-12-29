@@ -20,6 +20,9 @@ struct Past:Codable,Equatable,Identifiable {
     var lines:[String]
     var was:Project             // without the library, its own history and tracks still known to the montage
     var tinted:[UUID]           // clips whose colour it changed
+    var said:[String]?          // the first lines as the assistant wrote them, without names of files
+    var left:[String]?          // parts the user did not want
+    static let words = 6
 }
 extension Clip {
     // Tracks kept somewhere else, for shapes that still need them.
@@ -105,13 +108,17 @@ extension Project {
     }
     var extras:Bool {
         layers.allSatisfy{(0...500).contains($0.row ?? 0) && (0...1).contains($0.duck) && ($0.kind == .audio || (!$0.guide && $0.duck==0))} && past.count<=Past.most && taps.count<=Tap.most && taps.allSatisfy{$0.t.isFinite && $0.t>=0}
-            && (metro?.valid ?? true) && (chosen?.valid ?? true) && past.allSatisfy{$0.was.past.isEmpty && (try? $0.was.validate()) != nil}
+            && (metro?.valid ?? true) && (chosen?.valid ?? true) && (memory?.valid ?? true) && past.allSatisfy{$0.was.past.isEmpty && (try? $0.was.validate()) != nil}
     }
-    static func remembering(_ p:Proposal)->Project {remembering(p.title,p.shown,p.base,p.result)}
+    static func remembering(_ p:Proposal,without left:[Change.Part] = [])->Project {
+        var n = remembering(p.title,p.shown,p.base,p.result);let k = n.past.count-1
+        n.past[k].said = Array(p.lines.prefix(Past.words));n.past[k].left = left.isEmpty ? nil:left.map{$0.rawValue}
+        return n
+    }
     // The montage after a proposal, with a note of how it was before.
     static func remembering(_ title:String,_ lines:[String],_ before:Project,_ after:Project,now:Date = Date())->Project {
         var n = after,was = before
-        was.past = [];was.sources = nil;was.music = [];was.name = nil;was.taps = [];was.metro = nil;was.chosen = nil;was.home = nil;was.version = 1
+        was.past = [];was.sources = nil;was.music = [];was.name = nil;was.taps = [];was.metro = nil;was.chosen = nil;was.home = nil;was.memory = nil;was.version = 1
         let after = Dictionary((n.clips+n.layers.map{$0.clip}).map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
         let tinted = (was.clips+was.layers.map{$0.clip}).filter{c in after[c.id].map{$0.tint != c.tint || $0.worn != c.worn || n.regrouped($0,since:before)} ?? false}.map{$0.id}
         // Tracks are long. One that the montage still has is not written twice.

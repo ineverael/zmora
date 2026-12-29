@@ -16,6 +16,7 @@ extension Studio {
         store(u)
     }
     func store(_ u:URL) {
+        keepNote()
         do {
             var p=project;p.name=u.deletingPathExtension().lastPathComponent;p.home=u.path
             try p.save(u);settle(u,p.name);try? storage.remember(u,p)

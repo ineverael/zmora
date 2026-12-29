@@ -19,12 +19,15 @@ struct Reach {
     let films:[Film]
     let tunes:[Film]      // music from the library, M1…
     let project:Project
+    let memory:Memory?
     let range:Range<Double>?
     let items:[Item]
     let revision:String
     init(_ p:Project,_ range:Range<Double>?,shared:Set<String>=[]) {
         films=p.library.enumerated().filter{shared.contains($0.element.path)}.map{Film(label:"F\($0.offset+1)",clip:$0.element)}
         tunes=p.music.enumerated().filter{shared.contains($0.element.path)}.map{Film(label:"M\($0.offset+1)",clip:$0.element)}
+        // The note lies beside the montage, so writing in it does not make a waiting proposal old.
+        memory=p.memory;let p=p.apart
         project=p;self.range=range
         let low=range?.lowerBound ?? 0,high=range?.upperBound ?? p.length
         var list:[Item]=[]

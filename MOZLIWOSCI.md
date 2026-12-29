@@ -141,6 +141,8 @@ na Twoim abonamencie Claude lub ChatGPT albo na własnym płatnym kluczu API.
 - Nie słyszy dźwięku jak człowiek. Mierzy głośność i rytm.
 - Oś pokazuje kolorem, co propozycja doda, zmieni i usunie. Możesz przyjąć tylko część.
 - Zapamiętany styl: stałe zasady dla każdego filmu. Asystent może zaproponować nową, zapisuje się po Twojej zgodzie.
+- 🆕 Pamięć projektu: gdy wrócisz do filmu, asystent wie, które propozycje przyjęto i odrzucono oraz co zmieniono od jego ostatniego odczytu.
+- 🆕 „Notatka projektu”: piszesz, o czym jest film. Asystent może zaproponować wpis, a zapisuje go tylko Twoja zgoda. Notatkę dostaje firma, której AI używasz, i zapisuje się ona w pliku projektu.
 - Mikrofon przy czacie: mówisz, a tekst wpisuje się w pole wiadomości. Zmora sama go nie wysyła.
 - Historia zmian AI pozwala przywrócić wcześniejszy kolor bez utraty późniejszych cięć.
 

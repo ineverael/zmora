@@ -61,6 +61,7 @@ modele: Dorysowywanie przez AI… | Pobierz model | Przenieś model do Kosza
 wydajnosc: Renderuj do płynnego podglądu | Rozpocznij | Utwórz proxy… | Wstrzymaj | Wznów
 listy: Usuń tę wersję | Usuń z listy… | Usuń… | Zapisz jako preset | Zapisz montaż jako preset… | Zapisz w moich utworach
 zasady: Usuń zasadę | Zapamiętaj
+notatka: Dopisz | Usuń notatkę | Zapomnij odrzucone
 kolor: Brak | Dodaj punkt | Usuń punkt | Dokładne jasności | Gotowe krzywe | Kopiuj | Wklej | Pipeta bieli | Tabela | Użyj \(p.title) | Dobierz | Wszędzie | Zeruj | Zmiana koloru w ujęciu | Przesuń niżej | Przesuń wyżej | Zwykła kolejność | Dodaj miejsce | Skóra | Pipeta | Odwróć całość | Odwróć kształt | Usuń kształt | Usuń miejsce razem z jego korekcją | Zmień nazwę miejsca | Cofnij punkt | Obrysuj od nowa | Popraw od tego miejsca | Tylko przesuń | Wszędzie prosto | Wszędzie łuki | Wyczyść
 zapisz_wersje: Zapisz wersję…
 wyrownaj_jasnosc: Wyrównaj skaczącą jasność

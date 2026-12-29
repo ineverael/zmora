@@ -195,6 +195,7 @@ struct Project:Codable,Equatable {
     var chosen:Fragment?    // only this much goes to the finished film
     var picks:[Pick] = []
     var teams:[Team] = []   // corrections shared by several clips
+    var memory:Memory?      // the note of the user and refused proposals, for the assistant
     var library:[Clip] {
         if let sources {return sources}
         var paths=Set<String>()
@@ -302,7 +303,7 @@ struct Project:Codable,Equatable {
         let files = sources ?? []
         let all = clips+files+music+layers.map{$0.clip}
         let ids = Set(clips.map{$0.id})
-        guard (1...24).contains(version),all.allSatisfy({$0.tricksValid}),Project.rates.contains(fps),all.allSatisfy({($0.trail?.valid ?? true) && $0.waysValid}),all.allSatisfy({$0.erased.count<=Erase.most && Set($0.erased.map{$0.id}).count==$0.erased.count && $0.erased.allSatisfy{$0.valid}}), Set(music.map{$0.path}).count==music.count, name?.count ?? 0<=120, Set(files.map{$0.id}).count==files.count,
+        guard (1...25).contains(version),all.allSatisfy({$0.tricksValid}),Project.rates.contains(fps),all.allSatisfy({($0.trail?.valid ?? true) && $0.waysValid}),all.allSatisfy({$0.erased.count<=Erase.most && Set($0.erased.map{$0.id}).count==$0.erased.count && $0.erased.allSatisfy{$0.valid}}), Set(music.map{$0.path}).count==music.count, name?.count ?? 0<=120, Set(files.map{$0.id}).count==files.count,
             Set(files.map{$0.path}).count==files.count, length < 360000, ids.count == clips.count,
             Set(layers.map{$0.id}).count==layers.count,
             layers.allSatisfy({$0.at.isFinite && abs($0.at)<360000 && ($0.anchor.map(ids.contains) ?? true) && ($0.pane.map{$0.valid} ?? true)}),
@@ -367,6 +368,8 @@ struct Project:Codable,Equatable {
         if free {p.version=23}
         // Places found by clicks, sky and distance.
         if charted {p.version=24}
+        // The note and refused proposals.
+        if remembers {p.version=25}
         return p
     }
     func save(_ url:URL)throws {
@@ -385,7 +388,7 @@ struct Project:Codable,Equatable {
             func bare(_ c:Clip)->Clip {var b=c.calm;b.blend=c.blend;b.grade=Grade();if c.quieted {b.grade.quiet=1};if c.grade.exact==true {b.grade.exact=true};b.gradeEnd=nil;b.shades=nil;b.even=false;b.frames=[:];b.trail=nil;b.trails=nil;b.frameFollows=false;b.spotFollows=false;b.ends=[:];b.steady=0;b.gyro=nil;b.looks=[];b.worn=nil;b.team=nil;b.sky=nil;b.spots=c.spots.mapValues{_ in Placing(turn:1)};b.tricks=c.echo>0 ? [Trick(.echo,1)]:[];return b}
             for i in n.clips.indices {n.clips[i]=bare(n.clips[i])}
             for i in n.layers.indices {n.layers[i].clip=bare(n.layers[i].clip);n.layers[i].guide=false;n.layers[i].row=nil;n.layers[i].locked=false}
-            n.main.locked=false;n.chosen=nil;n.picks=[];n.teams=[]
+            n.main.locked=false;n.chosen=nil;n.picks=[];n.teams=[];n.memory=nil
             return n
         }
         return bare(self)==bare(o)
@@ -444,7 +447,7 @@ extension Project {
                   music:try c.decodeIfPresent([Clip].self,forKey:.music) ?? [],name:try c.decodeIfPresent(String.self,forKey:.name),
                   titles:try c.decodeIfPresent([Title].self,forKey:.titles) ?? [],marks:try c.decodeIfPresent([Marker].self,forKey:.marks) ?? [],fps:try c.decodeIfPresent(Int.self,forKey:.fps) ?? 30,
                   four:try c.decodeIfPresent(Bool.self,forKey:.four) ?? false,suit:try c.decodeIfPresent(Bool.self,forKey:.suit) ?? false,past:try c.decodeIfPresent([Past].self,forKey:.past) ?? [],
-                  taps:try c.decodeIfPresent([Tap].self,forKey:.taps) ?? [],metro:try c.decodeIfPresent(Metro.self,forKey:.metro),home:try c.decodeIfPresent(String.self,forKey:.home),bars:try c.decodeIfPresent([Bars].self,forKey:.bars) ?? [],main:try c.decodeIfPresent(MainTrack.self,forKey:.main) ?? MainTrack(),chosen:try c.decodeIfPresent(Fragment.self,forKey:.chosen),picks:(try? c.decodeIfPresent([Pick].self,forKey:.picks)) ?? [],teams:try c.decodeIfPresent([Team].self,forKey:.teams) ?? [])
+                  taps:try c.decodeIfPresent([Tap].self,forKey:.taps) ?? [],metro:try c.decodeIfPresent(Metro.self,forKey:.metro),home:try c.decodeIfPresent(String.self,forKey:.home),bars:try c.decodeIfPresent([Bars].self,forKey:.bars) ?? [],main:try c.decodeIfPresent(MainTrack.self,forKey:.main) ?? MainTrack(),chosen:try c.decodeIfPresent(Fragment.self,forKey:.chosen),picks:(try? c.decodeIfPresent([Pick].self,forKey:.picks)) ?? [],teams:try c.decodeIfPresent([Team].self,forKey:.teams) ?? [],memory:try c.decodeIfPresent(Memory.self,forKey:.memory))
     }
 }
 enum Cut {case first,last,split}

@@ -235,6 +235,7 @@ enum Lab {
                 case "mozliwosci":try await testSkills(dir)
                 case "aimontaz":try await testLayoutAI(dir)
                 case "pamiec":try await testHabits(dir)
+                case "pamiecprojektu":try await testProjectMemory(dir)
                 case "obraz":try await testStill(dir)
                 case "dodatki":try await testExtras(dir)
                 default:print("Nieznana grupa "+name);exit(1)

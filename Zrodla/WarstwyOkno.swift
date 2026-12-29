@@ -45,7 +45,7 @@ extension Studio {
             var p=before;let here=slot
             for i in p.clips.indices where p.clips[i].id==id {p.clips[i].spots[here.key]=Placing()}
             for i in p.layers.indices where p.layers[i].clip.id==id {p.layers[i].clip.spots[here.key]=Placing()}
-            guard let m=try? await Movie.make(p,proxies:map,preview:true,cpu:cpu,smooth:SmoothStore(folder:proxies.folder)),project==before,ready,!busy else {return}
+            guard let m=try? await Movie.make(p,proxies:map,preview:true,cpu:cpu,smooth:SmoothStore(folder:proxies.folder)),project.apart==before.apart,ready,!busy else {return}
             m.grades.compare=compare
             if let v=draftPlacing,let c=target {m.grades.set(with(v,c,project))} else {m.grades.set(project)}
             show(movie:m)

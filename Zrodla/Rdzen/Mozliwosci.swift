@@ -225,6 +225,7 @@ enum Skills {
         Reserved("wydajnosc","Pliki proxy i płynny podgląd","Zajmują miejsce na dysku, a film się od nich nie zmienia","menu Plik, „Utwórz proxy…” i ustawienia podglądu"),
         Reserved("listy","Zapis i usuwanie własnych presetów, usuwanie stylów, wersji koloru i zapisanych utworów","To listy użytkownika wspólne dla wszystkich filmów","okno Presety, zakładka Kolor i Moje utwory"),
         Reserved("blokada","Odblokowanie ścieżki","Blokada chroni to, czego użytkownik nie chce zmieniać","kłódka przy ścieżce"),
+        Reserved("notatka","Zapisanie, zmiana i usunięcie notatki projektu oraz zapomnienie odrzuconych propozycji","Notatka należy do użytkownika. Nowy wpis zaproponujesz przez zaproponuj_notatke","zakładka AI, „Notatka projektu”"),
         Reserved("zasady","Zapamiętanie, zmiana i usunięcie zasady","Zasady zapisują się tylko za zgodą. Nową zaproponujesz przez zaproponuj_zasade","zakładka AI, „Zapamiętany styl”")
     ]
     static let types = all.map{$0.type}

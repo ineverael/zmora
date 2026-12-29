@@ -32,7 +32,7 @@ extension Studio {
                     if !ripe.subtracting(movie.map{Set($0.calm.values)} ?? []).isEmpty {
                         let before=project;await swapCalm()
                         // Edited in the meantime: look once more.
-                        if project != before {continue}
+                        if project.apart != before.apart {continue}
                     }
                     return
                 }
@@ -59,7 +59,7 @@ extension Studio {
     // The preview quietly gets the finished files.
     private func swapCalm() async {
         let p=project,map=useProxy ? proxies.store.map(p.used):[:]
-        guard !eraser.hidden,let m=try? await Movie.make(p,proxies:map,preview:true,cpu:cpu,smooth:smoothStore),project==p,ready,!busy,!playing else {return}
+        guard !eraser.hidden,let m=try? await Movie.make(p,proxies:map,preview:true,cpu:cpu,smooth:smoothStore),project.apart==p.apart,ready,!busy,!playing else {return}
         m.grades.compare=compare;show(movie:m)
     }
 }

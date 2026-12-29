@@ -422,6 +422,6 @@ struct Wires:Sendable {
     static func title(_ tool:String)->String {
         ["odczytaj_montaz":tr("Czytam montaż"),Skills.tool:tr("Czytam opis działu"),"odczytaj_dzwieki":tr("Czytam bazę dźwięków"),"zmierz_obraz":tr("Mierzę obraz"),"sledz_obiekt":tr("Śledzę obiekt"),"sprawdz_usuniecie":tr("Próbuję usunąć obiekt"),"odczytaj_biblioteke":tr("Czytam bibliotekę"),"zmierz_filmy":tr("Oglądam filmy"),"pokaz_klatki_filmu":tr("Patrzę na klatki filmu"),
          "zmierz_dzwiek":tr("Mierzę dźwięk"),"zmierz_rytm":tr("Szukam rytmu"),"szukaj_dzwieku":tr("Szukam dźwięku"),"pokaz_klatki":tr("Patrzę na klatki"),"zaproponuj_zmiany":tr("Przygotowuję propozycję"),"odczytaj_luty":tr("Czytam listę LUT"),
-         "odczytaj_style":tr("Czytam style"),"stan_propozycji":tr("Sprawdzam propozycję"),"zaproponuj_zasade":tr("Proponuję zasadę na przyszłość")][tool] ?? tr("Pracuję")
+         "odczytaj_style":tr("Czytam style"),"stan_propozycji":tr("Sprawdzam propozycję"),"zaproponuj_zasade":tr("Proponuję zasadę na przyszłość"),"zaproponuj_notatke":tr("Proponuję wpis do notatki")][tool] ?? tr("Pracuję")
     }
 }

@@ -54,16 +54,24 @@ import Combine
     var chat=Chat()
     let memory=Habits()
     var habits:Habits? {memory}
+    let notebook=ProjectDesk()
+    var desk:ProjectDesk? {notebook}
     var kitchen:Kitchen? {s.map{Kitchen(own:$0.presets.own,parts:$0.sourceViewer.chosenParts,beats:$0.beats,stills:$0.stills)}}
     var delivery:Delivery? {s?.delivery}
-    private var watch:AnyCancellable?
+    private var watch:AnyCancellable?,watchNote:AnyCancellable?
+    // Another project: what the assistant has read and offered belonged to the old one.
+    func leave() {notebook.leave();proposalState=nil}
+    func noted(_ yes:Bool) {
+        log(yes ? tr("Dopisano do notatki projektu."):tr("Wpis nie trafił do notatki."))
+        chat.tell(yes ? tr("Użytkownik dopisał to do notatki projektu."):tr("Użytkownik nie chce tego wpisu w notatce projektu."))
+    }
     func kept(_ t:String?) {
         log(t.map{tr("Zapamiętano: ")+$0} ?? tr("Zasada nie została zapamiętana."))
         chat.tell(t.map{tr("Użytkownik zapamiętał zasadę „")+$0+"”."} ?? tr("Użytkownik nie chce zapamiętać tej zasady."))
     }
     private var leaving:NSObjectProtocol?
     func attach(_ s:Studio) {
-        self.s=s;watch=memory.objectWillChange.sink{[weak self] in self?.objectWillChange.send()};chat.host=self;chat.door={[weak self] in try self?.lend($0)};library.permit.on=soundsAllowed
+        self.s=s;watch=memory.objectWillChange.sink{[weak self] in self?.objectWillChange.send()};watchNote=notebook.objectWillChange.sink{[weak self] in self?.objectWillChange.send()};chat.host=self;chat.door={[weak self] in try self?.lend($0)};library.permit.on=soundsAllowed
         if leaving==nil {leaving=NotificationCenter.default.addObserver(forName:NSApplication.willTerminateNotification,object:nil,queue:.main){_ in Errand.stopAll()}}
         if UserDefaults.standard.bool(forKey:"assistantLink") {open()}
     }
@@ -114,27 +122,28 @@ import Combine
     var luts:LutShelf {s?.refreshLuts();return s?.luts ?? LutShelf()}
     var styles:StyleShelf {s?.styles ?? StyleShelf()}
     func receive(_ p:Proposal) throws {
-        guard s?.project==p.base else {throw Failure.message(tr("Montaż się zmienił. Odczytaj go ponownie."))}
+        guard s?.project.apart==p.base else {throw Failure.message(tr("Montaż się zmienił. Odczytaj go ponownie."))}
         proposal=p;proposalState=(p.id,.czeka)
     }
     func log(_ text:String) {notes=Array(([Note(text:text)]+notes).prefix(30))}
     func projectChanged() {
-        guard let p=proposal,s?.project != p.base else {return}
+        guard let p=proposal,s?.project.apart != p.base else {return}
         proposal=nil;proposalState=(p.id,.niewazna);log(tr("Propozycja straciła ważność, bo montaż się zmienił."))
     }
     func decide(_ id:UUID,_ yes:Bool) {
         guard let p=proposal,p.id==id,let s else {return}
         if yes {
-            guard !s.busy,s.project==p.base,let whole=proposal,let p=chosen else {return}
+            guard !s.busy,s.project.apart==p.base,let whole=proposal,let p=chosen else {return}
             guard !p.result.breaks(p.base) else {s.alert=Project.shut;return}
             skipped=whole.parts.filter{!wanted.contains($0)}
             let left=skipped.isEmpty ? "":tr(" Bez: ")+skipped.map{$0.title.lowercased()}.joined(separator:"; ")+"."
             proposal=nil;proposalState=(id,.przyjeta)
-            s.sourceViewer.dismiss();s.pause();s.update(Project.remembering(p),at:s.place(in:p.result),seek:min(s.position,p.result.length))
+            s.sourceViewer.dismiss();s.pause();s.keepNote();var new=Project.remembering(p,without:skipped);new.memory=s.project.memory
+            s.update(new,at:s.place(in:p.result),seek:min(s.position,p.result.length));notebook.saw(s.project)
             if let d=p.delivery {s.delivery=d;s.deliveryKept=true}
             for x in p.keeps {do {try s.styles.save(x)} catch {s.alert=error.localizedDescription}}
             log(tr("Zastosowano: ")+p.title+(left.isEmpty ? "":"."+left));chat.tell(tr("Użytkownik zastosował propozycję „")+p.title+"”."+left)
-        } else {proposal=nil;proposalState=(id,.odrzucona);log(tr("Odrzucono: ")+p.title);chat.tell(tr("Użytkownik odrzucił propozycję „")+p.title+"”.")}
+        } else {proposal=nil;proposalState=(id,.odrzucona);s.remember{$0.refuse(p.title)};log(tr("Odrzucono: ")+p.title);chat.tell(tr("Użytkownik odrzucił propozycję „")+p.title+"”.")}
     }
     enum Client:String,CaseIterable {case json,claude,codex
         var title:String {[tr("Konfiguracja JSON dla Claude"),tr("Polecenie dla Claude Code"),tr("Wpis dla Codex")][Client.allCases.firstIndex(of:self)!]}
@@ -180,11 +189,17 @@ struct AssistantPanel:View {
                 HabitOffer(h:a.memory,o:o){a.kept($0)}.id(o.id)
                 Rule()
             }
+            if let o=a.notebook.offer {
+                NoteOffer(s:s,d:a.notebook,o:o){a.noted($0)}.id(o.id)
+                Rule()
+            }
             HStack {
                 Heading(tr("Asystent AI"));Spacer()
                 if !s.assistantOut {Button{s.detachAssistant()} label:{Image(systemName:"macwindow.on.rectangle")}.controlSize(.small).help(tr("Otwórz panel AI w osobnym oknie")).accessibilityLabel(tr("Otwórz panel AI w osobnym oknie"))}
             }
             ChatView(c:a.chat,tall:s.assistantOut).id(ObjectIdentifier(a.chat))
+            Rule()
+            NoteBox(s:s)
             Rule()
             HabitList(h:a.memory)
             Rule()
