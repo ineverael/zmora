@@ -23,7 +23,7 @@ struct Style:Codable,Hashable {
     var effects = Effects()
     var grey = false      // black and white made after everything else, so families of colours still set the brightness
     var valid:Bool {
-        !id.isEmpty && id.count<=80 && !name.isEmpty && name.count<=60 && grade.valid && grade.masks.isEmpty && grade.order==nil && grade.off==nil && !grade.log && grade.haze==0 && !grade.noisy && effects.valid
+        !id.isEmpty && id.count<=80 && !name.isEmpty && name.count<=60 && grade.valid && grade.masks.isEmpty && grade.order==nil && grade.flow==nil && grade.exact==nil && grade.off==nil && !grade.log && grade.haze==0 && !grade.noisy && effects.valid
     }
     init(id:String,name:String,grade:Grade,effects:Effects = Effects(),grey:Bool = false) {self.id = id;self.name = name;self.grade = grade;self.effects = effects;self.grey = grey}
     init(from decoder:Decoder) throws {
@@ -68,11 +68,11 @@ struct Worn:Codable,Hashable {
 struct Dye:Hashable {let grade:Grade;let grey:Bool;let strength:Double}
 extension Grade {
     // Evening out of a clip: light, haze and white balance. The rest is its look.
-    var level:Grade {var g = Grade();g.exposure = exposure;g.temperature = temperature;g.tint = tint;g.profile = profile;g.inputLut = inputLut;g.masks = masks;g.order = order;g.haze = haze;g.quiet = quiet;g.quietColour = quietColour
+    var level:Grade {var g = Grade();g.exposure = exposure;g.temperature = temperature;g.tint = tint;g.profile = profile;g.inputLut = inputLut;g.masks = masks;g.order = order;g.flow = flow;g.exact = exact;g.haze = haze;g.quiet = quiet;g.quietColour = quietColour
         // What is switched off stays so, except for steps that are empty now.
         for t in [Tile.source,.white,.light] where !works(t) {g.turn(t,false)};return g
     }
-    var looking:Grade {var g = seen;g.order = nil;g.exposure = 0;g.temperature = 0;g.tint = 0;g.profile = nil;g.inputLut = nil;g.masks = [];g.haze = 0;g.quiet = 0;g.quietColour = 0;return g}
+    var looking:Grade {var g = seen;g.order = nil;g.flow = nil;g.exact = nil;g.exposure = 0;g.temperature = 0;g.tint = 0;g.profile = nil;g.inputLut = nil;g.masks = [];g.haze = 0;g.quiet = 0;g.quietColour = 0;return g}
 }
 extension Clip {
     // The look of this clip as a style. A style that is already on the clip is saved as it is, with its changed effects.

@@ -379,7 +379,7 @@ struct Movie {
         let sorted = edges.sorted()
         let video = AVMutableVideoComposition()
         let ordinary = (scenes.map{$0.1}+tops.map{$0.1}).allSatisfy{$0.source == .sdr && $0.under.allSatisfy{$0.source == .sdr}}
-        video.customVideoCompositorClass = preview && !hdr && ordinary ? LiveRenderer.self:Renderer.self
+        video.customVideoCompositorClass = preview && !hdr && ordinary ? LiveRenderer.self:((project.clips+project.layers.map{$0.clip}).contains{$0.grade.exact==true} ? RichRenderer.self:Renderer.self)
         video.renderSize = project.format.size
         video.frameDuration = CMTime(value:1,timescale:CMTimeScale(project.fps))
         // The montage is SDR, only an HDR export is not. Sources are converted, never passed on with wrong tags.

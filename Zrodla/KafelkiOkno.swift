@@ -4,8 +4,8 @@ extension Tile {
     var icon:String {["film","thermometer","sun.max","paintpalette","wand.and.stars"][Tile.allCases.firstIndex(of:self)!]}
 }
 extension Area.Kind {
-    var icon:String {switch self {case .gradient:return "square.tophalf.filled";case .oval:return "oval";case .colour:return "eyedropper";case .person:return "person.fill"}}
-    static var menu:[(Area.Kind,String,String)] {[(.colour,tr("Barwa"),tr("Miejsce o wybranym kolorze, np. niebo albo liście")),(.person,tr("Osoba"),tr("Sylwetka człowieka w każdej klatce")),(.gradient,tr("Gradient"),tr("Przejście przez kadr, np. samo niebo")),(.oval,tr("Owal"),tr("Miejsce w kadrze, np. twarz"))]}
+    var icon:String {switch self {case .gradient:return "square.tophalf.filled";case .oval:return "oval";case .colour:return "eyedropper";case .person:return "person.fill";case .path:return "skew"}}
+    static var menu:[(Area.Kind,String,String)] {[(.colour,tr("Barwa"),tr("Miejsce o wybranym kolorze, np. niebo albo liście")),(.person,tr("Osoba"),tr("Sylwetka człowieka w każdej klatce")),(.gradient,tr("Gradient"),tr("Przejście przez kadr, np. samo niebo")),(.oval,tr("Owal"),tr("Miejsce w kadrze, np. twarz")),(.path,tr("Rysowany"),tr("Własny kształt z punktów stawianych na podglądzie"))]}
 }
 extension Grade {
     // A few words about what a tile does now.
@@ -92,6 +92,7 @@ struct TileList:View {
                 }
             }
             if !g.masks.isEmpty,!g.late {Text(tr("W tym ujęciu miejsca działają przed korekcją całego kadru, tak jak w starszych projektach. Dzięki temu obraz się nie zmienił.")).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)}
+            SketchTools(s:s)
             if let what=s.picking,what != .white {
                 HStack {Text(tr("Kliknij na podglądzie kolor, który ma objąć miejsce.")).font(.small).foregroundColor(.copper).fixedSize(horizontal:false,vertical:true);Spacer();Button(tr("Anuluj")){s.picking=nil}.controlSize(.small)}
             }
@@ -108,10 +109,11 @@ extension Studio {
     func addPlace(_ k:Area.Kind) {
         guard ready,let c=target else {return}
         if k == .colour,canPick(c) {pause();picking = .place;return}
+        if k == .path,canPick(c) {sketch(nil);return}
         put(Area.fresh(k))
     }
     func canPick(_ c:Clip)->Bool {place(of:c) != nil}
-    private func put(_ a:Area) {
+    func put(_ a:Area) {
         guard let c=target else {return}
         if a.kind == .person {smoothProblem=nil}
         var g=side(c);g.add(Mask(a));let n=g.masks.count-1;grade(g);mask=n;shape=0
@@ -120,9 +122,10 @@ extension Studio {
     func addShape(_ i:Int,_ k:Area.Kind,join:Area.Join = .add) {
         guard ready,let c=target else {return}
         if k == .colour,canPick(c) {pause();picking = .more(i);return}
+        if k == .path,canPick(c) {sketch(i);return}
         put(Area.fresh(k),in:i,join:join)
     }
-    private func put(_ a:Area,in i:Int,join:Area.Join = .add) {
+    func put(_ a:Area,in i:Int,join:Area.Join = .add) {
         guard let c=target else {return}
         if a.kind == .person {smoothProblem=nil}
         var g=side(c);guard g.masks.indices.contains(i),g.masks[i].areas.count<Area.most else {return}

@@ -22,6 +22,11 @@ struct Past:Codable,Equatable,Identifiable {
     var tinted:[UUID]           // clips whose colour it changed
 }
 extension Clip {
+    // Tracks kept somewhere else, for shapes that still need them.
+    mutating func recall(_ all:[OwnTrail]?) {
+        let used = Set(grades.flatMap{$0.masks.flatMap{$0.areas.compactMap{$0.track}}}),mine = Set((trails ?? []).map{$0.id})
+        let more = (all ?? []).filter{used.contains($0.id) && !mine.contains($0.id)};if !more.isEmpty {trails = (trails ?? [])+more}
+    }
     var fresh:Bool {
         ends.allSatisfy{Slot.known($0.key) && $0.value.valid} && spots.allSatisfy{Slot.known($0.key) && $0.value.valid} && knotsValid && (0...1).contains(steady) && (gyro?.valid ?? true) && (0...1).contains(wind)
             && looks.count<=SavedLook.most && looks.allSatisfy{$0.valid} && Set(looks.map{$0.name}).count==looks.count && (worn?.valid ?? true)
@@ -110,7 +115,7 @@ extension Project {
         let after = Dictionary((n.clips+n.layers.map{$0.clip}).map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
         let tinted = (was.clips+was.layers.map{$0.clip}).filter{c in after[c.id].map{$0.tint != c.tint || $0.worn != c.worn || n.regrouped($0,since:before)} ?? false}.map{$0.id}
         // Tracks are long. One that the montage still has is not written twice.
-        func light(_ c:Clip)->Clip {var x = c;x.looks = [];if x.trail != nil,after[c.id]?.trail==x.trail {x.trail = nil};return x}
+        func light(_ c:Clip)->Clip {var x = c;x.looks = [];if x.trail != nil,after[c.id]?.trail==x.trail {x.trail = nil};if let t = x.trails {let known = after[c.id]?.trails ?? [];x.trails = t.filter{!known.contains($0)}.nonempty};return x}
         was.clips = was.clips.map(light);for i in was.layers.indices {was.layers[i].clip = light(was.layers[i].clip)}
         n.past = Array((n.past+[Past(date:now,title:title,lines:Array(lines.prefix(20)),was:was,tinted:tinted)]).suffix(Past.most))
         return n
@@ -118,7 +123,7 @@ extension Project {
     // The montage as it was right before a proposal, ready to be played.
     func before(_ e:Past)->Project {
         let now = Dictionary((clips+layers.map{$0.clip}).map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
-        func full(_ c:Clip)->Clip {var x = c;if x.trail==nil,x.frameFollows || x.spotFollows || x.maskFollows {x.trail = now[c.id]?.trail};return x}
+        func full(_ c:Clip)->Clip {var x = c;if x.trail==nil,x.frameFollows || x.spotFollows || x.maskFollows {x.trail = now[c.id]?.trail};x.recall(now[c.id]?.trails);return x}
         var p = e.was
         p.clips = p.clips.map(full);for i in p.layers.indices {p.layers[i].clip = full(p.layers[i].clip)}
         return p
@@ -137,7 +142,7 @@ extension Project {
         func one(_ c:Clip)->Clip {
             guard let x = home(c),x.tint != c.tint || x.worn != c.worn || x.team != c.team || e.was.shared(x) != shared(c) else {return c}
             groups.append((c.id,x))
-            var y = c;y.tint = x.tint;y.worn = x.worn;n += 1;return y
+            var y = c;y.tint = x.tint;y.worn = x.worn;y.recall(x.trails);y.tidyWays();n += 1;return y
         }
         clips = clips.map(one)
         for i in layers.indices where layers[i].kind == .video {layers[i].clip = one(layers[i].clip)}

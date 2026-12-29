@@ -55,14 +55,29 @@ class Renderer:NSObject,AVVideoCompositing {
     var native:Bool {Conform.on}
     private var kind:[String:Any] {[kCVPixelBufferPixelFormatTypeKey as String:deep ? kCVPixelFormatType_64RGBAHalf:kCVPixelFormatType_32BGRA,
         kCVPixelBufferMetalCompatibilityKey as String:true]}
-    var sourcePixelBufferAttributes:[String:Any]? {native ? [kCVPixelBufferPixelFormatTypeKey as String:Conform.formats,kCVPixelBufferMetalCompatibilityKey as String:true]:kind}
+    var sourcePixelBufferAttributes:[String:Any]? {native ? [kCVPixelBufferPixelFormatTypeKey as String:Conform.formats,kCVPixelBufferMetalCompatibilityKey as String:true]:(rich ? [kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_64RGBAHalf,kCVPixelBufferMetalCompatibilityKey as String:true]:kind)}
     var supportsWideColorSourceFrames:Bool {Conform.on}
     var supportsHDRSourceFrames:Bool {Conform.on}
     var canConformColorOfSourceFrames:Bool {Conform.on}
-    private let conform = Conform()
+    private let conform = Conform(),fine = Conform()
+    // Clips counted exactly need frames whose numbers are not cut at white, also in the preview.
+    var rich:Bool {deep}
     var requiredPixelBufferAttributesForRenderContext:[String:Any] {kind}
     func renderContextChanged(_ c:AVVideoCompositionRenderContext) {}
     func cancelAllPendingVideoCompositionRequests() {lock.lock();generation += 1;lock.unlock()}
+    // Frames in the colours of the film. The ones of a clip counted exactly keep their real numbers.
+    private func converted(_ request:AVAsynchronousVideoCompositionRequest,_ step:Step)->[CMPersistentTrackID:CVPixelBuffer] {
+        var exact = Set<CMPersistentTrackID>(),all = Set<CMPersistentTrackID>(),out:[CMPersistentTrackID:CVPixelBuffer] = [:]
+        for p in step.pictures {
+            all.formUnion(p.all)
+            for q in [p]+p.under where step.grades.exact(q.clip) {exact.formUnion(q.tracks);exact.formUnion(q.ghosts);exact.formUnion(q.near)}
+        }
+        for id in all {
+            guard let b = request.sourceFrame(byTrackID:id) else {continue}
+            let real = rich || exact.contains(id);out[id] = (real ? fine:conform).frame(b,hdr:step.grades.hdr,deep:real)
+        }
+        return out
+    }
     func startRequest(_ request:AVAsynchronousVideoCompositionRequest) {
         lock.lock();let mine = generation;lock.unlock()
         queue.async {
@@ -74,7 +89,7 @@ class Renderer:NSObject,AVVideoCompositing {
                 }
                 let frame = CGRect(origin:.zero,size:request.renderContext.size),now = request.compositionTime.seconds
                 var ready:[CMPersistentTrackID:CVPixelBuffer] = [:]
-                if self.native {for id in Set(step.pictures.flatMap{$0.all}) {if let b = request.sourceFrame(byTrackID:id) {ready[id] = self.conform.frame(b,hdr:step.grades.hdr,deep:self.deep)}}}
+                if self.native {ready = self.converted(request,step)}
                 // The moment is written on the frame that is drawn, so after its colours have been converted.
                 func pick(_ id:CMPersistentTrackID)->CVPixelBuffer? {let b = request.sourceFrame(byTrackID:id);return Reel.mark(self.native ? ready[id]:b,step.grades.reel?.source(id,now,shown:b.flatMap(Reel.shown)))}
                 if let s = step.grades.coming(now) {ShowArt(show:s,frame:frame.size,white:step.white,hdr:step.grades.hdr,cpu:step.cpu).warm()}
@@ -108,6 +123,13 @@ class Renderer:NSObject,AVVideoCompositing {
             for b in now.prefix(1) {if let s = CVPixelBufferGetIOSurface(b)?.takeUnretainedValue() {h.combine(IOSurfaceGetID(s));h.combine(IOSurfaceGetSeed(s))} else {h.combine(UnsafeRawPointer(Unmanaged.passUnretained(b).toOpaque()))}}
             return h.finalize()
         }
+    }
+    // Drawn at once. The processor's renderer loses a third of an enlarged picture when a few soft shapes meet in one work.
+    private static func settled(_ i:CIImage)->CIImage {
+        let r = i.extent.integral,w = Int(r.width),h = Int(r.height);guard w>0,h>0,!r.isInfinite else {return i}
+        var d = Data(count:w*h*8)
+        d.withUnsafeMutableBytes{software.render(i,toBitmap:$0.baseAddress!,rowBytes:w*8,bounds:r,format:.RGBAh,colorSpace:nil)}
+        return CIImage(bitmapData:d,bytesPerRow:w*8,size:r.size,format:.RGBAh,colorSpace:nil).transformed(by:CGAffineTransform(translationX:r.minX,y:r.minY))
     }
     // Where the upright picture lies in the frame, from the top left corner.
     static func place(_ p:Step.Picture,_ frame:CGRect,_ f:Framing)->CGRect {
@@ -238,8 +260,15 @@ class Renderer:NSObject,AVVideoCompositing {
         if look.empty,!power.none,compare == .split {image = halves(image)}
         if !look.empty {
             func one(_ i:CIImage,_ cube:Data?)->CIImage {cube.map{i.applyingFilter("CIColorCube",parameters:["inputCubeDimension":Grader.size,"inputCubeData":$0])} ?? i}
+            // With exact brightness a cube gets bent numbers and gives real ones.
+            func exact(_ i:CIImage,_ p:GradeTable.Paint)->CIImage {
+                if p.empty {return i}
+                let bent = Open.into(i,cpu:step.cpu)
+                if p.second==nil && p.part==0 {return one(bent,p.first)}
+                return (p.first==nil ? i:one(bent,p.first)).applyingFilter("CIDissolveTransition",parameters:["inputTargetImage":p.second==nil ? i:one(bent,p.second),"inputTime":p.part])
+            }
             func colour(_ i:CIImage,_ p:GradeTable.Paint)->CIImage {
-                p.second==nil && p.part==0 ? one(i,p.first):one(i,p.first).applyingFilter("CIDissolveTransition",parameters:["inputTargetImage":one(i,p.second),"inputTime":p.part])
+                look.exact ? exact(i,p):p.second==nil && p.part==0 ? one(i,p.first):one(i,p.first).applyingFilter("CIDissolveTransition",parameters:["inputTargetImage":one(i,p.second),"inputTime":p.part])
             }
             func polished(_ i:CIImage)->CIImage {
                 let seen = shown.intersection(CGRect(origin:.zero,size:frame.size))
@@ -270,7 +299,7 @@ class Renderer:NSObject,AVVideoCompositing {
             func shape(_ a:Area,_ tone:Data?)->CIImage? {
                 if a.drawn {
                     // A shape on an object goes with it. Others keep their place on the screen.
-                    guard a.follow==true,let warp else {return a.image(shown,frame)}
+                    guard a.moving,let warp else {return a.image(shown,frame)}
                     let down = CGAffineTransform(a:factor,b:0,c:0,d:-factor,tx:shown.minX,ty:frame.height-shown.minY)
                     return a.image(shown,frame).transformed(by:down.inverted().concatenating(warp).concatenating(down))
                 }
@@ -280,25 +309,47 @@ class Renderer:NSObject,AVVideoCompositing {
             }
             func mask(_ x:GradeTable.Place)->CIImage? {
                 var k = -1
-                return x.mask.image{a in k += 1;return shape(a,x.tones[k])}?.cropped(to:edge)
+                let m = x.mask.image{a in k += 1;return shape(a,x.tones[k])}?.cropped(to:edge)
+                return step.cpu && look.free ? m.map(Renderer.settled):m
             }
             func scaled(_ i:CIImage,_ k:Double)->CIImage {i.applyingFilter("CIColorMatrix",parameters:["inputRVector":CIVector(x:k,y:0,z:0,w:0),"inputGVector":CIVector(x:0,y:k,z:0,w:0),"inputBVector":CIVector(x:0,y:0,z:k,w:0)])}
             // White balance first, then the camera's jumps of brightness and the haze. The picture comes out folded, so nothing bright is lost.
             func clean(_ i:CIImage)->CIImage {
                 let hdr = step.grades.hdr
-                var c = look.head.empty ? (hdr ? i:scaled(i,Grader.Fold.white)):colour(i,look.head)
-                if let k = step.grades.even(p.clip) {c = Lamp.draw(c,k.gain(buffers.now.first.flatMap(Reel.moment) ?? k.clip.source(at:min(1,max(0,part))*k.clip.length)),k.kind(p.source,hdr:hdr),cpu:step.cpu)}
-                let all = CGRect(x:shown.minX,y:frame.height-shown.maxY,width:shown.width,height:shown.height).intersection(CGRect(origin:.zero,size:frame.size))
-                return Clearing.draw(c.cropped(to:edge),look.haze,all,white:hdr ? Light.white:Grader.Fold.white,cpu:step.cpu)
+                return clear(look.head.empty ? (hdr ? i:scaled(i,Grader.Fold.white)):colour(i,look.head))
             }
+            func clear(_ i:CIImage)->CIImage {
+                let hdr = step.grades.hdr;var c = i
+                if let k = step.grades.even(p.clip) {c = Lamp.draw(c,k.gain(buffers.now.first.flatMap(Reel.moment) ?? k.clip.source(at:min(1,max(0,part))*k.clip.length)),k.kind(p.source,hdr:hdr),open:look.exact,cpu:step.cpu)}
+                let all = CGRect(x:shown.minX,y:frame.height-shown.maxY,width:shown.width,height:shown.height).intersection(CGRect(origin:.zero,size:frame.size))
+                return Clearing.draw(c.cropped(to:edge),look.haze,all,white:hdr ? Light.white:(look.exact ? 1:Grader.Fold.white),open:look.exact,cpu:step.cpu)
+            }
+            // The row as the user put it. Every place and the haze work on what the steps before them made.
+            func row()->CIImage {
+                let flat = step.grades.hdr || look.exact;var g = placed,begun = false
+                func enter() {if !begun,!flat {g = scaled(g,Grader.Fold.white)};begun = true}
+                for act in look.acts {
+                    switch act {
+                    case .paint(let p,let last):
+                        // A cube folds the picture and opens it again by itself.
+                        if !p.empty {g = colour(g,p);begun = true} else if !last {enter()} else if begun,!flat {g = scaled(g,1/Grader.Fold.white).applyingFilter("CIColorClamp")}
+                    case .clean:enter();g = clear(g)
+                    case .place(let x):enter();if let m = mask(x) {g = colour(g,x.paint).applyingFilter("CIBlendWithRedMask",parameters:["inputBackgroundImage":g,"inputMaskImage":m])}
+                    }
+                }
+                return look.exact ? g.applyingFilter("CIColorClamp"):g
+            }
+            var graded:CIImage
+            if !look.acts.isEmpty {graded = row()} else {
             let ready = look.clean && !look.early,start = ready ? clean(placed):placed
-            var graded = look.base.empty ? (look.wide && !ready && !look.early ? scaled(start,Grader.Fold.white):start):colour(start,look.base)
+            graded = look.base.empty ? (look.wide && !ready && !look.early ? scaled(start,Grader.Fold.white):start):colour(start,look.base)
             for x in look.masks {
                 guard let m = mask(x) else {continue}
                 graded = colour(graded,x.paint).applyingFilter("CIBlendWithRedMask",parameters:["inputBackgroundImage":graded,"inputMaskImage":m])
             }
             if look.early {graded = clean(graded)}
             graded = look.whole.empty && look.wide ? scaled(graded,1/Grader.Fold.white).applyingFilter("CIColorClamp"):colour(graded,look.whole)
+            }
             graded = polished(finish(graded))
             if let x = look.shown {
                 // The place under the spotlight stays as it is, the rest goes grey and dark.
@@ -320,6 +371,8 @@ class Renderer:NSObject,AVVideoCompositing {
 }
 // For watching live. Turning every frame of a fast 4K recording into red, green and blue takes the system longer than decoding it, and most of them are never shown.
 class LiveRenderer:Renderer {override var native:Bool {true}}
+// A preview in which some frames cannot be converted here, and a clip is counted exactly.
+final class RichRenderer:Renderer {override var rich:Bool {true}}
 // The same picture with half floats, so 10-bit films keep their fine steps. Only for export.
 final class DeepRenderer:Renderer {override var deep:Bool {true}}
 struct ScopeData:Equatable {

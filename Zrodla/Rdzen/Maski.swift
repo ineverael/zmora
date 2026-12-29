@@ -5,18 +5,20 @@ import simd
 // One shape of a place in the picture. Positions are parts of the upright picture, from its top left corner.
 struct Area:Codable,Hashable {
     // The words are written in projects.
-    enum Kind:String,Codable,CaseIterable {case gradient,oval,colour,person}
+    enum Kind:String,Codable,CaseIterable {case gradient,oval,colour,person,path}
     enum Join:String,Codable,CaseIterable {case add,subtract,common}
     static let most = 4
     var kind:Kind
     var x = 0.5
     var y = 0.5
-    var width = 0.5         // ovals only, the whole size
+    var width = 0.5         // ovals and drawn shapes, the whole size
     var height = 0.6
     var angle = 0.0         // degrees clockwise. A gradient at 0 works above its line
     var soft = 0.4          // gradient: length of the transition in picture heights, oval: part of the radius
     var invert = false
     var follow:Bool?        // goes with the object tracked in its clip
+    var track:UUID?         // or on a track of its own, one of those in Clip.trails
+    var points:[Corner]?    // of a shape drawn by hand
     // What came later may be missing in a file, so places from older projects are written as they always were.
     var tone:Tone?          // colours only
     var blur:Double?        // colours and people: how soft the found edge is
@@ -27,20 +29,25 @@ struct Area:Codable,Hashable {
         case .oval:return Area(kind:k)
         case .colour:return Area(kind:k,tone:Tone(),blur:0.15)
         case .person:return Area(kind:k,blur:0.05)
+        // A soft square to begin with.
+        case .path:return Area(kind:k,width:0.4,height:0.4,soft:0.1,points:[(-0.5,-0.5),(0.5,-0.5),(0.5,0.5),(-0.5,0.5)].enumerated().map{Corner(n:$0.offset,x:$0.element.0,y:$0.element.1)})
         }
     }
     // Drawn from numbers, not found in the picture.
-    var drawn:Bool {kind == .gradient || kind == .oval}
+    var drawn:Bool {kind == .gradient || kind == .oval || kind == .path}
     var title:String {
-        switch kind {case .gradient:return tr("gradient");case .oval:return tr("owal");case .colour:return tr("barwa");case .person:return tr("osoba")}
+        switch kind {case .gradient:return tr("gradient");case .oval:return tr("owal");case .colour:return tr("barwa");case .person:return tr("osoba");case .path:return tr("rysowany")}
     }
+    // A drawn shape may lie beside the picture and wait there for its object.
+    var room:ClosedRange<Double> {kind == .path ? -1...2:0...1}
     var valid:Bool {
-        (0...1).contains(x) && (0...1).contains(y) && (0.05...2).contains(width) && (0.05...2).contains(height)
-            && (-180...180).contains(angle) && (0...1).contains(soft) && (0...1).contains(blur ?? 0) && (kind == .colour)==(tone != nil) && (tone?.valid ?? true) && (drawn ? blur==nil:follow != true)
+        room.contains(x) && room.contains(y) && (0.05...2).contains(width) && (0.05...2).contains(height)
+            && (-180...180).contains(angle) && (0...1).contains(soft) && (0...1).contains(blur ?? 0) && (kind == .colour)==(tone != nil) && (tone?.valid ?? true) && (drawn ? blur==nil:!moving) && pointsValid && !(follow==true && track != nil)
     }
     var firm:Double {max(0.01,soft)}
     // How strongly the correction works at one point of a picture of the given size, 0...1.
     func weight(_ u:Double,_ v:Double,_ size:CGSize)->Double {
+        if kind == .path {return drawn(at:u,v,size)}
         let w:Double = size.width,h:Double = size.height
         let dx:Double = (u-x)*w,dy:Double = (v-y)*h,a:Double = angle * .pi/180
         let c:Double = cos(a),s:Double = sin(a)
@@ -57,6 +64,7 @@ struct Area:Codable,Hashable {
     }
     // The same as weight, drawn by Core Image. The picture lies in `shown`, measured from the top of the frame.
     func image(_ shown:CGRect,_ frame:CGRect)->CIImage {
+        if kind == .path {return drawing(shown,frame)}
         let black = CIColor(red:0,green:0,blue:0),white = CIColor(red:1,green:1,blue:1),a = angle * .pi/180
         let c = CGPoint(x:shown.minX+x*shown.width,y:frame.height-shown.minY-y*shown.height)
         var plain:CIImage
@@ -154,7 +162,7 @@ struct Tone:Codable,Hashable {
     var title:String {name ?? (more.isEmpty ? first.title:areas.map{$0.title}.joined(separator:" + "))}
     var valid:Bool {
         areas.count<=Area.most && areas.allSatisfy{$0.valid} && first.join==nil && (name.map{!$0.isEmpty && $0.count<=40} ?? true)
-            && grade.masks.isEmpty && grade.order==nil && grade.off==nil && Polish(grade)==Polish(Grade()) && grade.lut==nil && !grade.log && grade.haze==0 && !grade.noisy && grade.valid
+            && grade.masks.isEmpty && grade.order==nil && grade.flow==nil && grade.exact==nil && grade.off==nil && Polish(grade)==Polish(Grade()) && grade.lut==nil && !grade.log && grade.haze==0 && !grade.noisy && grade.valid
     }
     // Versions before 2.5 cannot read such a place.
     var recent:Bool {!more.isEmpty || !first.drawn || name != nil || off || outside}
@@ -162,14 +170,14 @@ struct Tone:Codable,Hashable {
     // Both ends of a change in time must have the same shapes. Only drawn ones move.
     func matches(_ o:Mask)->Bool {
         name==o.name && off==o.off && outside==o.outside && areas.count==o.areas.count && zip(areas,o.areas).allSatisfy{a,b in
-            a.kind==b.kind && a.invert==b.invert && (a.follow==true)==(b.follow==true) && a.tone==b.tone && a.blur==b.blur && (a.join ?? .add)==(b.join ?? .add)
+            a.kind==b.kind && a.invert==b.invert && (a.follow==true)==(b.follow==true) && a.track==b.track && a.points?.map{Corner(n:$0.n,x:0,y:0,round:$0.round)}==b.points?.map{Corner(n:$0.n,x:0,y:0,round:$0.round)} && a.tone==b.tone && a.blur==b.blur && (a.join ?? .add)==(b.join ?? .add)
         }
     }
     // The other end after something was changed at this one: its own places and numbers, everything else from here.
     func following(_ now:Mask)->Mask {
         guard areas.count==now.areas.count,zip(areas,now.areas).allSatisfy({$0.kind==$1.kind}) else {var m = now;m.grade = grade;return m}
         var m = self;m.name = now.name;m.off = now.off;m.outside = now.outside
-        m.areas = zip(areas,now.areas).map{a,b in var n = a;n.invert = b.invert;n.follow = b.follow;n.tone = b.tone;n.blur = b.blur;n.join = b.join;return n}
+        m.areas = zip(areas,now.areas).map{a,b in var n = a;n.invert = b.invert;n.follow = b.follow;n.track = b.track;n.points = a.points(following:b);n.tone = b.tone;n.blur = b.blur;n.join = b.join;return n}
         return m
     }
     private enum Key:String,CodingKey {case more,grade,name,off,outside}
@@ -212,7 +220,7 @@ struct Tone:Codable,Hashable {
 }
 extension Area.Kind {
     // How the assistant calls them.
-    var word:String {switch self {case .gradient:return "gradient";case .oval:return "owal";case .colour:return "barwa";case .person:return "osoba"}}
+    var word:String {switch self {case .gradient:return "gradient";case .oval:return "owal";case .colour:return "barwa";case .person:return "osoba";case .path:return "rysowany"}}
 }
 extension Area.Join {
     var word:String {switch self {case .add:return "dodaj";case .subtract:return "odejmij";case .common:return "wspolna"}}

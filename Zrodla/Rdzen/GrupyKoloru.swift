@@ -10,7 +10,7 @@ struct Team:Codable,Hashable,Identifiable {
     var grade = Grade()
     var off = false         // keeps its settings, but changes no clip
     var valid:Bool {
-        !name.isEmpty && name.count<=60 && grade.valid && grade.masks.isEmpty && grade.order==nil && !grade.log && grade.haze==0 && !grade.noisy && grade.lut==nil && Polish(grade).empty
+        !name.isEmpty && name.count<=60 && grade.valid && grade.masks.isEmpty && grade.order==nil && grade.flow==nil && grade.exact==nil && !grade.log && grade.haze==0 && !grade.noisy && grade.lut==nil && Polish(grade).empty
             && (grade.off ?? []).allSatisfy(Team.tiles.contains)
     }
     // What is really drawn over a clip. Nothing when the group changes nothing.

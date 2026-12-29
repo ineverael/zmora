@@ -46,6 +46,123 @@ struct Trail:Codable,Equatable {
         return n
     }
 }
+// A track that belongs to shapes of places, next to the one of the whole clip.
+struct OwnTrail:Codable,Equatable,Identifiable {
+    static let most = 24
+    var id = UUID()
+    var trail:Trail
+}
+typealias Moved = (x:Double,y:Double,size:Double)
+extension Trail {
+    // The object is seen from one moment of the recording to another. Beyond them everything stands where it was last seen.
+    func gone(_ c:Clip)->(before:Double?,after:Double?) {
+        (times[0]>c.start+0.15 ? min(c.end,times[0]):nil,lost.flatMap{$0<c.end-0.1 ? max(c.start,$0):nil})
+    }
+    // Which way a correction at a moment goes: on to the end, or back to the beginning when it is made before the object was pointed at.
+    func ahead(_ t:Double)->Bool {t>=from-0.001}
+    // The object put right at a moment: moved by `by` and larger `by.size` times. The change goes on from there, and what came just before leads to it.
+    // Time in which nothing was seen is filled with an even movement to the new place.
+    func fixed(at t:Double,_ by:Moved)->Trail {
+        let ahead = ahead(t),here = at(t),end = times.count-1,lead = 0.5
+        // Where the lead begins: at the last place known for sure.
+        let known:Double = ahead ? min(t,lost ?? times[end],times[end]):max(t,times[0]),gap = abs(known-t)>0.05
+        let first:Double = gap ? known:(ahead ? max(from,t-lead):min(from,t+lead))
+        var n = self;n.times = [];n.xs = [];n.ys = [];n.sizes = []
+        func put(_ s:Double,_ p:Moved,_ k:Double) {
+            n.times.append(s);n.xs.append(p.x+by.x*k);n.ys.append(p.y+by.y*k);n.sizes.append(min(20,max(0.05,p.size*pow(by.size,k))))
+        }
+        var done = false
+        for i in times.indices {
+            let s = times[i],p:Moved = (xs[i],ys[i],sizes[i])
+            if s>=t-0.001,!done {put(t,here,1);done = true}
+            if abs(s-t)<=0.001 {continue}
+            let past = ahead ? s<t:s>t          // on the side that was right
+            if past {
+                if ahead ? s<=first:s>=first {put(s,p,0)} else if !gap {put(s,p,(s-first)/(t-first))}
+            } else if !(ahead && lost != nil && s>lost!) {put(s,p,1)}
+        }
+        if !done {put(t,here,1)}
+        if ahead,let l = lost {n.lost = max(l,t)}
+        return n
+    }
+    // The same way, but from a moment on it is taken from a newer track that begins there.
+    func joined(at t:Double,_ new:Trail)->Trail {
+        let ahead = ahead(t),here = at(t),start = new.at(t);var n = self
+        let mine = times.indices.filter{ahead ? times[$0]<t-0.001:times[$0]>t+0.001},theirs = new.times.indices.filter{ahead ? new.times[$0]>t+0.001:new.times[$0]<t-0.001}
+        var all:[(t:Double,p:Moved)] = mine.map{(times[$0],(xs[$0],ys[$0],sizes[$0]))}+[(t,here)]
+        for i in theirs {
+            let x:Double = here.x+new.xs[i]-start.x,y:Double = here.y+new.ys[i]-start.y,k:Double = here.size*new.sizes[i]/start.size
+            all.append((new.times[i],(x,y,min(20,max(0.05,k)))))
+        }
+        all.sort{$0.t<$1.t}
+        if all.count>Trail.most {all = stride(from:0,to:all.count,by:2).map{all[$0]}}
+        n.times = all.map{$0.t};n.xs = all.map{$0.p.x};n.ys = all.map{$0.p.y};n.sizes = all.map{$0.p.size};if ahead {n.lost = new.lost}
+        return n
+    }
+}
+extension Clip {
+    func way(_ id:UUID?)->Trail? {id.flatMap{i in trails?.first{$0.id==i}?.trail}}
+    // Movement of a shape at a moment of the clip: with the object of the clip, on a track of its own, or none.
+    func drift(_ t:Double,of a:Area)->Moved {
+        let part = length>0 ? t/length:0
+        if a.follow==true {return drift(t)}
+        return way(a.track).flatMap{Follow(self,$0)}?.shift(part) ?? (0,0,1)
+    }
+    // Shapes change in all points of colour at once.
+    mutating func eachArea(_ f:(inout Area)->Void) {
+        eachGrade{g in for i in g.masks.indices {g.masks[i].areas = g.masks[i].areas.map{var a = $0;f(&a);return a}}}
+    }
+    mutating func area(_ i:Int,_ k:Int,_ f:(inout Area)->Void) {
+        eachGrade{g in guard g.masks.indices.contains(i),g.masks[i].areas.indices.contains(k) else {return};var a = g.masks[i].areas;f(&a[k]);g.masks[i].areas = a}
+    }
+    // What a shape goes with from now on. d: its movement at the moment at which it should stay where it is seen.
+    enum Tie:Equatable {case none,shared,own(Trail)}
+    mutating func tie(_ i:Int,_ k:Int,_ to:Tie,at t:Double) {
+        guard grade.masks.indices.contains(i),grade.masks[i].areas.indices.contains(k) else {return}
+        let old = grade.masks[i].areas[k],was = drift(t,of:old);var id:UUID?
+        if case .own(let trail) = to {let w = OwnTrail(trail:trail);trails = (trails ?? [])+[w];id = w.id}
+        var new = old;new.follow = to == .shared ? true:nil;new.track = id
+        let now = drift(t,of:new)
+        area(i,k){$0 = Follow.back(Follow.on($0,was),now);$0.follow = new.follow;$0.track = id}
+        tidyWays()
+    }
+    // The object of a shape was somewhere else than its track says. by: how far, at a moment of the clip. new: a track that begins at that moment.
+    mutating func mend(_ i:Int,_ k:Int,at t:Double,by:Moved,_ new:Trail? = nil) {
+        guard grade.masks.indices.contains(i),grade.masks[i].areas.indices.contains(k) else {return}
+        let a = grade.masks[i].areas[k]
+        // The object of the clip belongs to others too, so this shape gets a copy.
+        if a.follow==true,let trail {tie(i,k,.own(trail),at:t)}
+        guard let id = grade.masks[i].areas[k].track,let n = trails?.firstIndex(where:{$0.id==id}) else {return}
+        let s = source(at:t);var w = trails![n].trail
+        // Where the object was pointed at there is nothing to correct in the track. The shape itself moves.
+        if abs(s-w.from)<0.05 {area(i,k){$0 = Follow.on($0,by)}} else {w = w.fixed(at:s,by)}
+        if let new {w = w.joined(at:s,new)}
+        trails![n].trail = w
+    }
+    // Tracks that no shape uses are thrown away. A shape whose track is gone stands still.
+    mutating func tidyWays(keeping:Set<UUID> = []) {
+        guard trails != nil || grades.contains(where:{$0.masks.contains{$0.areas.contains{$0.track != nil}}}) else {return}
+        let known = Set((trails ?? []).map{$0.id})
+        eachArea{if let t = $0.track,!known.contains(t) {$0.track = nil}}
+        let used = Set((grades+looks.flatMap{$0.tint.looks}).flatMap{$0.masks.flatMap{$0.areas.compactMap{$0.track}}})
+        let left = (trails ?? []).filter{used.contains($0.id) || keeping.contains($0.id)};trails = left.isEmpty ? nil:left
+    }
+    // Colour of another clip. Tracks belong to a recording, so they come along only when it is the same one.
+    mutating func take(_ from:Clip) {
+        tint = from.tint(for:self)
+        if from.path==path {let mine = Set((trails ?? []).map{$0.id});let new = (from.trails ?? []).filter{!mine.contains($0.id)};if !new.isEmpty {trails = (trails ?? [])+new}}
+        tidyWays()
+    }
+    var waysValid:Bool {trails.map{!$0.isEmpty && $0.count<=OwnTrail.most && Set($0.map{$0.id}).count==$0.count && $0.allSatisfy{$0.trail.valid}} ?? true}
+}
+extension Project {
+    // The history may still need a track that the montage has dropped.
+    mutating func tidyWays() {
+        let kept = Set(past.flatMap{$0.was.clips+$0.was.layers.map{$0.clip}}.flatMap{$0.grades}.flatMap{$0.masks.flatMap{$0.areas.compactMap{$0.track}}})
+        for i in clips.indices {clips[i].tidyWays(keeping:kept)}
+        for i in layers.indices {layers[i].clip.tidyWays(keeping:kept)}
+    }
+}
 extension Clip {
     // Movement of the tracked object at a moment of the clip, also before anything goes with it.
     func drift(_ t:Double)->(x:Double,y:Double,size:Double) {
@@ -53,9 +170,9 @@ extension Clip {
         return Follow(c)?.shift(length>0 ? t/length:0) ?? (0,0,1)
     }
     var maskFollows:Bool {grades.contains{$0.masks.contains{$0.areas.contains{$0.follow==true}}}}
-    // Both ends together, because they must agree. Ovals only: a gradient belongs to the place, not to an object.
+    // Both ends together, because they must agree. Ovals and drawn shapes only: a gradient belongs to the place, not to an object.
     mutating func masksFollow(_ on:Bool) {
-        func set(_ g:inout Grade) {for i in g.masks.indices {g.masks[i].areas = g.masks[i].areas.map{var a = $0;if a.kind == .oval {a.follow = on ? true:nil};return a}}}
+        func set(_ g:inout Grade) {for i in g.masks.indices {g.masks[i].areas = g.masks[i].areas.map{var a = $0;if a.sized,a.track==nil {a.follow = on ? true:nil};return a}}}
         eachGrade(set)
     }
     mutating func stopTracking() {
@@ -73,6 +190,10 @@ struct Follow {
         guard let t = c.trail,!t.times.isEmpty else {return nil}
         let used = c.frameFollows || c.spotFollows || c.maskFollows
         guard used else {return nil}
+        self.init(c,t)
+    }
+    init?(_ c:Clip,_ t:Trail) {
+        guard !t.times.isEmpty else {return nil}
         // With a gyroscope the place of the object is calmed after the shaking is gone. Before that the calmed place would be a wrong one.
         clip = c;near = t.calm(c.glides ? 0.015:0.06);wide = c.frameFollows && !c.glides ? t.calm(0.35):t;origin = near.at(t.from)
     }
@@ -82,9 +203,9 @@ struct Follow {
         let p = near.at(moment(part));return (p.x-origin.x,p.y-origin.y,min(4,max(0.25,p.size/origin.size)))
     }
     // The mask as it is drawn at a moment, and the stored one for a mask placed by hand at that moment.
-    static func on(_ m:Area,_ d:(x:Double,y:Double,size:Double))->Area {var n = m;n.x += d.x;n.y += d.y;if m.kind == .oval {n.width = m.width*d.size;n.height = m.height*d.size};return n}
+    static func on(_ m:Area,_ d:(x:Double,y:Double,size:Double))->Area {var n = m;n.x += d.x;n.y += d.y;if m.sized {n.width = m.width*d.size;n.height = m.height*d.size};return n}
     static func back(_ m:Area,_ d:(x:Double,y:Double,size:Double))->Area {
-        var n = m;n.x = min(1,max(0,m.x-d.x));n.y = min(1,max(0,m.y-d.y));guard m.kind == .oval else {return n};n.width = min(2,max(0.05,m.width/d.size));n.height = min(2,max(0.05,m.height/d.size));return n
+        var n = m;let r = m.room;n.x = min(r.upperBound,max(r.lowerBound,m.x-d.x));n.y = min(r.upperBound,max(r.lowerBound,m.y-d.y));guard m.sized else {return n};n.width = min(2,max(0.05,m.width/d.size));n.height = min(2,max(0.05,m.height/d.size));return n
     }
     func seen(_ t:Double)->CGPoint {let p = wide.at(t);return CGPoint(x:p.x,y:p.y)}
     func aim(_ part:Double)->CGPoint {let p = wide.at(moment(part));return CGPoint(x:p.x,y:p.y)}

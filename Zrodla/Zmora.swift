@@ -189,7 +189,7 @@ struct Monitor:View {
             HStack(spacing:0) {
             ZStack {
                 Color.black
-                if s.ready || (s.busy && s.player.currentItem != nil) {Screen(player:s.player);FramingOverlay(s:s);PlacingOverlay(s:s);MaskOverlay(s:s);PipetteOverlay(s:s);TrackOverlay(s:s);EraseOverlay(s:s,d:s.eraser)}
+                if s.ready || (s.busy && s.player.currentItem != nil) {Screen(player:s.player);FramingOverlay(s:s);PlacingOverlay(s:s);ZStack {MaskOverlay(s:s);SketchOverlay(s:s)};PipetteOverlay(s:s);TrackOverlay(s:s);EraseOverlay(s:s,d:s.eraser)}
                 else if !s.busy && !s.missing.isEmpty && s.current != nil {MissingFiles(s:s)}
                 else if !s.busy {
                     VStack(spacing:14) {

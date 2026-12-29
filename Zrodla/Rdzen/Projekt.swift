@@ -42,6 +42,7 @@ struct Clip:Identifiable,Codable,Equatable {
     var smooth = false                  // missing frames of slow motion are made, not repeated
     // Where a chosen object goes in the recording, and what goes with it. Masks have a switch of their own.
     var trail:Trail?
+    var trails:[OwnTrail]?                   // tracks of single shapes
     var frameFollows = false
     var spotFollows = false
     var ends:[String:Framing] = [:]     // framing at the end of the clip, by format, when the frame moves
@@ -109,6 +110,7 @@ extension Clip {
         join = try c.decodeIfPresent(Join.self,forKey:.join)
         smooth = try c.decodeIfPresent(Bool.self,forKey:.smooth) ?? false
         trail = try c.decodeIfPresent(Trail.self,forKey:.trail)
+        trails = try c.decodeIfPresent([OwnTrail].self,forKey:.trails)
         frameFollows = try c.decodeIfPresent(Bool.self,forKey:.frameFollows) ?? false
         spotFollows = try c.decodeIfPresent(Bool.self,forKey:.spotFollows) ?? false
         ends = try c.decodeIfPresent([String:Framing].self,forKey:.ends) ?? [:]
@@ -299,7 +301,7 @@ struct Project:Codable,Equatable {
         let files = sources ?? []
         let all = clips+files+music+layers.map{$0.clip}
         let ids = Set(clips.map{$0.id})
-        guard (1...22).contains(version),all.allSatisfy({$0.tricksValid}),Project.rates.contains(fps),all.allSatisfy({$0.trail?.valid ?? true}),all.allSatisfy({$0.erased.count<=Erase.most && Set($0.erased.map{$0.id}).count==$0.erased.count && $0.erased.allSatisfy{$0.valid}}), Set(music.map{$0.path}).count==music.count, name?.count ?? 0<=120, Set(files.map{$0.id}).count==files.count,
+        guard (1...23).contains(version),all.allSatisfy({$0.tricksValid}),Project.rates.contains(fps),all.allSatisfy({($0.trail?.valid ?? true) && $0.waysValid}),all.allSatisfy({$0.erased.count<=Erase.most && Set($0.erased.map{$0.id}).count==$0.erased.count && $0.erased.allSatisfy{$0.valid}}), Set(music.map{$0.path}).count==music.count, name?.count ?? 0<=120, Set(files.map{$0.id}).count==files.count,
             Set(files.map{$0.path}).count==files.count, length < 360000, ids.count == clips.count,
             Set(layers.map{$0.id}).count==layers.count,
             layers.allSatisfy({$0.at.isFinite && abs($0.at)<360000 && ($0.anchor.map(ids.contains) ?? true) && ($0.pane.map{$0.valid} ?? true)}),
@@ -360,6 +362,8 @@ struct Project:Codable,Equatable {
         if teamed {p.version=21}
         // Noise taken out of a recording.
         if hushed {p.version=22}
+        // Drawn shapes, tracks of single shapes, steps in another order and exact brightness.
+        if free {p.version=23}
         return p
     }
     func save(_ url:URL)throws {
@@ -375,7 +379,7 @@ struct Project:Codable,Equatable {
     func sameCuts(_ o:Project)->Bool {
         func bare(_ p:Project)->Project {
             var n=p;n.version=1;n.sources=nil;n.music=[];n.name=nil;n.titles=[];n.bars=[];n.marks=[];n.four=false;n.suit=false;n.past=[];n.taps=[];n.home=nil;if n.metro?.click != true {n.metro=nil}
-            func bare(_ c:Clip)->Clip {var b=c.calm;b.blend=c.blend;b.grade=Grade();if c.quieted {b.grade.quiet=1};b.gradeEnd=nil;b.shades=nil;b.even=false;b.frames=[:];b.trail=nil;b.frameFollows=false;b.spotFollows=false;b.ends=[:];b.steady=0;b.gyro=nil;b.looks=[];b.worn=nil;b.team=nil;b.spots=c.spots.mapValues{_ in Placing(turn:1)};b.tricks=c.echo>0 ? [Trick(.echo,1)]:[];return b}
+            func bare(_ c:Clip)->Clip {var b=c.calm;b.blend=c.blend;b.grade=Grade();if c.quieted {b.grade.quiet=1};if c.grade.exact==true {b.grade.exact=true};b.gradeEnd=nil;b.shades=nil;b.even=false;b.frames=[:];b.trail=nil;b.trails=nil;b.frameFollows=false;b.spotFollows=false;b.ends=[:];b.steady=0;b.gyro=nil;b.looks=[];b.worn=nil;b.team=nil;b.spots=c.spots.mapValues{_ in Placing(turn:1)};b.tricks=c.echo>0 ? [Trick(.echo,1)]:[];return b}
             for i in n.clips.indices {n.clips[i]=bare(n.clips[i])}
             for i in n.layers.indices {n.layers[i].clip=bare(n.layers[i].clip);n.layers[i].guide=false;n.layers[i].row=nil;n.layers[i].locked=false}
             n.main.locked=false;n.chosen=nil;n.picks=[];n.teams=[]

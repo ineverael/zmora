@@ -98,7 +98,19 @@ enum Route:Hashable {
     func seen(_ h:SIMD3<Double>)->SIMD3<Double> {
         self == .plain ? h:simd_clamp(Light.each(simd_max(Light.toNarrow*Light.each(h,Light.light),SIMD3(repeating:0)),view),SIMD3(repeating:0),SIMD3(repeating:1))
     }
-    func apply(_ h:SIMD3<Double>,_ grade:(SIMD3<Double>)->SIMD3<Double>)->SIMD3<Double> {
+    // Brighter than the brightest number of HLG both ways go on straight, as steep as they ended.
+    private static let end = (shown(1)-shown(0.99))/0.01
+    private func far(_ e:Double)->Double {
+        guard self == .hlg else {return view(e)}
+        let h = Light.hlg(e);return h>1 ? 1+(h-1)*Route.end:view(e)
+    }
+    private func home(_ s:Double)->Double {self == .hlg && s>1 ? Light.light(1+(s-1)/Route.end):back(max(0,s))}
+    func apply(_ h:SIMD3<Double>,open:Bool = false,_ grade:(SIMD3<Double>)->SIMD3<Double>)->SIMD3<Double> {
+        if open {
+            let e = Light.each(h,Light.light),n = simd_max(Light.toNarrow*e,SIMD3(repeating:0)),rest = e-Light.toWide*n
+            let new = Light.each(grade(Light.each(n,far)),home),k:Double = min(4,new.sum()/max(1e-6,n.sum()))
+            return Light.each(Light.toWide*new+rest*k,Light.hlg)
+        }
         let e = Light.each(h,Light.light),n = simd_max(Light.toNarrow*e,SIMD3(repeating:0)),rest = e-Light.toWide*n
         let new = Light.each(grade(Light.each(n,view)),back)
         let k:Double = min(4,new.sum()/max(1e-6,n.sum()))

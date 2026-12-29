@@ -107,8 +107,11 @@ import Metal
         if new.items != luts.items {luts=new}
     }
     // Chosen mask of the target. Nothing means the whole picture.
-    @Published var mask:Int? {didSet{if mask != nil,onTeam {onTeam=false}}}
-    @Published var shape=0          // the shape of that place whose settings are open
+    @Published var mask:Int? {didSet{if mask != nil,onTeam {onTeam=false};if mask != oldValue {corner=nil;mending=nil}}}
+    @Published var corner:Int?      // the chosen point of a drawn shape
+    @Published var sketching:Sketch? // a shape whose points are being put on the preview
+    @Published var mending:Mending? // a shape being put back on its object
+    @Published var shape=0 {didSet{if shape != oldValue {corner=nil;mending=nil}}}          // the shape of that place whose settings are open
     @Published var tile=Tile.light  // the open tile of the whole picture
     @Published var reveal=false     // the chosen place alone in colour
     @Published var picking:Picking? // waiting for a click on a colour
@@ -277,7 +280,7 @@ import Metal
         if ready {player.seek(to:time(position),toleranceBefore:.zero,toleranceAfter:.zero)}
     }
     func select(_ i:Int) {
-        sourceViewer.timeline();pause();layer=nil;caption=nil;picked=[];index = i;seek(offset)
+        sourceViewer.timeline();pause();layer=nil;caption=nil;picked=[];corner=nil;sketching=nil;index = i;seek(offset)
     }
     func pause(){glance?.cancel();player.pause();playing=false}
     func toggle(){
@@ -305,7 +308,7 @@ import Metal
     }
     // free: another montage or its whole history, where a lock has no say.
     func update(_ p:Project,at i:Int,seek t:Double,free:Bool=false) {
-        var p=p;p.tidyTeams()
+        var p=p;p.tidyTeams();p.tidyWays()
         guard !busy,p != project else {return}
         if matched != nil {matched=nil}
         if !free,p.breaks(project) {draft=nil;draftFraming=nil;draftPlacing=nil;movie?.grades.set(project);redraw();alert=Project.shut;return}
@@ -315,6 +318,8 @@ import Metal
     }
     func history(_ forward:Bool) {
         guard !busy else {return}
+        // While a shape is drawn, a step back takes its last point.
+        if !forward,let q=sketching {if q.points.isEmpty {sketching=nil} else {sketching!.points.removeLast()};return}
         writing=nil
         if forward,let next = redo.popLast(){undo.append(project);rebuild(next,at:index,seek:position)}
         else if !forward,let previous = undo.popLast(){redo.append(project);rebuild(previous,at:index,seek:position)}
@@ -322,7 +327,7 @@ import Metal
     func rebuild(_ p:Project,at i:Int,seek t:Double,force:Bool=false) {
         // A finished steadied file fits only its own settings.
         let sameEdit = !force && ready && p.sameCuts(project) && !(movie?.calm.contains{p.calmMark($0.key) != $0.value} ?? false)
-        draft=nil;draftFraming=nil;draftPlacing=nil;pointing=false;picking=nil;eraser.aim=nil
+        draft=nil;draftFraming=nil;draftPlacing=nil;pointing=false;picking=nil;sketching=nil;mending=nil;eraser.aim=nil
         if let c=caption,!p.titles.contains(where:{$0.id==c}),!p.bars.contains(where:{$0.id==c}) {caption=nil}
         if !picked.isEmpty {picked.formIntersection(p.clips.map{$0.id}+p.layers.map{$0.id}+p.titles.map{$0.id}+p.bars.map{$0.id})}
         sourceViewer.reconcile(p.library)
@@ -413,6 +418,9 @@ import Metal
         var p=project;p.clips.swapAt(index,j);update(p,at:j,seek:p.offset(j))
     }
     func remove() {
+        // Points of a shape under work go first.
+        if let q=sketching {if !q.points.isEmpty {sketching!.points.removeLast()};return}
+        if corner != nil,dropCorner() {return}
         var p=project
         if picked.count>1 {
             p.remove(picked);picked=[];layer=nil;caption=nil
@@ -488,7 +496,7 @@ import Metal
     }
     func detach(){attempt{layer=try $0.detachSound(index)}}
     func choose(_ id:UUID,layer isLayer:Bool) {
-        picked=[]
+        picked=[];corner=nil;sketching=nil;mending=nil
         if isLayer {layer=id} else {layer=nil;caption=nil;index=project.clips.firstIndex{$0.id==id} ?? index}
     }
     // One drag is one step of history.

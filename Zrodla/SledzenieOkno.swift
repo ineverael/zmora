@@ -8,29 +8,36 @@ extension Studio {
     }
     func drift(_ c:Clip)->(x:Double,y:Double,size:Double) {c.drift(part(of:c)*c.length)}
     private func sourceNow(_ c:Clip)->Double {min(c.end-0.02,max(c.start,c.source(at:part(of:c)*c.length)))}
-    // One tracking at a time. `also` ties something to the new way in the same step of history.
-    func track(_ box:CGRect,also:@escaping (inout Clip)->Void={_ in}) {
-        guard ready,!busy,tracking==nil,let c=target else {return}
+    // One tracking at a time, from the playhead. both: to both ends of the clip, otherwise only one way.
+    func follow(_ c:Clip,both:Bool,ahead:Bool=true,box:@escaping (Media)->CGRect,then:@escaping (Trail)->Void) {
+        guard ready,!busy,tracking==nil else {return}
         pause();pointing=false;tracking=0;note=tr("Śledzę obiekt")
-        let at=sourceNow(c),here=drift(c)
+        let at=sourceNow(c)
         trackTask=Task {
             do {
-                let m=try await MediaCache.shared.get(c.path),low=max(m.range.start.seconds,c.start-0.5),high=min(m.range.end.seconds,c.end+0.5)
-                let work=Task.detached(priority:.userInitiated){try await Tracker.follow(c.path,in:low...high,from:at,box:box){x in Task {@MainActor in if self.tracking != nil {self.tracking=max(self.tracking!,x)}}}}
+                let m=try await MediaCache.shared.get(c.path),low=max(m.range.start.seconds,c.start-0.5),high=min(m.range.end.seconds,c.end+0.5),span=both ? low...high:(ahead ? at...max(at,high):min(low,at)...at),area=box(m)
+                let work=Task.detached(priority:.userInitiated){try await Tracker.follow(c.path,in:span,from:at,box:area){x in Task {@MainActor in if self.tracking != nil {self.tracking=max(self.tracking!,x)}}}}
                 let t=try await withTaskCancellationHandler{try await work.value} onCancel:{work.cancel()}
                 while busy {try await Task.sleep(nanoseconds:50_000_000)}
                 guard target?.id==c.id,target?.path==c.path else {tracking=nil;note=tr("Ujęcie się zmieniło, śledzenie odrzucono.");return}
-                tracking=nil
-                change{
-                    // What already went with an object stays where it is seen now.
-                    let had=$0.trail != nil
-                    if had {$0.rebase(here)}
-                    $0.trail=t;also(&$0)
-                }
-                if let l=t.lost,l<c.end-0.1 {note=tr("Obiekt widać do ")+clock(c.moment(of:max(c.start,l)))+tr(" ujęcia")}
-                else {note=tr("Ślad gotowy. Wybierz, co ma iść za obiektem.")}
+                tracking=nil;then(t)
+                let gone=t.gone(c)
+                if let l=gone.after {note=tr("Obiekt widać do ")+clock(c.moment(of:l))+tr(" ujęcia")}
+                else if both,let b=gone.before {note=tr("Obiekt widać od ")+clock(c.moment(of:b))+tr(" ujęcia")}
+                else {note=tr("Ślad gotowy.")}
             } catch is CancellationError {tracking=nil;note=tr("Przerwano śledzenie.")}
             catch {tracking=nil;note=tr("Śledzenie się nie udało.");alert=error.localizedDescription}
+        }
+    }
+    func track(_ box:CGRect) {
+        guard let c=target else {return}
+        let here=drift(c)
+        follow(c,both:true,box:{_ in box}){t in
+            self.change{
+                // What already went with an object stays where it is seen now.
+                if $0.trail != nil {$0.rebase(here)}
+                $0.trail=t
+            }
         }
     }
     func trackPerson() {
@@ -41,14 +48,6 @@ extension Studio {
             guard target?.id==c.id else {return}
             guard let b else {note=tr("Nie widać osoby. Zaznacz obiekt ręcznie.");return}
             track(b)
-        }
-    }
-    func followMask(_ i:Int,_ k:Int,_ on:Bool) {
-        guard let c=target else {return}
-        let d=drift(c)
-        change{
-            func set(_ g:inout Grade) {guard g.masks.indices.contains(i),g.masks[i].areas.indices.contains(k) else {return};let a=g.masks[i].areas[k];guard (a.follow==true) != on else {return};var n=on ? Follow.back(a,d):Follow.back(a,(-d.x,-d.y,1/d.size));n.follow=on ? true:nil;g.masks[i].areas[k]=n}
-            $0.eachGrade(set)
         }
     }
     func followSpot(_ on:Bool) {
@@ -90,7 +89,7 @@ struct TrackTools:View {
                     Toggle(tr("Kadr jedzie za obiektem"),isOn:Binding(get:{clip.frameFollows},set:{on in s.change{$0.frameFollows=on}}))
                     if clip.frameFollows,!room {text(tr("Obraz nie ma zapasu. Powiększ kadr albo wybierz format 9:16.")).foregroundColor(.warn)}
                     Toggle(tr("Środek pędu idzie za obiektem"),isOn:Binding(get:{clip.spotFollows},set:{s.followSpot($0)})).disabled(clip.rush==0 && clip.rushEnd==0)
-                    if clip.grade.masks.contains(where:{$0.areas.contains{$0.kind == .oval}}) {text(tr("Owal przypniesz w zakładce Kolor, w kafelku miejsca."))}
+                    if clip.grade.masks.contains(where:{$0.areas.contains{$0.sized}}) {text(tr("Owal albo rysowany kształt przypniesz w zakładce Kolor, w kafelku miejsca."))}
                     if let l=t.lost,l<clip.end-0.1 {text(tr("Obiekt widać do ")+clock(clip.moment(of:max(clip.start,l)))+tr(" ujęcia. Dalej wszystko stoi w ostatnim miejscu.")).foregroundColor(.warn)}
                 } else {text(tr("Ustaw głowicę tam, gdzie obiekt dobrze widać. Kadr, środek pędu albo owal w zakładce Kolor pójdą potem za nim."))}
             }

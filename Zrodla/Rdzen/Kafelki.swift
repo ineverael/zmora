@@ -16,11 +16,12 @@ extension Grade {
     // Places in the picture come before all the rest in older projects, and after the colours of the whole picture in new ones.
     // One word, so more kinds of order may come later.
     enum Order:String,Codable {case after = "po barwach"}
-    var late:Bool {order == .after}
+    var late:Bool {order == .after || flow != nil}
     var shapes:Int {masks.reduce(0){$0+$1.areas.count}}
     // The row for this clip. Places are given by their numbers.
     enum Step:Hashable {case tile(Tile),place(Int)}
     var row:[Step] {
+        if flow != nil {var k = -1;return [.tile(.source)]+moves.map{m in if let t = m.tile {return .tile(t)};k += 1;return .place(k)}+[.tile(.look)]}
         let places = masks.indices.map{Step.place($0)}
         // A clip without places will get them where new ones go.
         return late || masks.isEmpty ? [.tile(.source),.tile(.white),.tile(.light),.tile(.colours)]+places+[.tile(.look)]:earlyRow(places)
@@ -58,11 +59,12 @@ extension Grade {
     // The first place decides where all of them go. Places of older projects stay where they were.
     mutating func add(_ m:Mask) {
         if masks.isEmpty {order = .after}
-        masks.append(m)
+        masks.append(m);if flow != nil {order = .after;flow!.append(.place);tidyFlow()}
     }
     mutating func drop(_ i:Int) {
         guard masks.indices.contains(i) else {return}
-        masks.remove(at:i);if masks.isEmpty {order = nil}
+        if let p = position(.place(i)),flow != nil {flow!.remove(at:p)}
+        masks.remove(at:i);if masks.isEmpty {order = nil};tidyFlow()
     }
     // Written with something that versions before 2.5 do not know.
     var recent:Bool {order != nil || off != nil || masks.count>4 || masks.contains{$0.recent}}
@@ -79,7 +81,16 @@ extension Clip {
     // Noise is really taken out somewhere in this clip. Photos shown together have no recording.
     var quieted:Bool {show==nil && grades.contains{$0.works(.source) && $0.noisy}}
 }
+extension Grade {
+    // Written with something that versions with numbers up to 22 do not know.
+    var free:Bool {flow != nil || exact != nil || masks.contains{$0.areas.contains{$0.kind == .path || $0.track != nil}}}
+}
 extension Project {
+    var free:Bool {
+        func on(_ c:Clip)->Bool {c.trails != nil || c.grades.contains{$0.free} || c.looks.contains{$0.tint.looks.contains{$0.free}}}
+        func on(_ p:Project)->Bool {(p.clips+p.library+p.layers.map{$0.clip}).contains(where:on)}
+        return on(self) || past.contains{on($0.was)}
+    }
     // Written with noise taken out, also in versions of colour and in the history.
     var hushed:Bool {
         func on(_ c:Clip)->Bool {c.grades.contains{$0.noisy} || c.looks.contains{l in l.tint.looks.contains{$0.noisy}}}

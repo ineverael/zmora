@@ -151,7 +151,7 @@ struct ColorPanel:View {
     private func put(_ n:Grade)->Grade {guard let m else {return n};var o=all;o.masks[m].grade=n;return o}
     private func live(_ n:Grade){if team != nil {s.liveTeam(n)} else {s.live(put(n))}}
     private func commit(_ n:Grade){if let team {s.changeTeam(team.id){$0.grade=n}} else {s.grade(put(n))}}
-    private var blank:Grade {var n=Grade();if m==nil,team==nil {let a=s.side(clip);n.masks=a.masks;n.order=a.order};return n}
+    private var blank:Grade {var n=Grade();if m==nil,team==nil {let a=s.side(clip);n.masks=a.masks;n.order=a.order;n.flow=a.flow;n.exact=a.exact};return n}
     private let channels:[WritableKeyPath<Grade,[Dot]>]=[\.master,\.red,\.green,\.blue]
     private func dial(_ title:String,_ key:WritableKeyPath<Grade,Double>,_ range:ClosedRange<Double> = -1...1)->some View {
         Dial(title:title,value:saved[keyPath:key],range:range,format:{String(format:"%+.2f",$0)},live:{var n=g;n[keyPath:key]=$0;live(n)}){var n=g;n[keyPath:key]=$0;commit(n)}

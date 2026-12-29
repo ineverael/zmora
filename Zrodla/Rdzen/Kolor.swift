@@ -42,6 +42,8 @@ struct Grade:Codable,Hashable {
     var grainSize = 0.3
     var sharp = 0.0
     var order:Order?        // where the places are worked out. Nothing: before the correction of the whole picture
+    var flow:[Move]?        // the row of steps put in another order
+    var exact:Bool?         // numbers above white and below black go from step to step. Written only when on
     var off:[Tile]?         // steps switched off, which keep their settings
     var clearing:Double?    // how much haze is taken out, 0...1. Nothing is written when there is none
     var haze:Double {get {clearing ?? 0} set {clearing = newValue==0 ? nil:newValue}}
@@ -56,7 +58,7 @@ struct Grade:Codable,Hashable {
         return (-6...6).contains(exposure) && (one+wheels).allSatisfy{(-1...1).contains($0)} && (0...1).contains(lutAmount)
             && (bands.isEmpty || bands.count==8) && bands.allSatisfy{(-1...1).contains($0.hue) && (-1...1).contains($0.saturation) && (-1...1).contains($0.light)}
             && (-1...1).contains(vignette) && [vignetteSize,grain,grainSize,sharp,haze,quiet,quietColour].allSatisfy{(0...1).contains($0)}
-            && !(profile != nil && inputLut != nil) && masks.count<=Mask.most && shapes<=Mask.shapes && masks.allSatisfy{$0.valid} && (off.map{!$0.isEmpty && Set($0).count==$0.count} ?? true)
+            && !(profile != nil && inputLut != nil) && masks.count<=Mask.most && shapes<=Mask.shapes && masks.allSatisfy{$0.valid} && flowValid && exact != false && (off.map{!$0.isEmpty && Set($0).count==$0.count} ?? true)
             && [master,red,green,blue].allSatisfy{$0.count<=Grade.mostDots && $0.allSatisfy{(0...1).contains($0.x) && (0...1).contains($0.y)}}
     }
 }
@@ -79,6 +81,7 @@ extension Grade {
         grainSize = try c.decodeIfPresent(Double.self,forKey:.grainSize) ?? 0.3
         sharp = try c.decodeIfPresent(Double.self,forKey:.sharp) ?? 0
         order = try c.decodeIfPresent(Order.self,forKey:.order);off = try c.decodeIfPresent([Tile].self,forKey:.off)
+        flow = try c.decodeIfPresent([Move].self,forKey:.flow);exact = try c.decodeIfPresent(Bool.self,forKey:.exact)
         clearing = try c.decodeIfPresent(Double.self,forKey:.clearing)
         cleanLight = try c.decodeIfPresent(Double.self,forKey:.cleanLight);cleanColour = try c.decodeIfPresent(Double.self,forKey:.cleanColour)
     }
@@ -117,6 +120,12 @@ struct Curve {
         guard let table else {return v}
         let x=min(1,max(0,v))*1024,i=min(1023,Int(x)),f=x-Double(i)
         return table[i]*(1-f)+table[i+1]*f
+    }
+    // Beyond both ends it goes on as it ended.
+    func open(_ v:Double)->Double {
+        guard let table else {return v}
+        if v<0 {return table[0]+v*(table[4]-table[0])*256};if v>1 {return table[1024]+(v-1)*(table[1024]-table[1020])*256}
+        return self(v)
     }
 }
 struct Lut {
@@ -197,12 +206,15 @@ struct Grader {
     private let bare:Bool,converted:Bool
     private let dye:Dye?,after:[Grader]     // a style, made of another correction of the same kind
     private let fold:Fold
+    private let chain:[Grader]              // more steps of the same clip in the same cube
+    private let loose:Bool                  // numbers keep going above white and below black
     private let team:[Grader]               // the correction of the group, after everything of the clip and before its LUT and style
     // converted: the system has already turned a log recording tagged as an ordinary one into HLG.
-    init(_ g:Grade,_ route:Route = .plain,converted:Bool = false,dye:Dye? = nil,fold:Fold = [],team:Grade? = nil) {
-        self.dye=dye;self.fold=fold;self.team=team.map{[Grader($0)]} ?? [];after=dye.map{[Grader($0.grade)]} ?? []
+    init(_ g:Grade,_ route:Route = .plain,converted:Bool = false,dye:Dye? = nil,fold:Fold = [],team:Grade? = nil,then:[Grade] = []) {
+        let loose=fold.contains(.free);self.loose=loose;chain=then.map{Grader($0,fold:loose ? .free:[])}
+        self.dye=dye;self.fold=fold;self.team=team.map{[Grader($0,fold:loose ? .free:[])]} ?? [];after=dye.map{[Grader($0.grade)]} ?? []
         self.g=g;self.route=route;self.converted=converted
-        var rest=g;rest.inputLut=nil;if g.profile != nil {rest.profile=nil;rest.exposure=0;rest.temperature=0;rest.tint=0};bare=rest==Grade() && dye==nil && team==nil
+        var rest=g;rest.inputLut=nil;if g.profile != nil {rest.profile=nil;rest.exposure=0;rest.temperature=0;rest.tint=0};bare=rest==Grade() && dye==nil && team==nil && then.isEmpty
         // Rec.709 display gamma 2.4: a gain in light is a gain in code values.
         let light=SIMD3(exp2(g.temperature*0.5),exp2(-g.tint*0.4),exp2(-g.temperature*0.5))*exp2(g.exposure)
         self.light=light
@@ -229,18 +241,18 @@ struct Grader {
             let raw=recorded(input),v=entry.map{simd_clamp($0(simd_clamp(raw,SIMD3(repeating:0),SIMD3(repeating:1))),SIMD3(repeating:0),SIMD3(repeating:1))} ?? raw
             if route == .plain {return correct(v)}
             let h=Light.each(Light.toWide*Light.each(v){$0*$0*Light.paper},Light.hlg)
-            return bare ? h:Route.white.apply(h,correct)
+            return bare ? h:Route.white.apply(h,open:loose,correct)
         }
-        guard let p=g.profile else {return route == .plain ? correct(input):route.apply(input,correct)}
+        guard let p=g.profile else {return route == .plain ? correct(input):route.apply(input,open:loose,correct)}
         // Exposure and white balance of a log recording work on its light, so highlights come back.
         let wide=p.toWide*Light.each(recorded(input),p.decode)
         if route == .plain {return correct(Light.each((Light.toNarrow*wide)*light,Light.screen))}
         let lit=Light.toWide*((Light.toNarrow*wide)*light),h=Light.each(simd_max(lit,SIMD3(repeating:0)),Light.glow)
-        return bare ? h:Route.scene.apply(h,correct)
+        return bare ? h:Route.scene.apply(h,open:loose,correct)
     }
     private func correct(_ input:SIMD3<Double>)->SIMD3<Double> {
         let c=develop(fold.contains(.into) ? Fold.open(input):input)
-        if fold.contains(.out) {return Fold.close(c)}
+        if fold.contains(.out) {return loose ? c:Fold.close(c)}
         let plain=simd_clamp(c,SIMD3(repeating:0),SIMD3(repeating:1))
         guard let dye,let next=after.first else {return plain}
         // The style gets what the correction made too bright as well, so it can bring a sky back.
@@ -261,14 +273,16 @@ struct Grader {
             }
         }
         c=c*top+lift*(1-c)
-        c=simd_max(c,SIMD3(repeating:0))
-        if power != SIMD3(repeating:1) {c=SIMD3(pow(c.x,power.x),pow(c.y,power.y),pow(c.z,power.z))}
+        if !loose {c=simd_max(c,SIMD3(repeating:0))}
+        if power != SIMD3(repeating:1),loose {func odd(_ v:Double,_ p:Double)->Double {v<0 ? -pow(-v,p):pow(v,p)};c=SIMD3(odd(c.x,power.x),odd(c.y,power.y),odd(c.z,power.z))}
+        else if power != SIMD3(repeating:1) {c=SIMD3(pow(c.x,power.x),pow(c.y,power.y),pow(c.z,power.z))}
         if g.saturation != 0 {
             let y=simd_dot(c,Grader.luma)
             c=SIMD3(repeating:y)+(c-y)*(1+g.saturation)
         }
-        if !g.bands.isEmpty {c=simd_max(Bands.apply(g.bands,c),SIMD3(repeating:0))}
-        c=SIMD3(red(master(c.x)),green(master(c.y)),blue(master(c.z)))
+        if !g.bands.isEmpty {c=Bands.apply(g.bands,c);if !loose {c=simd_max(c,SIMD3(repeating:0))}}
+        c=loose ? SIMD3(red.open(master.open(c.x)),green.open(master.open(c.y)),blue.open(master.open(c.z))):SIMD3(red(master(c.x)),green(master(c.y)),blue(master(c.z)))
+        for t in chain {c=t.develop(c)}
         if let t=team.first {c=t.develop(c)}
         if let lut {c=c*(1-g.lutAmount)+lut(c)*g.lutAmount}
         return c
@@ -278,12 +292,12 @@ struct Grader {
     // A cube takes only 0...1, so the ordinary picture is squeezed a little. White lies exactly on a knot of the cube.
     struct Fold:OptionSet,Hashable {
         let rawValue:Int
-        static let into=Fold(rawValue:1),out=Fold(rawValue:2),both:Fold=[.into,.out]
+        static let into=Fold(rawValue:1),out=Fold(rawValue:2),free=Fold(rawValue:4),both:Fold=[.into,.out]
         static let white=54.0/63,room=1.5
         static func close(_ c:SIMD3<Double>)->SIMD3<Double> {Light.each(c){v in v<=1 ? max(0,v)*white:white+(1-white)*min(1,(v-1)/room)}}
         static func open(_ c:SIMD3<Double>)->SIMD3<Double> {Light.each(c){v in v<=white ? v/white:1+(v-white)/(1-white)*room}}
     }
-    func cube()->Data {Grader.cube(callAsFunction)}
+    func cube()->Data {loose ? Grader.cube{self(Open.out($0))}:Grader.cube(callAsFunction)}
     static func cube(_ f:(SIMD3<Double>)->SIMD3<Double>)->Data {
         let n=size
         var data=[Float](repeating:1,count:n*n*n*4)
@@ -321,9 +335,11 @@ final class GradeTable:@unchecked Sendable {
     private var rushes:[UUID:Rush]=[:]
     private var texts:[ShownTitle]=[]
     private struct Key:Hashable {
-        let grade:Grade,route:Route,converted:Bool;var dye:Dye?,fold:Grader.Fold = [],tone:Tone?,team:Grade?
+        let grade:Grade,route:Route,converted:Bool;var dye:Dye?,fold:Grader.Fold = [],tone:Tone?,team:Grade?,then:[Grade] = []
         // Leaves the picture as it is.
-        var idle:Bool {grade==Grade() && dye==nil && tone==nil && team==nil && (fold.isEmpty || fold == .both)}
+        var idle:Bool {plain && tone==nil && (fold.isEmpty || fold == .both || fold.contains(.free))}
+        // Changes no colour, though it may fold the picture.
+        var plain:Bool {grade==Grade() && dye==nil && team==nil && then.isEmpty}
     }
     private var faces:[UUID:Clip]=[:]
     // A clip with a place found around people.
@@ -345,6 +361,7 @@ final class GradeTable:@unchecked Sendable {
     private var warming=Set<Key>()
     private var belts:[ShownBars]=[]
     private var trails:[UUID:Follow]=[:]
+    private var ways:[UUID:[UUID:Follow]]=[:]    // tracks of single shapes, by clip
     private var spots:[UUID:Placing]=[:]
     private var plans:[UUID:TrickPlan]=[:]
     private var groups:[UUID:Clip]=[:]
@@ -376,6 +393,7 @@ final class GradeTable:@unchecked Sendable {
         let evens=Dictionary((project.clips+project.layers.filter{$0.kind == .video}.map{$0.clip}).compactMap{c in PrepShelf.shared.even(c).map{(c.id,$0)}},uniquingKeysWith:{a,_ in a})
         let hazy=(project.clips+project.layers.map{$0.clip}).contains{$0.grades.contains{$0.hazy}}
         if (project.clips+project.layers.map{$0.clip}).contains(where:{$0.quieted}) {DispatchQueue.global(qos:.userInitiated).async{Quiet.warm()}}
+        if (project.clips+project.layers.map{$0.clip}).contains(where:{$0.grade.exact==true}) {DispatchQueue.global(qos:.userInitiated).async{Open.warm()}}
         if hazy || !evens.isEmpty {DispatchQueue.global(qos:.userInitiated).async{if hazy {Clearing.warm()};if !evens.isEmpty {Lamp.warm()}}}
         lock.lock();defer{lock.unlock()}
         changes&+=1
@@ -394,6 +412,7 @@ final class GradeTable:@unchecked Sendable {
         steadies=Dictionary((project.clips+project.layers.filter{$0.kind == .video}.map{$0.clip}).compactMap{c in PrepShelf.shared.steady(c).map{(c.id,$0)}},uniquingKeysWith:{a,_ in a})
         rushes=Dictionary((project.clips+project.layers.map{$0.clip}).filter{$0.rush>0 || $0.rushEnd>0}.map{($0.id,Rush($0))},uniquingKeysWith:{a,_ in a})
         trails=Dictionary((project.clips+project.layers.map{$0.clip}).compactMap{c in Follow(c).map{(c.id,$0)}},uniquingKeysWith:{a,_ in a})
+        ways=Dictionary((project.clips+project.layers.map{$0.clip}).compactMap{c in c.trails.map{t in (c.id,Dictionary(t.compactMap{w in Follow(c,w.trail).map{(w.id,$0)}},uniquingKeysWith:{a,_ in a}))}},uniquingKeysWith:{a,_ in a})
         let veils=project.bars.compactMap{project.veil($0)};belts=veils
         texts=project.titles.compactMap{t in project.shown(t).map{s in ShownTitle(from:s.from,to:s.to,title:t,clear:veils.filter{$0.from<s.to-0.001 && $0.to>s.from+0.001}.map{$0.share}.max() ?? 0)}}
     }
@@ -436,6 +455,7 @@ final class GradeTable:@unchecked Sendable {
         var empty:Bool {first==nil && second==nil}
     }
     func first(_ id:UUID)->Grade {lock.lock();defer{lock.unlock()};return tints[id]?[0].grade ?? Grade()}
+    func exact(_ id:UUID)->Bool {first(id).exact==true}
     // Colours of a clip's picture as its places see them.
     func eyes(_ id:UUID,_ source:Step.Picture.Source,_ all:[SIMD3<Double>])->[SIMD3<Double>] {
         let from=first(id);var g=Grade();g.profile=from.profile;g.inputLut=from.inputLut
@@ -444,6 +464,7 @@ final class GradeTable:@unchecked Sendable {
     }
     // A place that changes something, with a cube for every colour it looks for.
     struct Place {let mask:Mask;let paint:Paint;let tones:[Data?]}
+    enum Act {case paint(Paint,last:Bool),clean,place(Place)}
     struct Look {
         var base=Paint(first:nil,second:nil,part:0)     // what comes before the places
         // Haze and jumps of brightness are taken out between the white balance and the rest, on a picture with head already on it.
@@ -453,15 +474,17 @@ final class GradeTable:@unchecked Sendable {
         var whole=Paint(first:nil,second:nil,part:0)
         var wide=false                                  // between base and whole the picture is folded
         var shown:Place?,plain=false                    // the place under the spotlight
+        var acts:[Act]=[],exact=false                   // the row put in another order, or counted exactly. Then it stands in place of all the above
+        var free=false                                  // made with something new since format 23
         var polish=Polish(Grade())
         var effects=Effects()
-        var empty:Bool {!clean && base.empty && masks.isEmpty && whole.empty && polish.empty && effects.empty && shown==nil}
+        var empty:Bool {acts.allSatisfy{if case .paint(let p,_)=$0 {return p.empty};return false} && !clean && base.empty && masks.isEmpty && whole.empty && polish.empty && effects.empty && shown==nil}
     }
     // A change of colour is drawn between this many exact looks. Between two of them the error is below one level of 8 bits.
     static let steps=8
     // Places that change something and the whole picture, at a part of the clip's time. Moving a place makes no new cube.
     func look(_ id:UUID,_ part:Double=0,_ source:Step.Picture.Source = .sdr)->Look {
-        lock.lock();let stops=tints[id] ?? [(0,Grade())],follow=trails[id],worn=styles[id],lamp=lamp,evened=evens[id] != nil,team=teams[id];lock.unlock()
+        lock.lock();let stops=tints[id] ?? [(0,Grade())],follow=trails[id],paths=ways[id],worn=styles[id],lamp=lamp,evened=evens[id] != nil,team=teams[id];lock.unlock()
         // The style lies over all the places, once.
         let last0=stops.count-1,at=min(1,max(0,part)),leg=max(0,min(last0-1,stops.lastIndex{$0.part<=at} ?? 0)),next=min(last0,leg+1)
         let dye=worn?.dye,from=stops[leg].grade,to=stops[next].grade,late=from.late
@@ -480,32 +503,62 @@ final class GradeTable:@unchecked Sendable {
         var input=Grade();input.profile=from.profile;input.inputLut=from.inputLut
         func tones(_ m:Mask)->[Data?] {m.areas.map{a in a.tone.flatMap{t in cube(Key(grade:input,route:input.log ? route:after,converted:converted && input.log,tone:t))}}}
         func moved(_ m:Mask)->Mask {
-            guard let follow else {return m}
-            var n=m;n.areas=m.areas.map{$0.follow==true ? Follow.on($0,follow.shift(part)):$0};return n
+            guard follow != nil || paths != nil else {return m}
+            var n=m;n.areas=m.areas.map{a in (a.follow==true ? follow:a.track.flatMap{paths?[$0]}).map{Follow.on(a,$0.shift(part))} ?? a};return n
         }
         let n=Double(GradeTable.steps),x=(leg==next ? 0:min(1,max(0,(at-stops[leg].part)/max(1e-9,stops[next].part-stops[leg].part))))*n,i=min(n-1,x.rounded(.down)),f=x-i,still=from==to
         let now=still ? from:Grade.mix(from,to,x/n),a=still ? from:Grade.mix(from,to,i/n),b=still ? from:Grade.mix(from,to,(i+1)/n)
         func paint(_ p:Key,_ q:Key)->Paint {
             // Folding alone needs no cube.
-            if p==q {return Paint(first:p.grade==Grade() && p.dye==nil && p.team==nil ? nil:cube(p),second:nil,part:0)}
+            if p==q {return Paint(first:p.plain ? nil:cube(p),second:nil,part:0)}
             return Paint(first:cube(p),second:cube(q),part:f)
         }
         // The next one is made ahead, so playback does not wait for it.
-        func ahead(_ c:Grade) {warm((clean ? [head(c)]:[])+(split ? [first(c)]:[])+c.masks.map(spot)+[last(c)])}
+        // The same row in every look of the clip, so the acts of two of them always go in pairs.
+        let fresh=from.flow != nil || from.exact==true,exact=from.exact==true
+        func keys(_ g:Grade)->[Key?] {
+            var begun=false
+            return g.acts(clean:clean).map{act in
+                defer {begun=true}
+                guard case .paint(let run,let end)=act else {return nil}
+                let entry = !begun,fold:Grader.Fold=exact ? (end ? .free:[.free,.out]):(hdr ? []:(entry ? (end ? []:.out):(end ? .into:.both)))
+                return Key(grade:run[0].plain,route:entry && g.log ? route:after,converted:entry && converted && g.log,dye:end ? dye:nil,fold:fold,team:end ? team:nil,then:run.dropFirst().filter{$0 != Grade()})
+            }
+        }
+        func ahead(_ c:Grade) {
+            if fresh {warm(keys(c).compactMap{$0}+c.masks.map{key($0.grade,nil,exact ? [.free,.out]:.both,exact || !hdr)});return}
+            warm((clean ? [head(c)]:[])+(split ? [first(c)]:[])+c.masks.map(spot)+[last(c)])
+        }
         if !still,i+2<=n {ahead(Grade.mix(from,to,(i+2)/n))}
         // Past a point another change begins.
         else if next<last0,still ? stops[next].part-at<0.1:true,stops[next+1].grade != to {ahead(Grade.mix(to,stops[next+1].grade,1/n))}
         var out=Look(polish:Polish(worn?.finish(now) ?? now),effects:worn?.effects ?? Effects())
+        out.free=from.free
+        func lit() {
+            guard let lamp,lamp.clip==id,now.masks.indices.contains(lamp.place) else {return}
+            let m=now.masks[lamp.place];out.shown=Place(mask:moved(m),paint:Paint(first:nil,second:nil,part:0),tones:tones(m));out.plain=lamp.plain
+        }
+        if fresh {
+            let p=keys(a),q=keys(b)
+            out.haze=now.haze;out.exact=exact
+            out.acts=zip(now.acts(clean:clean).indices,now.acts(clean:clean)).compactMap{n,act in
+                switch act {
+                case .paint(_,let end):return .paint(paint(p[n]!,q[n]!),last:end)
+                case .clean:return .clean
+                case .place(let k):
+                    func one(_ m:Mask)->Key {key(m.grade,nil,exact ? [.free,.out]:.both,exact || !hdr)}
+                    let c=paint(one(a.masks[k]),one(b.masks[k]));return c.empty ? nil:.place(Place(mask:moved(now.masks[k]),paint:c,tones:tones(now.masks[k])))
+                }
+            }
+            lit();return out
+        }
         if split {out.base=paint(first(a),first(b))}
         if clean {out.clean=true;out.early=early;out.haze=now.haze;out.head=paint(head(a),head(b))}
         out.masks=now.masks.indices.compactMap{k in
             let p=paint(spot(a.masks[k]),spot(b.masks[k]));return p.empty ? nil:Place(mask:moved(now.masks[k]),paint:p,tones:tones(now.masks[k]))
         }
         out.whole=paint(last(a),last(b));out.wide=folded
-        if let lamp,lamp.clip==id,now.masks.indices.contains(lamp.place) {
-            let m=now.masks[lamp.place];out.shown=Place(mask:moved(m),paint:Paint(first:nil,second:nil,part:0),tones:tones(m));out.plain=lamp.plain
-        }
-        return out
+        lit();return out
     }
     private func warm(_ all:[Key]) {
         lock.lock()
@@ -522,7 +575,7 @@ final class GradeTable:@unchecked Sendable {
         if grade.idle {return nil}
         lock.lock();let known=cubes[grade];lock.unlock()
         if let known {return known}
-        let grader=Grader(grade.grade,grade.route,converted:grade.converted,dye:grade.dye,fold:grade.fold,team:grade.team),fresh:Data
+        let grader=Grader(grade.grade,grade.route,converted:grade.converted,dye:grade.dye,fold:grade.fold,team:grade.team,then:grade.then),fresh:Data
         if let t=grade.tone {
             let log=grade.grade.log,view=grade.route == .plain ? Route.plain:(log ? (grade.grade.profile != nil ? .scene:.white):grade.route)
             fresh=Grader.cube{SIMD3(repeating:t.weight(view.seen(log ? grader($0):$0)))}
@@ -536,7 +589,7 @@ final class GradeTable:@unchecked Sendable {
 }
 extension Grade {
     // Only what one cube can hold.
-    var plain:Grade {var g=self;g.masks=[];g.order=nil;g.off=nil;g.clearing=nil;g.cleanLight=nil;g.cleanColour=nil;g.vignette=0;g.vignetteSize=0.5;g.grain=0;g.grainSize=0.3;g.sharp=0;return g}
+    var plain:Grade {var g=self;g.masks=[];g.order=nil;g.flow=nil;g.exact=nil;g.off=nil;g.clearing=nil;g.cleanLight=nil;g.cleanColour=nil;g.vignette=0;g.vignetteSize=0.5;g.grain=0;g.grainSize=0.3;g.sharp=0;return g}
     // A log recording with masks: first its light, then the masks, then the rest.
     // A table gives an ordinary picture, whose light is corrected with the rest, as in every other clip.
     var log:Bool {profile != nil || inputLut != nil}

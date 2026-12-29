@@ -29,11 +29,11 @@ extension Studio {
     }
     func movePoint(_ k:Int,to t:Double) {change{$0.moveShade(k,to:t)};show(stop:k)}
     func dropPoint(_ k:Int) {draft=nil;change{$0.dropShade(k)};show(stop:max(0,k-1))}
-    func paste(_ from:Clip) {mask=nil;draft=nil;stop=0;change{$0.tint=from.tint(for:$0)}}
+    func paste(_ from:Clip) {mask=nil;draft=nil;stop=0;change{$0.take(from)}}
     func gradeAll(_ from:Clip) {
         var p=project
-        for i in p.clips.indices {p.clips[i].tint=from.tint(for:p.clips[i])}
-        for i in p.layers.indices where p.layers[i].kind == .video {p.layers[i].clip.tint=from.tint(for:p.layers[i].clip)}
+        for i in p.clips.indices {p.clips[i].take(from)}
+        for i in p.layers.indices where p.layers[i].kind == .video {p.layers[i].clip.take(from)}
         update(p,at:index,seek:position)
     }
 }

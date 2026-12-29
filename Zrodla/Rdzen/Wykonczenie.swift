@@ -12,7 +12,7 @@ extension Grade {
     static let numbers:[WritableKeyPath<Grade,Double>] = [\.exposure,\.temperature,\.tint,\.contrast,\.highlights,\.shadows,\.saturation,\.lutAmount,\.vignette,\.vignetteSize,\.grain,\.grainSize,\.sharp,\.haze,\.quiet,\.quietColour]
     // Both ends must be able to blend: one LUT and the same masks, which may move.
     func matches(_ o:Grade)->Bool {
-        lut==o.lut && profile==o.profile && inputLut==o.inputLut && order==o.order && off==o.off && masks.count==o.masks.count && zip(masks,o.masks).allSatisfy{$0.matches($1)}
+        lut==o.lut && profile==o.profile && inputLut==o.inputLut && order==o.order && flow==o.flow && exact==o.exact && off==o.off && masks.count==o.masks.count && zip(masks,o.masks).allSatisfy{$0.matches($1)}
     }
     // The look at a part of the way to another one. A clip split anywhere keeps exactly these looks at the cut.
     static func mix(_ a:Grade,_ b:Grade,_ t:Double)->Grade {
@@ -43,6 +43,7 @@ extension Grade {
                 if turn>180 {turn -= 360};if turn < -180 {turn += 360}
                 a.angle = p.angle+turn*t
                 if a.angle>180 {a.angle -= 360};if a.angle < -180 {a.angle += 360}
+                if p.kind == .path {a.points = Area.mix(p,q,t,in:a)}
                 return a
             }
             m.grade = mix(x.grade,y.grade,t);return m
@@ -69,7 +70,7 @@ extension Grade {
     func following(_ now:Grade,was:Grade)->Grade {
         var g = self
         if now.lut != was.lut || g.lut != now.lut {g.lut = now.lut;g.lutAmount = now.lutAmount}
-        g.profile = now.profile;g.inputLut = now.inputLut;g.order = now.order;g.off = now.off
+        g.profile = now.profile;g.inputLut = now.inputLut;g.order = now.order;g.flow = now.flow;g.exact = now.exact;g.off = now.off
         if now.masks.count<g.masks.count {
             // The removed one is the first that no longer agrees.
             while g.masks.count>now.masks.count {

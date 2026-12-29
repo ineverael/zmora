@@ -71,14 +71,15 @@ struct PlaceTools:View {
     @ViewBuilder private func settings(_ a:Area)->some View {
         let fresh=Area.fresh(a.kind)
         switch a.kind {
-        case .gradient,.oval:
+        case .gradient,.oval,.path:
             Knobs() {
                 dial(tr("Poziomo"),\.x,0...1,fresh.x);dial(tr("Pionowo"),\.y,0...1,fresh.y)
                 dial(tr("Miękkość"),\.soft,0...1,fresh.soft);dial(tr("Kąt"),\.angle,-180...180,0,degrees:true)
-                if a.kind == .oval {dial(tr("Szerokość"),\.width,0.05...2,fresh.width);dial(tr("Wysokość"),\.height,0.05...2,fresh.height)}
+                if a.sized {dial(tr("Szerokość"),\.width,0.05...2,fresh.width);dial(tr("Wysokość"),\.height,0.05...2,fresh.height)}
             }
-            if a.kind == .oval {track(a)}
-            hint((clip.gradeEnd==nil ? "":tr("Kształt może mieć inne miejsce w każdym punkcie koloru. "))+tr("Ustaw go kółkami na podglądzie."))
+            if a.kind == .path {CornerTools(s:s,i:i,k:k,area:a)}
+            if a.sized {TieTools(s:s,clip:clip,i:i,k:k,area:a)}
+            hint((clip.gradeEnd==nil ? "":tr("Kształt może mieć inne miejsce w każdym punkcie koloru. "))+(a.kind == .path ? tr("Przeciągnij punkt, aby go przesunąć. Kliknij krawędź, aby dodać punkt. Dwa kliknięcia w punkt zmieniają róg w łuk."):tr("Ustaw go kółkami na podglądzie.")))
         case .colour:
             HStack(spacing:8) {
                 Button{s.pause();s.picking = .area(i,k)} label:{Label(tr("Pipeta"),systemImage:"eyedropper")}.controlSize(.small).disabled(!s.ready || !s.canPick(clip)).help(tr("Kliknij na podglądzie kolor, który ma objąć miejsce."))
@@ -102,21 +103,6 @@ struct PlaceTools:View {
             }
         }
     }
-    @ViewBuilder private func track(_ a:Area)->some View {
-        if let x=s.tracking {
-            HStack {Text(tr("Śledzę obiekt  •  \(Int(x*100))%")).font(.small).foregroundColor(.copper);Spacer();Button(tr("Przerwij")){s.trackTask?.cancel()}.controlSize(.small)}
-        } else if clip.trail != nil {
-            Toggle(tr("Kształt idzie za obiektem"),isOn:Binding(get:{a.follow==true},set:{s.followMask(i,k,$0)})).font(.small)
-        } else {
-            Button(tr("Śledź to miejsce")){
-                let i=i,k=k
-                s.track(CGRect(x:a.x-a.width/2,y:a.y-a.height/2,width:a.width,height:a.height).intersection(CGRect(x:0,y:0,width:1,height:1))){
-                    func set(_ g:inout Grade) {if g.masks.indices.contains(i),g.masks[i].areas.indices.contains(k),g.masks[i].areas[k].kind == .oval {g.masks[i].areas[k].follow=true}}
-                    $0.eachGrade(set)
-                }
-            }.controlSize(.small).help(tr("Obejmij owalem obiekt i kliknij. Kształt pójdzie za nim przez całe ujęcie."))
-        }
-    }
     private func hint(_ t:String)->some View {Text(t).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)}
 }
 // The range of a colour as a strip.
@@ -133,55 +119,114 @@ extension Area {
 // Outline and handles over the preview.
 struct MaskOverlay:View {
     @ObservedObject var s:Studio
+    // The handle under the mouse: 0 is the middle, then others. Negative means the empty picture.
     @State private var held:(spot:Int,shift:CGSize)?
+    @State private var last:(spot:Int,when:Date)?
+    // Where the picture of a clip lies in the preview.
+    static func picture(_ s:Studio,_ place:CGRect,_ room:CGSize)->CGRect {
+        let size=s.project.format.size,k=min(room.width/size.width,room.height/size.height),fw=k*size.width,fh=k*size.height
+        return CGRect(x:(room.width-fw)/2+place.minX*fw,y:(room.height-fh)/2+place.minY*fh,width:place.width*fw,height:place.height*fh)
+    }
+    static func dot(_ ctx:GraphicsContext,_ p:CGPoint,round:Bool,tone:Color,_ r:Double=5) {
+        let b=CGRect(x:p.x-r,y:p.y-r,width:2*r,height:2*r),e=round ? Path(ellipseIn:b):Path(b)
+        ctx.fill(e,with:.color(tone));ctx.stroke(e,with:.color(.black),lineWidth:1)
+    }
     var body:some View {
-        if s.ready,!s.playing,!s.pointing,s.picking==nil,let i=s.activeMask,let c=s.target,let place=s.place(of:c) {
+        if s.ready,!s.playing,!s.pointing,s.picking==nil,s.sketching==nil,let i=s.activeMask,let c=s.target,let place=s.place(of:c) {
             GeometryReader {g in
-                let size=s.project.format.size,k=min(g.size.width/size.width,g.size.height/size.height),fw=k*size.width,fh=k*size.height
-                let r=CGRect(x:(g.size.width-fw)/2+place.minX*fw,y:(g.size.height-fh)/2+place.minY*fh,width:place.width*fw,height:place.height*fh)
-                let all=s.draft ?? s.side(c)
+                let r=MaskOverlay.picture(s,place,g.size),all=s.draft ?? s.side(c)
                 if all.masks.indices.contains(i),case let k=all.masks[i].areas.indices.contains(s.shape) ? s.shape:0,all.masks[i].areas[k].drawn {
-                    let a=all.masks[i].areas[k],d=a.follow==true ? s.drift(c):(0,0,1),m=Follow.on(a,d),spots=MaskOverlay.spots(m,r)
-                    Canvas {ctx,_ in
-                        for (path,dash) in MaskOverlay.lines(m,r) {
-                            let clipped=path
-                            ctx.stroke(clipped,with:.color(.black.opacity(0.6)),lineWidth:3)
-                            ctx.stroke(clipped,with:.color(.white.opacity(0.9)),style:StrokeStyle(lineWidth:1,dash:dash ? [5,4]:[]))
-                        }
-                        var arm=Path();for p in spots.dropFirst() {arm.move(to:spots[0]);arm.addLine(to:p)}
-                        ctx.stroke(arm,with:.color(.white.opacity(0.5)),lineWidth:1)
-                        for (n,p) in spots.enumerated() {
-                            let e=Path(ellipseIn:CGRect(x:p.x-6,y:p.y-6,width:12,height:12))
-                            ctx.fill(e,with:.color(n==0 ? .copper:.white));ctx.stroke(e,with:.color(.black),lineWidth:1)
-                        }
-                    }.contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance:0).onChanged{d in
-                        if held==nil {
-                            let near=spots.indices.min{hypot(spots[$0].x-d.startLocation.x,spots[$0].y-d.startLocation.y)<hypot(spots[$1].x-d.startLocation.x,spots[$1].y-d.startLocation.y)}!
-                            let gap=CGSize(width:spots[near].x-d.startLocation.x,height:spots[near].y-d.startLocation.y)
-                            held=(hypot(gap.width,gap.height)<16 ? near : -1,gap)
-                        }
-                        if let h=held,h.spot>=0,d.translation != .zero {s.live(moved(all,i,k,h,d.location,r,s.drift(c)))}
-                    }.onEnded{d in
-                        if let h=held,h.spot>=0,d.translation != .zero {s.grade(moved(all,i,k,h,d.location,r,s.drift(c)))}
-                        held=nil
-                    }).accessibilityHidden(true)
+                    if let m=s.mending,m.clip==c.id,m.place==i,m.shape==k {mend(m,r)}
+                    else {edit(c,all,i,k,r)}
                 }
             }.clipped()
         }
     }
-    private func moved(_ g:Grade,_ i:Int,_ k:Int,_ h:(spot:Int,shift:CGSize),_ p:CGPoint,_ r:CGRect,_ drift:(x:Double,y:Double,size:Double))->Grade {
-        let d=g.masks[i].areas[k].follow==true ? drift:(0,0,1)
+    private func outline(_ ctx:GraphicsContext,_ m:Area,_ r:CGRect) {
+        for (path,dash) in MaskOverlay.lines(m,r) {
+            ctx.stroke(path,with:.color(.black.opacity(0.6)),lineWidth:3)
+            ctx.stroke(path,with:.color(.white.opacity(0.9)),style:StrokeStyle(lineWidth:1,dash:dash ? [5,4]:[]))
+        }
+    }
+    @ViewBuilder private func edit(_ c:Clip,_ all:Grade,_ i:Int,_ k:Int,_ r:CGRect)->some View {
+        let a=all.masks[i].areas[k],d=c.drift(s.part(of:c)*c.length,of:a),m=Follow.on(a,d),spots=MaskOverlay.spots(m,r)
+        Canvas {ctx,_ in
+            outline(ctx,m,r)
+            if m.kind == .path {
+                for (n,p) in spots.enumerated().dropFirst() {MaskOverlay.dot(ctx,p,round:m.points![n-1].round,tone:s.corner==n-1 ? .copper:.white,s.corner==n-1 ? 6:5)}
+            } else {
+                var arm=Path();for p in spots.dropFirst() {arm.move(to:spots[0]);arm.addLine(to:p)}
+                ctx.stroke(arm,with:.color(.white.opacity(0.5)),lineWidth:1)
+                for p in spots.dropFirst() {MaskOverlay.dot(ctx,p,round:true,tone:.white,6)}
+            }
+            MaskOverlay.dot(ctx,spots[0],round:true,tone:.copper,6)
+        }.contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance:0).onChanged{d0 in
+            if held==nil {held=grab(d0.startLocation,m,spots,r)}
+            if let h=held,h.spot>=0,d0.translation != .zero {s.live(moved(all,i,k,h,d0.location,r,d))}
+        }.onEnded{d0 in
+            defer {held=nil}
+            let h=held ?? grab(d0.startLocation,m,spots,r)
+            if h.spot>=0,d0.translation != .zero {if m.kind == .path,h.spot>0 {s.corner=h.spot-1};s.grade(moved(all,i,k,h,d0.location,r,d));return}
+            if d0.translation == .zero,m.kind == .path {tap(d0.location,h.spot,m,i,k,r,d)}
+        }).accessibilityHidden(true)
+    }
+    // Points lie over the middle, so a small shape can still be changed.
+    private func grab(_ p:CGPoint,_ m:Area,_ spots:[CGPoint],_ r:CGRect)->(spot:Int,shift:CGSize) {
+        func far(_ i:Int)->Double {hypot(spots[i].x-p.x,spots[i].y-p.y)}
+        let near=(m.kind == .path ? Array(spots.indices.dropFirst())+[0]:Array(spots.indices)).min{far($0)<far($1)}!
+        return (far(near)<16 ? near : -1,CGSize(width:spots[near].x-p.x,height:spots[near].y-p.y))
+    }
+    private func tap(_ p:CGPoint,_ spot:Int,_ m:Area,_ i:Int,_ k:Int,_ r:CGRect,_ d:Moved) {
+        if spot>0 {
+            // Two clicks turn a corner into a curve, or the other way.
+            if let l=last,l.spot==spot,Date().timeIntervalSince(l.when)<NSEvent.doubleClickInterval {last=nil;s.points(i,k){a,z in a.points![spot-1].round.toggle();a=a.settled(z)};return}
+            last=(spot,Date());s.corner=spot-1;return
+        }
+        last=nil
+        let q=CGPoint(x:p.x-r.minX,y:p.y-r.minY)
+        guard spot<0,let e=m.side(near:q,r.size),e.far<9 else {s.corner=nil;return}
+        guard (m.points?.count ?? 0)<Corner.most else {s.note=tr("Kształt może mieć najwyżej \(Corner.most) punkty.");return}
+        var n=m;guard let j=n.addPoint(e.side,at:e.at,r.size) else {return}
+        s.points(i,k){a,_ in a=Follow.back(n,d)};s.corner=j
+    }
+    // Only the place and the size of a shape that is put back on its object.
+    @ViewBuilder private func mend(_ m:Mending,_ r:CGRect)->some View {
+        let box=Path(m.now.outline(r.size)).offsetBy(dx:r.minX,dy:r.minY),mid=MaskOverlay.spots(m.now,r)[0],arm=CGPoint(x:box.boundingRect.maxX+14,y:mid.y)
+        Canvas {ctx,_ in
+            outline(ctx,m.now,r)
+            var line=Path();line.move(to:mid);line.addLine(to:arm);ctx.stroke(line,with:.color(.white.opacity(0.5)),lineWidth:1)
+            MaskOverlay.dot(ctx,arm,round:true,tone:.white,6);MaskOverlay.dot(ctx,mid,round:true,tone:.copper,6)
+        }.contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance:0).onChanged{d in
+            let p=d.startLocation
+            if held==nil {
+                let size=hypot(arm.x-p.x,arm.y-p.y)<16
+                let wide:Double=abs(Double(arm.x-mid.x))-14,over=hypot(mid.x-p.x,mid.y-p.y)<16 || box.contains(p)
+                if size {held=(1,CGSize(width:wide,height:m.now.width))} else if over {held=(0,CGSize(width:mid.x-p.x,height:mid.y-p.y))} else {held=(-1,.zero)}
+            }
+            guard let h=held,h.spot>=0,d.translation != .zero else {return}
+            var n=m.now
+            if h.spot==0 {n.x=min(1.5,max(-0.5,(d.location.x+h.shift.width-r.minX)/r.width));n.y=min(1.5,max(-0.5,(d.location.y+h.shift.height-r.minY)/r.height))}
+            else {
+                let reach:Double=max(4,abs(Double(d.location.x-mid.x))-14),from:Double=max(4,Double(h.shift.width)),w:Double=min(2,max(0.02,Double(h.shift.height)*reach/from)),q:Double=w/n.width
+                n.width=w;n.height=min(2,n.height*q)
+            }
+            s.mending?.now=n
+        }.onEnded{_ in held=nil}).accessibilityHidden(true)
+    }
+    private func moved(_ g:Grade,_ i:Int,_ k:Int,_ h:(spot:Int,shift:CGSize),_ p:CGPoint,_ r:CGRect,_ d:Moved)->Grade {
         var o=g;o.masks[i].areas[k]=Follow.back(MaskOverlay.move(Follow.on(o.masks[i].areas[k],d),h.spot,CGPoint(x:p.x+h.shift.width,y:p.y+h.shift.height),r),d);return o
     }
     private static func go(_ p:CGPoint,_ x:Double,_ y:Double)->CGPoint {CGPoint(x:p.x+x,y:p.y+y)}
-    // The first handle is the middle. A gradient has one more, on the side it changes. An oval has its two radii.
+    // The first handle is the middle. A gradient has one more, on the side it changes. An oval has its two radii, a drawn shape its points.
     static func spots(_ m:Area,_ r:CGRect)->[CGPoint] {
         let c=CGPoint(x:r.minX+m.x*r.width,y:r.minY+m.y*r.height),a=m.angle * .pi/180
         if m.kind == .gradient {
             let k:Double=max(0.06,m.firm/2)*r.height*(m.invert ? -1:1)
             return [c,go(c,sin(a)*k,-cos(a)*k)]
         }
+        if let p=m.points {return [c]+p.map{let q=m.seen($0,r.size);return CGPoint(x:r.minX+q.x,y:r.minY+q.y)}}
         let w:Double=m.width*r.width/2,h:Double=m.height*r.height/2
         return [c,go(c,cos(a)*w,sin(a)*w),go(c,-sin(a)*h,cos(a)*h)]
     }
@@ -196,6 +241,7 @@ struct MaskOverlay:View {
             return d>180 ? d-360:(d < -180 ? d+360:d)
         }
         if spot==0 {m.x=min(1,max(0,(p.x-r.minX)/r.width));m.y=min(1,max(0,(p.y-r.minY)/r.height));return m}
+        if m.kind == .path {return m.putting(spot-1,at:CGPoint(x:p.x-r.minX,y:p.y-r.minY),r.size)}
         guard hypot(v.x,v.y)>2 else {return m}
         if m.kind == .gradient {
             if m.invert {v=CGPoint(x:-v.x,y:-v.y)}
@@ -218,6 +264,7 @@ struct MaskOverlay:View {
                 return (p,k != 0)
             }
         }
+        if m.kind == .path {return [(Path(m.outline(r.size)).offsetBy(dx:r.minX,dy:r.minY),false)]}
         return [1,1-m.firm].filter{$0>0.02}.map{(k:Double)->(Path,Bool) in
             let w=m.width*r.width*k,h=m.height*r.height*k
             return (Path(ellipseIn:CGRect(x:-w/2,y:-h/2,width:w,height:h)).applying(CGAffineTransform(rotationAngle:a).concatenating(CGAffineTransform(translationX:c.x,y:c.y))),k<1)
