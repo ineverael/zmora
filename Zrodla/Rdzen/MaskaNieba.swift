@@ -52,7 +52,7 @@ struct SkyFinder {
         let (label,sizes) = Planes.parts(m,w,h);var keep = [Bool](repeating:false,count:sizes.count),above = [Int](repeating:0,count:sizes.count)
         for x in 0..<w {keep[Int(label[x])] = true};for i in 0..<n where i/w<=wide[i%w]+2 {above[Int(label[i])] += 1}
         for j in 1..<max(1,sizes.count) where !keep[j] {keep[j] = above[j]*10>sizes[j]*8 && sizes[j]>=3}
-        keep[0] = false;for i in 0..<n where !keep[Int(label[i])] {m[i] = min(m[i],0.3)*0}
+        keep[0] = false;for i in 0..<n where !keep[Int(label[i])] {m[i] = 0}
         guard m.reduce(0,+)>Float(n)*0.004 else {last = nil;return [Float](repeating:0,count:n)}
         last = m;return m
     }
