@@ -34,7 +34,7 @@ extension Extra {
     }
     static func shared(_ raw:Any?,over g:Grade) throws->Grade {
         let n = try GradeText.read(raw,over:g)
-        guard Team(name:"x",grade:n).valid else {throw Failure.message("Korekcja grupy ma tylko pola: ekspozycja, temperatura, odcien, kontrast, swiatla, cienie, nasycenie, kola, krzywe i barwy.")}
+        guard Team(name:"x",grade:n).valid else {throw Failure.message("Korekcja grupy ma tylko pola: ekspozycja, temperatura, odcien, kontrast, swiatla, cienie, nasycenie, kola, krzywe, krzywe_barw i barwy.")}
         return n
     }
     // Pictures are measured before the proposal is made, so making it stays quick.

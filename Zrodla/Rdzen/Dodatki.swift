@@ -8,6 +8,7 @@ enum Extra {
     case steady(String,SteadyEdit)
     case wind(String,Double)
     case even(String,Bool)                      // jumps of brightness made by the camera
+    case sky([String],SkyEdit)                  // another sky. Its work is in DodatkiNieba.swift
     case duck(String,Double)
     case guide(String,Bool)
     case swap(String,String)
@@ -44,6 +45,7 @@ enum Extra {
         case .place(let l,_),.row(let l,_,_),.turn(let l,_,_),.lock(let l),.curve(let l,_),.slide(let l,_),.roll(let l,_),.song(let l,_):return [l]
         case .swap(let a,let b):return [a,b]
         case .trick(let l,_),.untrick(let l,_):return l
+        case .sky(let l,_):return l
         case .shared(let e):return e.about
         case .bars(let e):return [e.element,e.over].compactMap{$0}
         case .metro,.unbars,.fragment,.sound:return []
@@ -116,7 +118,7 @@ extension Style {
     }
 }
 extension Extra {
-    static let types = ["styl","zapisz_styl","stabilizacja","wiatr","wyrownaj_jasnosc","sciszanie","tylko_do_montazu","zamien","podmien","zapisz_wersje","wersja_koloru","metronom","pasy","usun_pasy","usun_obiekt","cofnij_usuniecie","dzwiek_z_bazy"]+trackTypes+trickTypes+sharedTypes
+    static let types = ["styl","zapisz_styl","stabilizacja","wiatr","wyrownaj_jasnosc","podmien_niebo","sciszanie","tylko_do_montazu","zamien","podmien","zapisz_wersje","wersja_koloru","metronom","pasy","usun_pasy","usun_obiekt","cofnij_usuniecie","dzwiek_z_bazy"]+trackTypes+trickTypes+sharedTypes
     static let words = """
      styl: elementy albo caly_film: true, oraz styl z odczytaj_style (albo „brak”), sila i efekty. Pominięty styl zmienia tylko siłę lub efekty. zapisz_styl: element i nazwa, zapisuje wygląd ujęcia na listę stylów użytkownika. \
     stabilizacja: element i sila 0–1, usuwa drgania kamery kosztem lekkiego powiększenia. Gdy element ma zyroskop „jest”, działa z danych kamery i ma też pola najwieksze_powiekszenie, prostowanie, horyzont, falowanie i poprawka_zyroskopu, a zyroskop: false wraca do liczenia z obrazu. wiatr: element i sila 0–1, usuwa szum wiatru z jego dźwięku. wyrownaj_jasnosc: element i wlacz, wyrównuje nagłe skoki jasności, które zrobiła kamera, w kafelku Światło. Powolne zmiany zostają. sciszanie: element z muzyką i sila 0–1, o ile muzyka cichnie, gdy ktoś mówi. \
@@ -126,7 +128,7 @@ extension Extra {
     usun_obiekt: element i proba, np. W1 z sprawdz_usuniecie, Zmora wypełni to miejsce tłem w całym ujęciu. cofnij_usuniecie: element i numer z usuniete_obiekty. \
     dzwiek_z_bazy: nagranie (słowo z odczytaj_dzwieki, np. swist), chwile (lista sekund osi po wszystkich zmianach tej propozycji, w nich wypada najmocniejszy moment) i glosnosc, domyślnie 0.7. \
     kadr ma też pole kadr_koniec: kadr na końcu ujęcia, Zmora przesuwa go płynnie, „brak” zatrzymuje ruch.
-    """
+    """+" "+SkyEdit.words
     static let guidance = """
      Dźwięki z bazy (odczytaj_dzwieki) to prawdziwe nagrania, działają bez internetu: świsty, uderzenia, rower i dron. Używaj ich najpierw, a szukaj_dzwieku dopiero, gdy czegoś brakuje. Świst albo uderzenie na cięciu lub przejściu to typ dzwiek_z_bazy z chwilą równą początkowi ujęcia. Nie dawaj ich na każde cięcie, wystarczą najważniejsze, i zmieniaj nagrania. Piasta, koła, szuter i lot drona to tło ujęcia: typ dodaj_dzwiek, nagranie z bazy i tempo obraz. \
      Wygląd całego filmu to styl: najpierw wyrównaj ujęcia korekcją (ekspozycja, temperatura, odcien), potem daj jeden typ styl z caly_film: true. Wyglądu nie wpisuj do korekcja. Siła zwykle 0.6–1. Efekty oszczędnie, najwyżej dwa naraz. Styl spróbujesz w zmierz_obraz i pokaz_klatki. \
@@ -142,7 +144,7 @@ extension Extra {
         return ["chwile":["type":"array","minItems":1,"maxItems":40,"items":["type":"number","minimum":0],"description":"tylko dla dzwiek_z_bazy: sekundy osi"],"pasy":["type":"string","description":"np. B1, istniejące pasy"],"przebitka":["type":"string","description":"np. P1, tylko dla pasy"],"wysokosc":["description":"tylko dla pasy: część wysokości na jeden pas od 0.03 do 0.3 albo „kinowe”"],"wsuwanie":["type":"number","minimum":0,"maximum":3,"description":"tylko dla pasy, sekundy, domyślnie 0.7"],"wysuwanie":["type":"number","minimum":0,"maximum":3],
             "caly_film":["type":"boolean","description":"dla styl i dopasuj_kolor, zamiast elementy"],"sila":["type":"number","minimum":0,"maximum":1,"description":"dla styl, stabilizacja, wiatr, sciszanie i efekt"],
             "efekty":effects,"z":["type":"string","description":"tylko dla zamien: drugie ujęcie"],"numer":["type":"integer","minimum":1,"description":"dla wersja_koloru i cofnij_usuniecie"],"proba":["type":"string","description":"tylko dla usun_obiekt, np. W1"],
-            "tempo_bpm":["type":"number","minimum":40,"maximum":240],"pierwszy_s":["type":"number","minimum":0,"description":"chwila pierwszego mocnego uderzenia na osi"],"takt":["type":"integer","minimum":1,"maximum":12]].merging(trackSchema){a,_ in a}.merging(trickSchema){a,_ in a}.merging(sharedSchema){a,_ in a}.merging(SteadyEdit.schema){a,_ in a}
+            "tempo_bpm":["type":"number","minimum":40,"maximum":240],"pierwszy_s":["type":"number","minimum":0,"description":"chwila pierwszego mocnego uderzenia na osi"],"takt":["type":"integer","minimum":1,"maximum":12]].merging(trackSchema){a,_ in a}.merging(trickSchema){a,_ in a}.merging(sharedSchema){a,_ in a}.merging(SteadyEdit.schema){a,_ in a}.merging(SkyEdit.schema){a,_ in a}
     }
     static var effects:[String:Any] {
         ["type":"object","description":"efekty stylu, 0 wyłącza","properties":Dictionary(uniqueKeysWithValues:Effects.all.map{($0.word,["type":"number","minimum":0,"maximum":1,"description":$0.title] as [String:Any])}),"additionalProperties":false]
@@ -170,6 +172,10 @@ extension Extra {
             guard c.keys.allSatisfy((SteadyEdit.keys+["typ","element"]).contains) else {throw Failure.message("Zmiana „stabilizacja” ma pola: element, "+SteadyEdit.keys.joined(separator:", "))}
             return .steady(try word("element"),try SteadyEdit.read(c))
         case "wiatr":try only("element","sila");return .wind(try word("element"),try part())
+        case "podmien_niebo":
+            guard c.keys.allSatisfy((SkyEdit.keys+["typ","element","elementy"]).contains) else {throw Failure.message("Zmiana „podmien_niebo” ma pola: element albo elementy, "+SkyEdit.keys.joined(separator:", "))}
+            guard (c["element"]==nil) != (c["elementy"]==nil),let l = try c["elementy"]==nil ? [word("element")]:(c["elementy"] as? [String]),(1...200).contains(l.count) else {throw Failure.message("Podaj element albo elementy, np. [\"1\",\"2\"].")}
+            return .sky(l,try SkyEdit.read(c))
         case "wyrownaj_jasnosc":try only("element","wlacz");return .even(try word("element"),try Assistant.yes(c["wlacz"],"wlacz") ?? true)
         case "sciszanie":try only("element","sila");return .duck(try word("element"),try part())
         case "tylko_do_montazu":try only("element","wlacz");return .guide(try word("element"),try Assistant.yes(c["wlacz"],"wlacz") ?? true)
@@ -263,6 +269,23 @@ extension Extra {
             edit(i){$0.even = on}
             let dark = on && !clip(i).grade.works(.light)
             return [name(i)+" • Światło: "+(on ? "wyrównanie skaczącej jasności":"bez wyrównania jasności")+(dark ? " (kafelek jest wyłączony, nic się nie zmieni)":"")]
+        case .sky(let labels,let e):
+            let items = try labels.map{try whole($0)};guard Set(items.map{$0.id}).count==items.count else {throw Failure.message("To samo ujęcie jest podane dwa razy.")}
+            var lines:[String] = []
+            for i in items {
+                let old = clip(i),new:NewSky?
+                do {new = try e.on(old,reach)} catch {throw Failure.message(name(i)+" "+error.localizedDescription)}
+                guard new != old.sky else {continue}
+                edit(i){$0.sky = new}
+                guard let new else {lines.append(name(i)+" • nagrane niebo z powrotem");continue}
+                let was = old.sky ?? NewSky(),fresh = old.sky==nil || was.path != new.path || was.kind != new.kind
+                let about = ["w poziomie","w pionie","wielkość","miękkość brzegu","jasność nieba","światło na ziemi"]
+                var parts = zip(SkyEdit.fields,about).filter{abs(was[keyPath:$0.0.1]-new[keyPath:$0.0.1])>0.0001}.map{$1+" "+Planned.short(new[keyPath:$0.1])}
+                if was.flip != new.flip {parts.append(new.flip ? "odbite w poziomie":"bez odbicia")}
+                if was.still != new.still {parts.append(new.still ? "nie idzie za kamerą":"idzie za kamerą")}
+                lines.append(name(i)+" • "+(fresh ? "nowe niebo: "+new.inWords:"nowe niebo")+(parts.isEmpty ? "":(fresh ? ", ":": ")+parts.joined(separator:", ")))
+            }
+            return lines
         case .duck(let label,let v):
             let (i,k) = try song(label);guard n.layers[k].duck != v else {return []}
             n.layers[k].duck = v;return [name(i)+(v==0 ? " • muzyka nie cichnie pod mową":" • muzyka cichnie pod mową o "+Blur.percent(v))]

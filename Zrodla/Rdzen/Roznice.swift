@@ -26,7 +26,7 @@ extension Change {
         case .title,.untitle,.join,.mark:return .text
         case .more(let x):
             switch x {
-            case .shared,.style,.keepStyle,.keepLook,.wearLook,.even:return .colour
+            case .shared,.style,.keepStyle,.keepLook,.wearLook,.even,.sky:return .colour
             case .frameEnd,.steady,.place,.turn,.lock,.fragment:return .frame
             case .wind,.duck,.guide,.metro,.song,.sound:return .sound
             case .swap,.replace,.erase,.unerase,.row:return .shots
@@ -133,6 +133,7 @@ extension Project {
     }
 }
 extension Planned {
+    static func short(_ v:Double)->String {String(format:"%.2f",v).replacingOccurrences(of:".",with:comma)}
     static func seconds(_ t:Double)->String {String(format:"%.1f s",t).replacingOccurrences(of:".",with:comma)}
     // What differs between a clip as it would be after bare cuts and as it is proposed.
     static func words(_ a:Clip,_ b:Clip,whole:Bool)->[String] {
@@ -147,6 +148,7 @@ extension Planned {
         func alike(_ x:[String:Framing],_ y:[String:Framing])->Bool {Set(x.keys).union(y.keys).allSatisfy{k in guard let p = x[k],let q = y[k] else {return false};return p.fit==q.fit && near(p.zoom,q.zoom) && near(p.x,q.x) && near(p.y,q.y)}}
         if !alike(a.frames,b.frames) || !alike(a.ends,b.ends) || a.steady != b.steady || a.gyro != b.gyro || a.trail != b.trail || a.frameFollows != b.frameFollows {w.append("kadr")}
         if a.spots != b.spots {w.append("transformacja")}
+        if a.sky != b.sky {w.append("niebo")}
         if a.volume != b.volume || a.muted != b.muted || a.wind != b.wind || (whole && (!near(a.fadeIn,b.fadeIn) || !near(a.fadeOut,b.fadeOut))) {w.append("dźwięk")}
         if a.tricks != b.tricks {w.append("efekty")}
         if a.erased != b.erased {w.append("usunięty obiekt")}
