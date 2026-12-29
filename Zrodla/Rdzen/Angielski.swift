@@ -1836,6 +1836,7 @@ Za mało miejsca na dysku na maski. Potrzeba około 1 GB. = Not enough disk spac
 Nie widać obiektu w tym miejscu. Kliknij go dokładniej. = No object can be seen in this place. Click it more exactly.
 Brakuje wcześniejszej części maski. Policz ją od początku. = An earlier part of the mask is missing. Compute it from the start.
 , licencja {}, autorzy: = , license {}, authors:
+Lihe Yang i inni, wersja Core ML: Apple = Lihe Yang and others, Core ML version: Apple
 . Pobiera się z huggingface.co dopiero po kliknięciu. Potem działa na tym Macu bez internetu, a filmy nigdzie nie wychodzą. = . It is downloaded from huggingface.co only after a click. Then it works on this Mac without the internet, and your films go nowhere.
 0% to najdalsze miejsce kadru, 100% najbliższe. Odległość ocenia model AI, więc w lustrach, szybach i wodzie bywa zła. = 0% is the farthest place in the frame, 100% the nearest. An AI model judges the distance, so it can be wrong in mirrors, glass and water.
 Blisko = Near
