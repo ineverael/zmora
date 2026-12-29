@@ -2,6 +2,17 @@
 enum English {
     static let words = #"""
 Zapamiętano: = Remembered:
+Odczytano opis działu: = Read the topic description:
+Czytam opis działu = Reading what I can do
+Czytam bazę dźwięków = Reading the sound library
+Kolor i światło = Color and light
+Miejsca w kadrze i niebo = Places in the frame and the sky
+Wspólny wygląd ujęć = Shared look of clips
+Cięcia, kolejność i prędkość = Cuts, order and speed
+Kadr, ścieżki i podział ekranu = Frame, tracks and split screen
+Śledzenie, stabilizacja i usuwanie = Tracking, stabilization and removal
+Style i efekty = Styles and effects
+Wybór ujęć = Choosing clips
 Zasada nie została zapamiętana. = The rule was not remembered.
 Użytkownik zapamiętał zasadę „ = The user saved the rule “
 Użytkownik nie chce zapamiętać tej zasady. = The user does not want to save this rule.

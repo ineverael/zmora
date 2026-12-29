@@ -232,6 +232,7 @@ enum Lab {
                 case "czesci":try await testParts(dir)
                 case "wspolne":try await testShared(dir)
                 case "jezyk":try testLanguage(dir)
+                case "mozliwosci":try await testSkills(dir)
                 case "pamiec":try await testHabits(dir)
                 case "obraz":try await testStill(dir)
                 case "dodatki":try await testExtras(dir)

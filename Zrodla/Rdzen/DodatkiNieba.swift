@@ -8,14 +8,6 @@ struct SkyEdit {
     var flip:Bool?,follows:Bool?
     static let fields:[(String,WritableKeyPath<NewSky,Double>,ClosedRange<Double>)] = [("w_poziomie",\.x,-1...1),("w_pionie",\.y,-1...1),("wielkosc_nieba",\.size,0.5...3),("miekkosc_brzegu",\.soft,0...1),("jasnosc_nieba",\.light,-2...2),("swiatlo_na_ziemi",\.match,0...1)]
     static let keys = ["niebo","odbij","za_kamera"]+fields.map{$0.0}
-    static let words = """
-     podmien_niebo: element albo elementy oraz niebo: czyste, chmury, zachod albo pochmurne (rysowane przez Zmorę), zdjęcie z biblioteki, np. F3, albo „brak”, które przywraca nagrane niebo. Dalej dowolne z pól w_poziomie, w_pionie, wielkosc_nieba, miekkosc_brzegu, jasnosc_nieba, swiatlo_na_ziemi, odbij i za_kamera. Pominięte pola zostają bez zmian.
-    """
-    static let guidance = """
-     Nowe niebo (podmien_niebo) proponuj tylko, gdy użytkownik o to prosi. Zmora sama szuka nieba w każdej klatce, a nowe idzie za kamerą. Jasna gładka ściana, śnieg i woda mogą zostać wzięte za niebo, a przybliżania obiektywem nowe niebo nie naśladuje: powiedz o tym i poproś o obejrzenie całego ujęcia. swiatlo_na_ziemi zwykle 0.2–0.5. Gdy ruch_pewny jest poniżej 0.85, powiedz to i zaproponuj za_kamera: false albo inne ujęcie. Korekcja ujęcia nie zmienia nowego nieba, zmieniają je jego pola, styl i LUT. \
-    Miejsca typu obiekt, niebo i glebia Zmora znajduje sama w każdej klatce: niebo bez żadnych pól, obiekt po kliknięciach, glebia po odległości (0 daleko, 1 blisko) i tylko z pobranym modelem (pole model_glebi). Do nieba bierz typ niebo zamiast barwy z gradientem, a do rzeczy wskazanej przez użytkownika typ obiekt. Kliknięcia podawaj tylko z klatki albo ze słów użytkownika, po jednym w każdej części obiektu o innej barwie. Kliknięć użytkownika nie zmieniaj bez prośby. Nowych miejsc tego typu nie zmierzysz przed zastosowaniem, bo Zmora liczy je dopiero potem w tle: numery w bez_ksztaltu jeszcze nie działają. Po zastosowaniu poczekaj, aż to pole zniknie, i dopiero wtedy sprawdź pole miejsca. \
-    Krzywe barw (krzywe_barw) zmieniają barwy wybrane po odcieniu, jasności lub nasyceniu, płynniej niż barwy. Zwykle wystarczy jeden garb: punkt ze zmianą i po obu stronach punkty 0, np. bardziej nasycone niebo to odcien_nasycenie [[170,0],[210,0.3],[250,0]]. Zmiany do 0.3 wyglądają naturalnie.
-    """
     static var schema:[String:Any] {
         var d:[String:Any] = ["niebo":["type":"string","description":"tylko dla podmien_niebo: "+NewSky.Kind.allCases.map{$0.rawValue}.joined(separator:", ")+", zdjęcie z biblioteki, np. F3, albo „brak”"],
             "odbij":["type":"boolean","description":"dla podmien_niebo: odbicie w poziomie"],"za_kamera":["type":"boolean","description":"dla podmien_niebo: niebo idzie za ruchem kamery, domyślnie true"]]

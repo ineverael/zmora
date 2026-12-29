@@ -65,7 +65,7 @@ func testLanguage(_ dir:URL) throws {
     names += [Planned.Kind.added,.changed,.removed].map{$0.rawValue};names += Styles.built.map{$0.name};names += ["Dorabiam klatki","Zapisuję film","Usuwam obiekt"]
     names += Preset.built.map{$0.name}+Vibe.all.map{$0.name}+Preset.Keep.allCases.map{$0.rawValue}+Drift.allCases.map{$0.rawValue}
     names += HueCurves.Kind.allCases.map{$0.title}+NewSky.Kind.allCases.map{$0.title}+Quest.Kind.allCases.map{$0.stage};names.append(DepthPackage.author)
-    names += Match.Doubt.allCases.map{$0.rawValue}
+    names += Match.Doubt.allCases.map{$0.rawValue}+Topic.allCases.map{$0.title}
     names += Way.allCases.map{$0.title}+Show.Kind.allCases.map{$0.title}+Title.fonts.prefix(1).map{$0.title};names += Bank.all.flatMap{[$0.name,$0.about]}
     for n in names {check(English.table[n] != nil,"nazwa \(n)")}
     check(trName("Moja Zosia")=="Moja Zosia","własna nazwa zostaje")

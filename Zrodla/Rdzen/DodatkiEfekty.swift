@@ -41,18 +41,6 @@ extension Clip {
 }
 extension Extra {
     static let trickTypes = ["efekt","usun_efekt"]
-    static var trickWords:String {"""
-     efekt: element albo elementy, nazwa_efektu (\(Trick.Kind.allCases.map{$0.word}.joined(separator:", "))), sila 0–1, dla śniegu, deszczu, mgły i promieni strona od -1 (lewo) do 1 (prawo), dla śniegu, deszczu i mgły za_osoba: true. \
-    chwile_s działa z jednym elementem i efektami \(Trick.Kind.allCases.filter{$0.timed}.map{$0.word}.joined(separator:", ")): sekundy od początku ujęcia przed zmianami, kiedy efekt ma się zdarzyć, [] usuwa chwile. Pominięte pola zostają. usun_efekt: element albo elementy i nazwa_efektu, bez nazwy znikają wszystkie. \
-    Typ napis ma też pole za_osoba: true, wtedy człowiek w kadrze zasłania napis.
-    """}
-    static let trickGuidance = """
-     Efekty (efekt) liczy komputer użytkownika. Śnieg, deszcz i mgła są nakładane na obraz: nie bielą ziemi i nie zmieniają pogody w tle, powiedz to, gdy użytkownik prosi o zimę. Pomóż im chłodniejszą temperaturą w korekcja. Nie tworzysz nowych ujęć ani nie dorysowujesz rzeczy. \
-    Rozmyte tło, kolorowa osoba i za_osoba działają tylko z człowiekiem w kadrze, najlepiej dobrze widocznym. Gdy tresc nie mówi o człowieku, zapytaj. Napis za osobą rób duży i na środku. \
-    Błysk, uderzenie i glitch ustaw w chwile_s na mocnych uderzeniach muzyki, przeliczonych na czas ujęcia. Błyski rzadziej niż co 0,34 s, bo szybsze mogą wywołać atak u osób z padaczką światłoczułą. Zwykle jeden albo dwa efekty na film, siła 0.3–0.6. \
-    Przejścia przerzut, zoom, obrot, glitch i przepalenie są mocne: dawaj je na uderzeniach, 0.3–0.6 s, najwyżej kilka w filmie. \
-    Gdy użytkownik pyta, co potrafią modele na jego komputerze: rozpoznają, co widać w nagraniu (pole tresc, około 40 słów), znajdują ludzi, twarze i główny obiekt do kadru, śledzą wskazaną rzecz, porównują ruch klatek do stabilizacji, słyszą, kiedy ktoś mówi (ale nie rozumieją słów), wycinają osobę z tła, a pobrany przyciskiem model LaMa dorysowuje tło po usuniętej rzeczy. Działają bez internetu. Nie opisują całej sceny, nie rozpoznają, kto jest na nagraniu, i nie tworzą filmów.
-    """
     static var trickSchema:[String:Any] {
         ["nazwa_efektu":["type":"string","enum":Trick.Kind.allCases.map{$0.word},"description":"dla efekt i usun_efekt"],"strona":["type":"number","minimum":-1,"maximum":1,"description":"tylko dla efekt: wiatr albo skąd pada światło, -1 lewo, 1 prawo"],
          "za_osoba":["type":"boolean","description":"dla efekt i napis: za człowiekiem w kadrze"],"chwile_s":["type":"array","items":["type":"number","minimum":0],"maxItems":Trick.mostHits,"description":"tylko dla efekt: sekundy od początku ujęcia"]]

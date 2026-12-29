@@ -133,7 +133,11 @@ enum Bridge {
         }
     }
     static func forward(_ name:String,_ fields:[String:Any],to path:String)->[String:Any] {
-        guard let fd=Wire.open(path,wait:180) else {return Assistant.failed("Zmora nie jest połączona. Poproś użytkownika, aby otworzył Zmorę i w zakładce AI włączył „Połączenie z asystentem”.")}
+        guard let fd=Wire.open(path,wait:180) else {
+            // What Zmora can do is known here too.
+            if name==Skills.tool {do {return Assistant.reply(try Skills.told(fields["dzial"]))} catch {return Assistant.failed(error.localizedDescription)}}
+            return Assistant.failed("Zmora nie jest połączona. Poproś użytkownika, aby otworzył Zmorę i w zakładce AI włączył „Połączenie z asystentem”.")
+        }
         defer{close(fd)}
         var rest=Data()
         guard Wire.send(fd,Server.pack(["narzedzie":name,"pola":fields])),let l=Wire.line(fd,&rest),let r=(try? JSONSerialization.jsonObject(with:l)) as? [String:Any] else {return Assistant.failed("Zmora przerwała połączenie. Spróbuj ponownie.")}

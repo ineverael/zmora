@@ -16,15 +16,6 @@ enum SharedEdit {
 }
 extension Extra {
     static let sharedTypes = ["dopasuj_kolor","grupa_koloru","usun_z_grupy"]
-    static let sharedWords = """
-     dopasuj_kolor: wzor (jedno ujęcie) oraz elementy albo caly_film: true. Zmora sama mierzy obrazy i dobiera w tych ujęciach Biel, Światło i nasycenie, żeby pasowały do wzoru. Ujęcia zbyt inne zostawia bez zmian i podaje powód. \
-    grupa_koloru: wspólna korekcja kilku ujęć. Nowa: elementy, nazwa i korekcja. Istniejąca: grupa, np. G1, oraz dowolne z pól korekcja, nazwa, wlacz i elementy (dołącza ujęcia). usun_z_grupy: elementy.
-    """
-    static let sharedGuidance = """
-     Wspólny wygląd ujęć: najpierw typ dopasuj_kolor ze wzorem wskazanym przez użytkownika albo najlepszym technicznie, nie dobieraj tego ręcznie. Daj go w osobnej propozycji, bez zmian typu kolor, wyrownaj_jasnosc i grupa_koloru dla tych samych ujęć. \
-    Gdy kilka ujęć ma dostać tę samą zmianę, a użytkownik będzie ją jeszcze poprawiał, daj grupa_koloru. Grupa działa po kafelkach i miejscach każdego ujęcia, a przed Wyglądem, i ma tylko Biel, Światło i Barwy, bez odszumiania i zamglenia. Każda zmiana grupy działa we wszystkich jej ujęciach, więc gdy chodzi o jedno, użyj typu kolor. Grup użytkownika nie zmieniaj bez prośby. Przed propozycją wypróbuj ją w zmierz_obraz polem korekcja_grupy. \
-    Skóra: miejsce typu barwa z odcien 24, zakres 44, nasycenie [0.09, 0.72], jasnosc [0.08, 0.97], nazwa Skóra, a gdy w kadrze jest drewno lub piasek, w ksztalty dodaj osoba z laczenie wspolna. Pasuje do każdej karnacji. Pole skora w zmierz_obraz mówi, czy odcień jest naturalny. To wskazówka, a nie cel sam w sobie: nie rozjaśniaj ani nie przyciemniaj karnacji bez prośby.
-    """
     static var sharedSchema:[String:Any] {
         ["wzor":["type":"string","description":"tylko dla dopasuj_kolor: ujęcie albo przebitka, np. 2"],"grupa":["type":"string","description":"tylko dla grupa_koloru: np. G1 z grupy_koloru"]]
     }

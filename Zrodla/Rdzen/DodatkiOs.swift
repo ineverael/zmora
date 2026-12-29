@@ -80,19 +80,6 @@ extension Project {
 }
 extension Extra {
     static let trackTypes = ["transformacja","sciezka","wlacz_sciezke","zablokuj_sciezke","krzywa","przesun_zawartosc","przesun_ciecie","fragment_eksportu","dopasuj_muzyke"]
-    static let trackWords = """
-     transformacja: element z obrazem oraz dowolne z pól skala, obrot, poziomo, pionowo, krycie, odbicie, rog, albo wlacz: false, które wszystko zeruje. Wokół zmniejszonego obrazu widać to, co leży niżej. \
-    sciezka: element i na_sciezke. 0 to główna ścieżka, 1 leży tuż nad nią, wyższa zasłania niższą, a dla dźwięku 1 leży tuż pod główną. Opcjonalnie start_na_osi. Ujęcie przeniesione z głównej ścieżki wyżej skraca film. \
-    wlacz_sciezke: element i wlacz, false ukrywa albo wycisza całą ścieżkę tego elementu w podglądzie i w gotowym filmie. Dla głównej ścieżki podaj też czesc: obraz albo dzwiek. zablokuj_sciezke: element, całej ścieżki nie da się potem zmienić. Odblokowuje tylko użytkownik. \
-    krzywa: element i krzywa, prędkość całego ujęcia zmienia się płynnie przez podane punkty. przesun_zawartosc: element i o_s, ujęcie zostaje w miejscu, a pokazuje nagranie późniejsze (plus) albo wcześniejsze (minus) o tyle sekund, w granicach zapas_nagrania_s. \
-    przesun_ciecie: element i o_s, cięcie przed tym ujęciem przesuwa się na osi, poprzednie ujęcie się wydłuża (plus) albo skraca (minus), długość filmu zostaje. fragment_eksportu: od i do w sekundach osi po zmianach, eksport zapisze tylko ten kawałek, wlacz: false wraca do całego filmu. \
-    dopasuj_muzyke: element z muzyką i opcjonalnie do (sekunda osi, domyślnie koniec filmu), Zmora wycina albo powtarza takty w środku utworu, początek i koniec zostają. Daj to w osobnej propozycji, gdy długość filmu jest już gotowa.
-    """
-    static let trackGuidance = """
-     Elementy na zablokowanej ścieżce (zablokowany, glowna_sciezka) zostaw bez zmian: Zmora odrzuci taką propozycję. Elementów wylaczony nie widać i nie słychać w filmie. \
-    Obraz w obrazie: połóż film na wyższej ścieżce (sciezka), a potem daj mu transformacja, np. rog prawy_dolny i skala 0.35. Wyostrzenie (wyostrzenie w korekcja) zwykle 0.2–0.4, przy ziarnistym nagraniu mniej. \
-    Do dynamicznych ujęć użyj krzywa: bohater zwalnia w środku, skok przyspiesza w środku. Odcinki w typie predkosc są lepsze, gdy zmiana ma wypaść w dokładnej chwili.
-    """
     static var trackSchema:[String:Any] {
         func n(_ a:Double,_ b:Double,_ t:String)->[String:Any] {["type":"number","minimum":a,"maximum":b,"description":"tylko dla transformacja: "+t]}
         return ["skala":n(0.05,4,"1 = cały kadr, 0.35 = mały obraz w rogu"),"obrot":n(-180,180,"stopnie, plus w prawo"),"poziomo":n(-1.5,1.5,"przesunięcie środka w częściach szerokości, plus w prawo"),"pionowo":n(-1.5,1.5,"w częściach wysokości, plus w dół"),"krycie":n(0,1,"0 = niewidoczny"),
