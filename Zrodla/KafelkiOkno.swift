@@ -48,7 +48,8 @@ struct TileRow:View {
     let pick:()->Void,turn:(Bool)->Void
     var body:some View {
         HStack(spacing:8) {
-            Button(action:pick) {
+            // Not a button: macOS never begins a drag on one, and the whole row is dragged.
+            Group {
                 HStack(spacing:9) {
                     Image(systemName:icon).font(.system(size:13)).foregroundColor(chosen ? .copper:.faint).frame(width:18)
                     VStack(alignment:.leading,spacing:1) {
@@ -56,7 +57,7 @@ struct TileRow:View {
                         Text(verbatim:on ? line:tr("wyłączony")).font(.small).foregroundColor(.faint).lineLimit(1).truncationMode(.tail)
                     }.frame(maxWidth:.infinity,alignment:.leading)
                 }.contentShape(Rectangle()).opacity(on ? 1:0.55)
-            }.buttonStyle(.plain).accessibilityLabel(name+", "+(on ? line:tr("wyłączony"))).accessibilityAddTraits(chosen ? .isSelected:[])
+            }.onTapGesture(perform:pick).accessibilityElement(children:.ignore).accessibilityLabel(name+", "+(on ? line:tr("wyłączony"))).accessibilityAddTraits(chosen ? [.isButton,.isSelected]:.isButton).accessibilityAction(.default,pick)
             mark
             Toggle(isOn:Binding(get:{on},set:turn)){EmptyView()}.help(on ? tr("Wyłącz. Ustawienia zostaną."):tr("Włącz")).accessibilityLabel(tr("Włączony: ")+name)
         }.padding(.horizontal,9).padding(.vertical,6)
@@ -80,12 +81,18 @@ struct TileHandle:View {
     @ObservedObject var s:Studio
     let clip:Clip,at:Int,last:Int
     @Binding var held:Int?
+    @State private var open=false
     var body:some View {
-        Menu {
-            Button(tr("Przesuń wyżej")){s.moveTile(at,to:at-1)}.disabled(at==0)
-            Button(tr("Przesuń niżej")){s.moveTile(at,to:at+1)}.disabled(at==last)
-        } label:{Image(systemName:"line.3.horizontal")}
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).foregroundColor(.faint).frame(width:18).disabled(!s.ready)
+        // A menu would open at once and take the drag away.
+        Image(systemName:"line.3.horizontal").foregroundColor(.faint).frame(width:18,height:22).contentShape(Rectangle())
+        .onTapGesture{if s.ready {open=true}}
+        .popover(isPresented:$open) {
+            VStack(alignment:.leading,spacing:8) {
+                Button(tr("Przesuń wyżej")){open=false;s.moveTile(at,to:at-1)}.disabled(at==0)
+                Button(tr("Przesuń niżej")){open=false;s.moveTile(at,to:at+1)}.disabled(at==last)
+            }.padding(12)
+        }
+        .accessibilityElement(children:.ignore).accessibilityAddTraits(.isButton).accessibilityAction(.default){if s.ready {open=true}}
         .help(tr("Przeciągnij kafelek albo kliknij, żeby zmienić kolejność liczenia"))
         .accessibilityLabel(tr("Kolejność kafelka"))
     }

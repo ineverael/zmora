@@ -61,8 +61,8 @@ struct SkyTools:View {
             menu
             Knobs {
                 dial(tr("W poziomie"),\.x,-1...1,0);dial(tr("W pionie"),\.y,-1...1,0);dial(tr("Wielkość"),\.size,0.5...3,1)
-                dial(tr("Miękkość brzegu"),\.soft,0...1,0);dial(tr("Jasność nieba"),\.light,-2...2,0){String(format:"%+.2f",$0)}
-                dial(tr("Światło na ziemi"),\.match,0...1,0.3).help(tr("Ile reszta kadru bierze z barwy i jasności nowego nieba"))
+                dial(tr("Miękkość"),\.soft,0...1,0);dial(tr("Jasność"),\.light,-2...2,0){String(format:"%+.2f",$0)}
+                dial(tr("Na ziemi"),\.match,0...1,0.3).help(tr("Ile reszta kadru bierze z barwy i jasności nowego nieba"))
             }.id(clip.id)
             HStack(spacing:14) {
                 Toggle(tr("Idzie za kamerą"),isOn:Binding(get:{!sky.still},set:{on in s.sky{$0.still = !on}})).disabled(clip.still)
