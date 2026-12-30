@@ -2,6 +2,44 @@
 
 [Opis aplikacji](README.md) • [English](CHANGES.md)
 
+## 30 grudnia 2026
+
+**Nowe koło narzędzi**
+- Menu „Koło” ma nowy wygląd, a przezroczystość ustawiasz suwakiem.
+- „Pełne koło”: prawie wszystkie ustawienia zmienisz w samym kole, bez panelu na dole.
+- „Sterowanie z rogu”: okrągły przycisk działa jak gładzik, więc palec nie zasłania filmu. Możesz go przesunąć tam, gdzie masz kciuk. Najechanie tylko pokazuje podgląd, a stuknięcie zatwierdza.
+- W środku koła jest odtwarzanie i pauza. Dwa stuknięcia przechodzą do następnego ujęcia. Gdy film gra, z koła zostaje sam środek.
+- „Przed” i „Po”: przytrzymaj przycisk albo środek koła, a film pokaże się na zmianę bez kolorów i efektów oraz z nimi.
+
+**Wygląd i język**
+- Jasny wygląd. Ciemny nadal możesz włączyć.
+- Cała aplikacja i instrukcja także po angielsku.
+
+**Efekty**
+- Efekty leżą na osi czasu jako paski. Możesz je przesuwać, skracać, rozciągać i usuwać.
+- Rentgen całego obrazu i Rentgen osoby, z łagodnym miganiem do wyboru.
+- Styl kolorów „Hapoja”.
+
+**Napisy**
+- Napisy z mowy i dyktowanie do mikrofonu podczas odtwarzania.
+- Wygląd „Blok”, ważne słowa w drugim kolorze, napis za osobą i 19 kolorów.
+
+**Dźwięk**
+- „Potnij na dźwięki” dzieli nagranie na osobne kawałki, które zapiszesz w „Moich dźwiękach”.
+- Dźwięk ujęcia można oddzielić i ciąć osobno.
+
+**Asystent AI**
+- Mikrofon w rozmowie, pamięć tego, co już zrobił w projekcie, i notatka „Co dalej”.
+- Rozpoznaje i nazywa Twoje dźwięki. Sam dźwięk i nazwy plików nie są wysyłane do AI.
+
+**Presety i podział ekranu**
+- Własna długość filmu, od 5 sekund do 5 minut.
+- Białe linie, czarne linie albo bez linii między obrazami.
+
+**Poprawki**
+- Aplikacja nie wyłącza się już przy ustawianiu ujemnych wartości na kole.
+- Po użyciu mikrofonu dźwięk wraca do normalnej głośności.
+
 ## 27 grudnia 2026, wieczór
 
 **Zdjęcia w presetach**

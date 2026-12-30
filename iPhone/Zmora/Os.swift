@@ -1,19 +1,21 @@
 import SwiftUI
 import UIKit
 
-private let tile = 56.0,band = 18.0,rulerHeight = 24.0,top = 32.0
+private let tile = 48.0,band = 0.0,rulerHeight = 17.0,top = 20.0
 
 // One shot on the timeline: a row of pictures, its number and its length.
 private final class Block:UIView {
+    // Very short pieces get smaller corners, or they would look like lenses.
+    override func layoutSubviews() {super.layoutSubviews();layer.cornerRadius = min(8,bounds.width*0.3)}
     private var tiles:[Int:CALayer] = [:]
     private let badge = UILabel(),lasts = UILabel(),film = CALayer()
     private(set) var clip:Clip?
     override init(frame:CGRect) {
         super.init(frame:frame)
-        backgroundColor = UIColor(white:0.15,alpha:1);layer.cornerRadius = 8;clipsToBounds = true
+        backgroundColor = UIColor(Shade.key);layer.cornerRadius = 8;clipsToBounds = true
         layer.addSublayer(film)
-        for l in [badge,lasts] {l.font = .monospacedDigitSystemFont(ofSize:11,weight:.semibold);l.textColor = UIColor(white:0.92,alpha:1);addSubview(l)}
-        badge.backgroundColor = UIColor(white:0.06,alpha:0.8);badge.layer.cornerRadius = 5;badge.clipsToBounds = true;badge.textAlignment = .center
+        for l in [badge,lasts] {l.font = .monospacedDigitSystemFont(ofSize:10.5,weight:.semibold);l.textColor = UIColor(Shade.ink);l.backgroundColor = UIColor(Shade.card).withAlphaComponent(0.85);l.layer.cornerRadius = 5;l.clipsToBounds = true;l.textAlignment = .center;addSubview(l)}
+        
         isAccessibilityElement = true;accessibilityTraits = .button
     }
     required init?(coder:NSCoder) {nil}
@@ -22,10 +24,10 @@ private final class Block:UIView {
         clip = c
         badge.text = "\(n+1)"+(panes>0 ? " ▦":"")+(c.erased.isEmpty ? "":" ✕");lasts.text = Say.number(c.length)+" s"
         let w = max(20,badge.intrinsicContentSize.width+10)
-        badge.frame = CGRect(x:4,y:4,width:w,height:18);badge.isHidden = bounds.width<w+8
-        lasts.frame = CGRect(x:6,y:tile,width:max(0,bounds.width-8),height:band);lasts.isHidden = bounds.width<lasts.intrinsicContentSize.width+10
+        badge.frame = CGRect(x:3,y:3,width:w,height:15);badge.isHidden = bounds.width<w+8
+        lasts.frame = CGRect(x:3,y:tile-18,width:lasts.intrinsicContentSize.width+8,height:15);lasts.isHidden = bounds.width<lasts.intrinsicContentSize.width+14
         layer.borderWidth = on ? 2:0;layer.borderColor = UIColor(Shade.copper).cgColor
-        accessibilityLabel = "Ujęcie \(n+1), \(Say.number(c.length)) s";accessibilityTraits = on ? [.button,.selected]:.button
+        accessibilityLabel = tr("Ujęcie \(n+1), \(Say.number(c.length)) s");accessibilityTraits = on ? [.button,.selected]:.button
     }
     // Fills only what is on the screen and returns the pictures still missing.
     func fill(_ low:Double,_ high:Double,_ pps:Double)->[Thumbs.Need] {
@@ -47,6 +49,8 @@ private final class Block:UIView {
 }
 // Music under the shots. Only the visible part of its sound is drawn, because a song can be very long.
 private final class Song:UIView {
+    // Very short pieces get smaller corners, or they would look like lenses.
+    override func layoutSubviews() {super.layoutSubviews();layer.cornerRadius = min(8,bounds.width*0.3)}
     private final class Wave:UIView {
         var peaks:[Float] = [],source:(Double)->Double = {$0},gain = 1.0
         override func draw(_ r:CGRect) {
@@ -59,17 +63,18 @@ private final class Song:UIView {
         }
     }
     private let wave = Wave(),name = UILabel()
+    func redress() {wave.setNeedsDisplay()}
     private var path = ""
     override init(frame:CGRect) {
         super.init(frame:frame)
         backgroundColor = UIColor(Shade.soundDark);layer.cornerRadius = 8;clipsToBounds = true;wave.backgroundColor = .clear;wave.isUserInteractionEnabled = false
-        name.font = .systemFont(ofSize:12,weight:.semibold);name.textColor = UIColor(white:0.92,alpha:1)
+        name.font = .systemFont(ofSize:11,weight:.semibold);name.textColor = UIColor(Shade.ink)
         addSubview(wave);addSubview(name);isAccessibilityElement = true
     }
     required init?(coder:NSCoder) {nil}
     func set(_ l:Layer,_ pps:Double,_ on:Bool) {
         name.text = "♪ "+Picked.title(l.clip.path);layer.borderWidth = on ? 2:0;layer.borderColor = UIColor(Shade.copper).cgColor;alpha = l.guide || l.clip.muted ? 0.6:1
-        accessibilityLabel = "Muzyka: "+Picked.title(l.clip.path);accessibilityTraits = on ? [.button,.selected]:.button
+        accessibilityLabel = tr("Muzyka: ")+Picked.title(l.clip.path);accessibilityTraits = on ? [.button,.selected]:.button
         wave.source = {l.clip.source(at:$0/pps)};wave.gain = l.clip.muted ? 0:l.clip.volume
         if path != l.clip.path {
             path = l.clip.path;wave.peaks = [];let p = path
@@ -79,47 +84,65 @@ private final class Song:UIView {
     func fill(_ low:Double,_ high:Double) {
         let a = max(0,low),b = min(bounds.width,high);wave.isHidden = b<=a;guard b>a else {return}
         wave.frame = CGRect(x:a,y:0,width:b-a,height:bounds.height);wave.setNeedsDisplay()
-        name.frame = CGRect(x:min(a+8,max(8,bounds.width-60)),y:2,width:max(0,min(240,bounds.width-a-12)),height:16)
+        name.frame = CGRect(x:min(a+8,max(8,bounds.width-60)),y:1,width:max(0,min(240,bounds.width-a-12)),height:14)
     }
 }
 // A title, bars, a picture over the film or a field of a split screen.
 private final class Chip:UIView {
+    // Very short pieces get smaller corners, or they would look like lenses.
+    override func layoutSubviews() {super.layoutSubviews();layer.cornerRadius = min(8,bounds.width*0.3)}
     private let name = UILabel(),picture = UIImageView()
+    private let arrow = UIImageView(),marks = CAShapeLayer()
     private var film:Thumbs.Need?
+    func redress() {marks.fillColor = UIColor(Shade.spark).cgColor}
     override init(frame:CGRect) {
-        super.init(frame:frame);layer.cornerRadius = 8;clipsToBounds = true;isAccessibilityElement = true
-        name.font = .systemFont(ofSize:12,weight:.semibold);name.textColor = UIColor(white:0.92,alpha:1);addSubview(name)
+        super.init(frame:frame);layer.addSublayer(marks);marks.fillColor = UIColor(Shade.spark).cgColor;arrow.tintColor = UIColor(Shade.spark);arrow.contentMode = .center;arrow.isHidden = true;addSubview(arrow);layer.cornerRadius = 8;clipsToBounds = true;isAccessibilityElement = true
+        name.font = .systemFont(ofSize:11,weight:.semibold);name.textColor = UIColor(Shade.ink);addSubview(name)
         picture.contentMode = .scaleAspectFill;picture.clipsToBounds = true;picture.isHidden = true;addSubview(picture)
     }
     required init?(coder:NSCoder) {nil}
     func set(_ text:String,_ kind:Project.Sort,_ on:Bool,_ clip:Clip? = nil) {
         let n = clip.map{Thumbs.Need($0.path,$0.start+0.5,1)};if n != film {film = n;picture.image = nil}
         picture.isHidden = n==nil
-        name.textColor = kind == .title ? UIColor(Shade.gold):UIColor(white:0.92,alpha:1)
-        name.text = (kind == .title ? "T  ":kind == .bars ? "▬  ":kind == .pane ? "":"▣  ")+text
-        backgroundColor = kind == .title ? UIColor(Shade.goldDark):kind == .bars ? UIColor(white:0.25,alpha:1):kind == .pane ? UIColor(red:0.22,green:0.27,blue:0.32,alpha:1):UIColor(red:0.16,green:0.25,blue:0.20,alpha:1)
+        name.attributedText = nil;name.textColor = kind == .title ? UIColor(Shade.gold):kind == .trick ? UIColor(Shade.spark):UIColor(Shade.ink)
+        name.text = (kind == .title ? "T  ":kind == .bars ? "▬  ":kind == .pane || kind == .trick ? "":"▣  ")+text
+        backgroundColor = kind == .title ? UIColor(Shade.goldDark):kind == .trick ? UIColor(Shade.sparkDark):kind == .bars ? UIColor(Shade.duo(0xDCDAD8,0x404040)):kind == .pane ? UIColor(Shade.duo(0xD9E1EA,0x384552)):UIColor(Shade.duo(0xD6EADD,0x294033))
         layer.borderWidth = on ? 2:0;layer.borderColor = UIColor(Shade.copper).cgColor
-        accessibilityLabel = (kind == .title ? "Napis: ":kind == .pane ? "Pole podziału ":"")+text;accessibilityTraits = on ? [.button,.selected]:.button
+        accessibilityLabel = (kind == .title ? tr("Napis: "):kind == .pane ? tr("Pole podziału "):kind == .trick ? tr("Efekt: "):"")+text;accessibilityTraits = on ? [.button,.selected]:.button
+    }
+    // Many effects in one piece, with a mark where each of them lies.
+    func gather(_ n:Int,_ open:Bool,_ spots:[(Double,Double)]) {
+        set(tr("Efekty (\(n))"),.trick,false);sign("sparkles");arrow.isHidden = false
+        arrow.image = UIImage(systemName:open ? "chevron.up":"chevron.down",withConfiguration:UIImage.SymbolConfiguration(pointSize:12,weight:.bold))
+        let p = CGMutablePath();for (a,b) in spots {p.addRect(CGRect(x:a,y:bounds.height-4,width:max(2,b-a-1),height:2))}
+        marks.path = p;marks.isHidden = open;accessibilityLabel = tr("Efekty: \(n)");accessibilityHint = open ? tr("Zwija efekty na osi"):tr("Rozwija efekty na osi")
+    }
+    func sign(_ icon:String) {
+        let a = NSTextAttachment();a.image = UIImage(systemName:icon,withConfiguration:UIImage.SymbolConfiguration(pointSize:12,weight:.semibold))?.withTintColor(UIColor(Shade.spark))
+        let s = NSMutableAttributedString(attachment:a);s.append(NSAttributedString(string:"  "+(name.text ?? "")));name.attributedText = s
+        // A very short piece shows its sign, not three dots.
+        name.lineBreakMode = .byClipping
     }
     // The words stay in sight while a long piece goes past the edge.
     func fill(_ low:Double,_ high:Double)->[Thumbs.Need] {
         let a = max(0,min(low,bounds.width-40)),side = film==nil ? 0:min(44,bounds.width)
         picture.frame = CGRect(x:a,y:0,width:side,height:bounds.height)
         name.frame = CGRect(x:a+side+8,y:0,width:max(0,bounds.width-a-side-12),height:bounds.height)
+        let seen = min(bounds.width,high);arrow.frame = CGRect(x:max(a,seen-30),y:0,width:min(26,bounds.width),height:bounds.height);if film==nil,!arrow.isHidden {name.frame.size.width = max(0,arrow.frame.minX-name.frame.minX)}
         guard let film,picture.image==nil,high>0,low<bounds.width else {return []}
         picture.image = Thumbs.shared.get(film);return picture.image==nil ? [film]:[]
     }
 }
 private final class Handle:UIView {
     let left:Bool
-    init(left:Bool) {self.left = left;super.init(frame:.zero);backgroundColor = .clear;isAccessibilityElement = true;accessibilityLabel = left ? "Początek ujęcia":"Koniec ujęcia";accessibilityHint = "Przeciągnij, żeby skrócić albo wydłużyć"}
+    init(left:Bool) {self.left = left;super.init(frame:.zero);backgroundColor = .clear;isAccessibilityElement = true;accessibilityLabel = left ? tr("Początek ujęcia"):tr("Koniec ujęcia");accessibilityHint = tr("Przeciągnij, żeby skrócić albo wydłużyć")}
     required init?(coder:NSCoder) {nil}
     var inner = 12.0 {didSet {setNeedsDisplay()}}
     override func draw(_ r:CGRect) {
         let bar = CGRect(x:left ? bounds.width-inner-18:inner,y:0,width:18,height:bounds.height)
         UIColor(Shade.copper).setFill()
         UIBezierPath(roundedRect:bar,byRoundingCorners:left ? [.topLeft,.bottomLeft]:[.topRight,.bottomRight],cornerRadii:CGSize(width:8,height:8)).fill()
-        UIColor.black.setFill();UIBezierPath(roundedRect:CGRect(x:bar.midX-1.25,y:bar.midY-12,width:2.5,height:24),cornerRadius:1.25).fill()
+        UIColor(Shade.on).setFill();UIBezierPath(roundedRect:CGRect(x:bar.midX-1.25,y:bar.midY-min(12,bar.height*0.28),width:2.5,height:min(24,bar.height*0.56)),cornerRadius:1.25).fill()
     }
 }
 private final class Ruler:UIView {
@@ -134,7 +157,7 @@ private final class Ruler:UIView {
             UIColor(Shade.copper).withAlphaComponent(b.strong ? 1:0.55).setFill();UIRectFill(CGRect(x:x-0.75,y:bounds.height-(b.strong ? 9:5),width:1.5,height:b.strong ? 9:5))
         }
         let step = [0.1,0.2,0.5,1,2,5,10,15,30,60,120,300,600].first{$0*pps>=58} ?? 1200
-        let look:[NSAttributedString.Key:Any] = [.font:UIFont.monospacedDigitSystemFont(ofSize:11,weight:.regular),.foregroundColor:UIColor(Shade.faint)]
+        let look:[NSAttributedString.Key:Any] = [.font:UIFont.monospacedDigitSystemFont(ofSize:10.5,weight:.regular),.foregroundColor:UIColor(Shade.faint)]
         var k = max(0,Int(((start-1)/step).rounded(.up)))
         while Double(k)*step<=end+0.0001 {
             let t = Double(k)*step,x = (t-start)*pps;if x>bounds.width+40 {break}
@@ -148,7 +171,7 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
     weak var m:Montage?
     private let scroll = UIScrollView(),ruler = Ruler(),line = UIView(),arrow = UIView()
     private let left = Handle(left:true),right = Handle(left:false)
-    private var blocks:[UUID:Block] = [:],songs:[UUID:Song] = [:],chips:[UUID:Chip] = [:],joints:[UUID:UIImageView] = [:],beats:[Project.Mark] = [],film = Project(),chosen:UUID?
+    private var blocks:[UUID:Block] = [:],songs:[UUID:Song] = [:],chips:[UUID:Chip] = [:],joints:[UUID:UIImageView] = [:],beats:[Project.Mark] = [],film = Project(),chosen:UUID?,open = false
     private(set) var pps = 46.0 {didSet {m?.pps = pps}}
     private let pulse = CAShapeLayer(),faint = CAShapeLayer()     // tapped beats, drawn over all rows
     private var tapped:[Project.Mark] = []
@@ -178,6 +201,15 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
         press.minimumPressDuration = 0.35;press.delegate = self
         for g in [tap,press,zoom] as [UIGestureRecognizer] {scroll.addGestureRecognizer(g)}
         Thumbs.shared.fresh = {[weak self] in self?.fill()}
+        // Colours of layers do not change by themselves with the look.
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) {(s:Strip,_) in s.dress();s.film = Project();if let m = s.m {s.show(m.project,m.chosen,m.pulse,m.unfolded)}}
+    }
+    private func dress() {
+        traitCollection.performAsCurrent {
+            (arrow.layer.sublayers?.first as? CAShapeLayer)?.fillColor = UIColor(Shade.head).cgColor
+            for (l,a) in [(pulse,0.6),(faint,0.25)] {l.fillColor = UIColor(Shade.gold).withAlphaComponent(a).cgColor}
+        }
+        for v in songs.values {v.redress()};for v in chips.values {v.redress()};for h in [left,right] {h.setNeedsDisplay()};ruler.setNeedsDisplay()
     }
     required init?(coder:NSCoder) {nil}
     func gestureRecognizer(_ g:UIGestureRecognizer,shouldReceive t:UITouch)->Bool {!(t.view is Handle)}
@@ -189,7 +221,7 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
 
     // MARK: layout
     // More rows than fit are reached by moving the timeline up.
-    static func tall(_ p:Project)->Double {118+min(132,p.rows().tall)}
+    static func tall(_ p:Project,_ open:Bool)->Double {88+min(110,p.rows(open:open).tall)}
     override func layoutSubviews() {
         super.layoutSubviews()
         guard bounds.width != width || scroll.frame.height != bounds.height else {return}
@@ -199,10 +231,11 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
         line.frame = CGRect(x:width/2-1,y:0,width:2,height:bounds.height);arrow.frame = CGRect(x:width/2-6,y:0,width:12,height:8)
         place();follow(animated:false)
     }
-    func show(_ p:Project,_ id:UUID?,_ marks:[Project.Mark]) {
+    func show(_ p:Project,_ id:UUID?,_ marks:[Project.Mark],_ wide:Bool) {
         guard drag==nil,hold==nil,carried==nil else {return}
         if marks != beats {beats = marks;ruler.beats = marks;ruler.setNeedsDisplay()}
-        guard p != film || id != chosen else {return}
+        guard p != film || id != chosen || wide != open else {return}
+        open = wide
         let moved = p != film
         film = p;chosen = id;place()
         if moved {follow(animated:false)}
@@ -210,14 +243,14 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
     private func place() {
         CATransaction.begin();CATransaction.setDisableActions(true)
         quiet = true
-        let lie = film.rows();tapped = film.tapped
-        scroll.contentSize = CGSize(width:film.length*pps,height:max(bounds.height,118+lie.tall))
+        let lie = film.rows(open:open);tapped = film.tapped
+        scroll.contentSize = CGSize(width:film.length*pps,height:max(bounds.height,88+lie.tall))
         var at = 0.0,seen = Set<UUID>()
         for (n,c) in film.clips.enumerated() {
             let b = blocks[c.id] ?? {let b = Block();blocks[c.id] = b;scroll.insertSubview(b,at:0);return b}()
             seen.insert(c.id)
             if n>0,let j = film.joint(n) {
-                let v = joints[c.id] ?? {let v = UIImageView();v.contentMode = .center;v.layer.cornerRadius = 11;v.tintColor = .black;v.backgroundColor = UIColor(Shade.copper);joints[c.id] = v;scroll.addSubview(v);return v}()
+                let v = joints[c.id] ?? {let v = UIImageView();v.contentMode = .center;v.layer.cornerRadius = 11;v.tintColor = UIColor(Shade.on);v.backgroundColor = UIColor(Shade.fire);joints[c.id] = v;scroll.addSubview(v);return v}()
                 v.image = UIImage(systemName:j.kind == .dissolve ? "square.on.square.dashed":"circle.lefthalf.filled",withConfiguration:UIImage.SymbolConfiguration(pointSize:11,weight:.bold))
                 v.frame = CGRect(x:at*pps-12,y:top+tile/2-11,width:22,height:22)
             } else {joints.removeValue(forKey:c.id)?.removeFromSuperview()}
@@ -250,6 +283,16 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
         }
         for t in film.titles {chip(t.id,t.line,.title)}
         for b in film.bars {chip(b.id,"Pasy kinowe",.bars)}
+        let fx = film.trickBars,many = fx.count>Project.trickMany
+        if many {
+            let id = Project.trickGroup,a = fx.map{$0.from}.min()!,b = fx.map{$0.to}.max()!
+            let v = chips[id] ?? {let v = Chip();scroll.insertSubview(v,at:0);chips[id] = v;return v}()
+            put(v,id,a,b);v.gather(fx.count,open,fx.map{(($0.from-a)*pps,($0.to-a)*pps)})
+        }
+        if !many || open {for b in fx {
+            let v = chips[b.id] ?? {let v = grip(Chip());chips[b.id] = v;return v}()
+            put(v,b.id,b.from,b.to);v.set(b.kind.title,.trick,b.id==chosen);v.sign(b.kind.icon)
+        }}
         for l in film.layers where l.kind == .video && l.pane==nil {chip(l.id,Picked.title(l.clip.path),.over)}
         for c in film.clips {for l in film.panes(over:c) {
             guard let s = film.piece(l.id) else {continue}
@@ -326,9 +369,25 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
     @objc private func touched(_ g:UITapGestureRecognizer) {
         let p = g.location(in:scroll),i = p.y>=top-4 && p.y<=top+tile+band+3 ? block(p.x):nil,id = i.map{film.clips[$0].id} ?? songs.first{$0.value.frame.insetBy(dx:0,dy:-3).contains(p)}?.key ?? chips.first{$0.value.frame.insetBy(dx:-6,dy:-3).contains(p)}?.key
         if let id,let l = film.layers.first(where:{$0.id==id}),l.pane != nil {m?.openPane(l);return}
+        if id==Project.trickGroup {
+            // A chosen effect cannot stay chosen when it is not to be seen.
+            if open,m?.tricked != nil {m?.choose(nil)}
+            UIView.performWithoutAnimation {m?.unfolded.toggle()};tick.selectionChanged()
+            // With many layers the effects would open below the edge, so the timeline goes to them.
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.05) {[weak self] in
+                guard let self,let v = self.chips[Project.trickGroup] else {return}
+                let most = max(0,self.scroll.contentSize.height-self.bounds.height),y = self.open ? min(most,max(self.scroll.contentOffset.y,v.frame.minY-30)):min(most,self.scroll.contentOffset.y)
+                UIView.animate(withDuration:0.22) {self.quiet = true;self.scroll.contentOffset.y = y;self.quiet = false}
+            }
+            return
+        }
+        // With the effects open, another effect is set in the same panel.
+        if let id,m?.panel == .effects,id != chosen,film.sort(id:id) == .trick {m?.choose(id);m?.tune();return}
         // With a clear panel over the timeline, the next shot is set in the same panel.
-        let open = m?.panel;m?.choose(id==chosen ? nil:id)
-        if let open,[.colour,.effects,.frame,.sound,.speed,.blur,.steady].contains(open),m?.pick != nil {m?.open(open)}
+        let open = m?.panel,other = id != chosen;m?.choose(other ? id:nil)
+        // Music and a title have only one panel, so it opens at once.
+        if other,let id {switch film.sort(id:id) {case .title:m?.open(.title);return;case .sound:m?.open(.music);return;default:break}}
+        if let open,[.colour,.effects,.frame,.sound,.speed,.blur,.steady,.join].contains(open),m?.pick != nil {m?.open(open)}
     }
 
     // MARK: music
@@ -351,7 +410,7 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
         guard let m,let c = carried else {return}
         carried = nil;film = Project()
         if done,abs(x)>1 {m.change {try $0.shift(c.id,to:c.at+x/pps)}}
-        show(m.project,m.chosen,m.pulse)
+        show(m.project,m.chosen,m.pulse,m.unfolded)
     }
 
     // MARK: edges
@@ -383,10 +442,10 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
             // The montage answers with a new project, or with the old one when nothing changed.
             film = Project()
             if let id = d.layer {
-                if g.state == .ended,abs(d.delta)>0.0001 {m.change {p in var n = d.base;try n.reach(id,d.edge,by:d.delta);p.layers = n.layers;p.titles = n.titles;p.bars = n.bars}}
-                show(m.project,m.chosen,m.pulse);follow(animated:false);return
+                if g.state == .ended,abs(d.delta)>0.0001 {m.change {p in var n = d.base;try n.reach(id,d.edge,by:d.delta);p.layers = n.layers;p.titles = n.titles;p.bars = n.bars;if n.sort(id:id) == .trick {p.clips = n.clips}}}
+                show(m.project,m.chosen,m.pulse,m.unfolded);follow(animated:false);return
             }
-            m.edgeEnded(d.i,d.edge,g.state == .ended ? d.delta:0);show(m.project,m.chosen,m.pulse);follow(animated:true)
+            m.edgeEnded(d.i,d.edge,g.state == .ended ? d.delta:0);show(m.project,m.chosen,m.pulse,m.unfolded);follow(animated:true)
         default:break
         }
     }
@@ -394,7 +453,13 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
         guard let d = drag,let m else {return}
         let delta = (d.x-d.from+d.rolled)/pps
         if let id = d.layer {
-            var p = d.base;guard (try? p.reach(id,d.edge,by:delta)) != nil,let was = d.base.piece(id),let now = p.piece(id) else {return}
+            var p = d.base,delta = delta
+            // The edge of an effect sticks to a cut that is close.
+            if p.sort(id:id) == .trick,let s = p.piece(id) {
+                let t = (d.edge == .start ? s.from:s.to)+delta,cuts = (0...p.clips.count).map{p.offset($0)},near = cuts.min{abs($0-t)<abs($1-t)}!
+                let held = abs(near-t)*pps<9;if held {delta += near-t;if !snapped {tick.selectionChanged()}};snapped = held
+            }
+            guard (try? p.reach(id,d.edge,by:delta)) != nil,let was = d.base.piece(id),let now = p.piece(id) else {return}
             drag!.delta = d.edge == .start ? now.from-was.from:now.to-was.to;film = p;place();jump(d.offset+d.rolled);fill();return
         }
         var p = d.base;guard (try? p.trim(d.i,d.edge,by:delta)) != nil else {return}
@@ -439,16 +504,16 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
             let p = g.location(in:scroll)
             // Music, a title or bars go with the finger at once, without being chosen first.
             if drag==nil,hold==nil,carried==nil,p.y>top+tile+band+3,let id = (songs.first{$0.value.frame.insetBy(dx:0,dy:-3).contains(p)}?.key ?? chips.first{$0.value.frame.insetBy(dx:-6,dy:-3).contains(p)}?.key),film.sort(id:id) != .pane,let s = film.piece(id) {
-                if m.chosen != id {m.choose(id);show(m.project,id,m.pulse)}
+                if m.chosen != id {m.choose(id);show(m.project,id,m.pulse,m.unfolded)}
                 m.pause();bump.impactOccurred();pressed = g.location(in:self).x;carried = (id,film,s.from);return
             }
             guard drag==nil,film.clips.count>1,p.y>=top-4,p.y<=top+tile+band+3,let i = block(p.x) else {return}
             m.touched?();m.pause();bump.impactOccurred()
             let row = UIView(frame:CGRect(x:0,y:rulerHeight,width:width,height:bounds.height-rulerHeight));row.backgroundColor = backgroundColor
             let cells = film.clips.enumerated().map {n,c in
-                let v = UIView(frame:CGRect(x:0,y:top-rulerHeight+4,width:60,height:60));v.layer.cornerRadius = 8;v.clipsToBounds = true;v.backgroundColor = UIColor(white:0.2,alpha:1)
+                let v = UIView(frame:CGRect(x:0,y:top-rulerHeight+4,width:60,height:60));v.layer.cornerRadius = 8;v.clipsToBounds = true;v.backgroundColor = UIColor(Shade.key)
                 v.layer.contentsGravity = .resizeAspectFill;v.layer.contents = blocks[c.id]?.cover ?? Thumbs.shared.get(Thumbs.Need(c.path,c.source(at:min(c.length,0.5*tile/pps)),tile/pps*c.speed))?.cgImage
-                let l = UILabel(frame:CGRect(x:4,y:4,width:20,height:18));l.text = "\(n+1)";l.textAlignment = .center;l.font = .monospacedDigitSystemFont(ofSize:11,weight:.semibold);l.textColor = .white;l.backgroundColor = UIColor(white:0.06,alpha:0.8);l.layer.cornerRadius = 5;l.clipsToBounds = true
+                let l = UILabel(frame:CGRect(x:4,y:4,width:20,height:18));l.text = "\(n+1)";l.textAlignment = .center;l.font = .monospacedDigitSystemFont(ofSize:10.5,weight:.semibold);l.textColor = UIColor(Shade.ink);l.backgroundColor = UIColor(Shade.card).withAlphaComponent(0.85);l.layer.cornerRadius = 5;l.clipsToBounds = true
                 v.addSubview(l);row.addSubview(v)
                 if v.layer.contents==nil {Task {[weak v] in v?.layer.contents = await Thumbs.shared.still(c.path,c.start)?.cgImage}}
                 return v
@@ -466,7 +531,7 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
             guard let h = hold else {return}
             rolling(false);hold = nil;h.row.removeFromSuperview();line.isHidden = false;arrow.isHidden = false;ruler.isHidden = false
             if g.state == .ended {m.move(h.i,to:h.slot)}
-            show(m.project,m.chosen,m.pulse);follow(animated:false)
+            show(m.project,m.chosen,m.pulse,m.unfolded);follow(animated:false)
         default:break
         }
     }
@@ -487,5 +552,5 @@ final class Strip:UIView,UIScrollViewDelegate,UIGestureRecognizerDelegate {
 struct StripView:UIViewRepresentable {
     @ObservedObject var m:Montage
     func makeUIView(context:Context)->Strip {let s = Strip(m);m.strip = s;return s}
-    func updateUIView(_ v:Strip,context:Context) {v.show(m.project,m.chosen,m.pulse)}
+    func updateUIView(_ v:Strip,context:Context) {v.show(m.project,m.chosen,m.pulse,m.unfolded)}
 }

@@ -16,7 +16,7 @@ Editing works without the internet. Your original videos stay untouched.
 
 The film takes the middle of the screen, and the tools sit at its edge. Hold your thumb to see the names, slide to the one you want and let go. You change values on a scale, with one finger. The menu can also move to the left side.
 
-Prefer a wheel? Turn on the round menu, which opens under your thumb and leads on in one move. You can also keep the ordinary layout.
+Prefer a wheel? It opens under your thumb and leads on in one move. You can also control it from the corner of the screen, like a trackpad, so your finger does not cover the film. Hold the button to see the film before and after your changes.
 
 <br>
 
@@ -55,22 +55,22 @@ Pick the best pieces in the library, arrange them to music on the timeline and s
 | | |
 |---|---|
 | **Editing** | Videos, photos and Live Photos, overlays, split screen, transitions |
-| **Titles** | Entrance animations, a choice of fonts, typing on the picture, SRT files |
+| **Titles** | From speech and dictation, entrance animations, a choice of fonts and colors, typing on the picture, SRT files |
 | **Motion** | Speed, blur, stabilization, object tracking |
 | **Color** | Ready looks, exposure, contrast, color and profiles for LOG footage |
-| **Effects** | Snow, rain, fog, lightning, glitch and more |
+| **Effects** | Snow, rain, fog, lightning, glitch, X-ray and more, as bars on the timeline |
 | **Cleaning up the frame** | Remove an object you mark |
 | **Music** | From a file, from a video or recorded from another app, your own song library with the tempo in the name, cuts on the beat, music that ducks under speech |
-| **Sounds** | 25 recordings in the app: whooshes, hits, bike and drone |
+| **Sounds** | 25 recordings in the app: whooshes, hits, bike and drone, and your own, cut from recordings |
 | **Export** | Instagram, 1080p and 4K with a choice of quality, even loudness |
 
 <br>
 
 ## Tested
 
-- **Phone:** iPhone 17 Pro Max, everything works
+- **Phone:** iPhone 17 Pro Max
 - **System:** iOS 18 or newer
-- **Language:** Polish, with a manual inside the app
+- **Language:** Polish and English, with a manual inside the app
 
 <br>
 

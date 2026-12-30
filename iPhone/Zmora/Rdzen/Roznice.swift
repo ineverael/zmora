@@ -28,10 +28,10 @@ extension Change {
             switch x {
             case .style,.keepStyle,.keepLook,.wearLook:return .colour
             case .frameEnd,.steady,.place,.turn,.lock,.fragment:return .frame
-            case .wind,.duck,.guide,.metro,.song,.sound:return .sound
+            case .wind,.duck,.guide,.metro,.song,.sound,.detach,.chop,.own:return .sound
             case .swap,.replace,.erase,.unerase,.row:return .shots
             case .curve,.slide,.roll:return .cuts
-            case .bars,.unbars:return .text
+            case .bars,.unbars,.spoken:return .text
             case .trick,.untrick:return .effects
             }
         }

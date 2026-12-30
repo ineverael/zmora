@@ -142,7 +142,7 @@
 				LastUpgradeCheck = 2700;
 			};
 			buildConfigurationList = A00000000000000000000011 /* Build configuration list for PBXProject "Zmora" */;
-			developmentRegion = pl;
+			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				pl,
@@ -207,11 +207,12 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Zmora;
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Zmora słucha, gdy dyktujesz napisy albo mówisz do asystenta AI.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Zmora zamienia słowa na tekst: z filmu i podyktowane w napisy, a w rozmowie w polecenie dla AI.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Zmora zapisuje gotowy film w Zdjęciach.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
-				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(ZMORA_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -229,11 +230,12 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Zmora;
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Zmora słucha, gdy dyktujesz napisy albo mówisz do asystenta AI.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Zmora zamienia słowa na tekst: z filmu i podyktowane w napisy, a w rozmowie w polecenie dla AI.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Zmora zapisuje gotowy film w Zdjęciach.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
-				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(ZMORA_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";

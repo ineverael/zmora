@@ -337,7 +337,7 @@ final class GradeTable:@unchecked Sendable {
         rushes=Dictionary((project.clips+project.layers.map{$0.clip}).filter{$0.rush>0 || $0.rushEnd>0}.map{($0.id,Rush($0))},uniquingKeysWith:{a,_ in a})
         trails=Dictionary((project.clips+project.layers.map{$0.clip}).compactMap{c in Follow(c).map{(c.id,$0)}},uniquingKeysWith:{a,_ in a})
         let veils=project.bars.compactMap{project.veil($0)};belts=veils
-        texts=project.titles.compactMap{t in project.shown(t).map{s in ShownTitle(from:s.from,to:s.to,title:t,clear:veils.filter{$0.from<s.to-0.001 && $0.to>s.from+0.001}.map{$0.share}.max() ?? 0)}}
+        texts=project.titles.compactMap{t in project.shown(t).map{s in ShownTitle(from:s.from,to:s.to,title:t,clear:veils.filter{$0.from<s.to-0.001 && $0.to>s.from+0.001}.map{$0.share}.max() ?? 0,missed:project.missed(t))}}
     }
     func bars(_ t:Double)->[ShownBars] {lock.lock();defer{lock.unlock()};return belts.filter{t>=$0.from-0.001 && t<$0.to}}
     func titles(_ t:Double)->[ShownTitle] {lock.lock();defer{lock.unlock()};return texts.filter{t>=$0.from-0.001 && t<$0.to-0.001}}

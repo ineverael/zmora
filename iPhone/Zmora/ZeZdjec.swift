@@ -18,7 +18,10 @@ struct Picked:Transferable {
     }
     // The name as the user knew it.
     static func title(_ path:String)->String {
-        if let b = Bank.at(path) {return b.name}
+        if let b = Bank.at(path) {return trName(b.name)}
+        let n = raw(path);return n=="Nagrana muzyka" ? tr("Nagrana muzyka"):n
+    }
+    static func raw(_ path:String)->String {
         let n = URL(fileURLWithPath:Still.name(URL(fileURLWithPath:path).lastPathComponent)).deletingPathExtension().lastPathComponent
         return (n.range(of:"(-NAGR)?-[0-9A-F]{8}$",options:.regularExpression).map{String(n[..<$0.lowerBound])} ?? n).replacingOccurrences(of:"_",with:" ")
     }
@@ -38,7 +41,7 @@ extension PhotosPickerItem {
         let got:Picked? = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation {c in held.set(loadTransferable(type:Picked.self) {c.resume(with:$0)},tell)}
         } onCancel:{held.stop()}
-        guard let got else {throw Failure.message("Nie udało się pobrać filmu ze Zdjęć.")}
+        guard let got else {throw Failure.message(tr("Nie udało się pobrać filmu ze Zdjęć."))}
         if Task.isCancelled {try? FileManager.default.removeItem(at:got.url);throw CancellationError()}
         return got.url
     }

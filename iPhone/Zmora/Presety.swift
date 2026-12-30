@@ -47,6 +47,7 @@ struct Recipe:Equatable {
     var way:Way?                // nothing means what the preset wants
     var preset = "fpv",seconds = 30.0 /* 0 is the whole song */,song:String?,tempo = 1,look:String?,words = "",seed = 0,photos = 1     // fewer, half and half, more
     var moving = true,sounds = false,blur = true    // titles that move, whooshes on cuts, streaks
+    var line = Pane.Line.white      // between films shown at once
     var drop:Double?,begin:Double?   // moments of the song file, shown by the user
 }
 
@@ -185,7 +186,7 @@ struct Cook {
 
     func make() throws->Dish {
         let all = base.library,films = all.filter{!$0.still},photos = all.filter{$0.still}
-        guard !all.isEmpty else {throw Failure.message("Najpierw dodaj filmy albo zdjęcia do biblioteki.")}
+        guard !all.isEmpty else {throw Failure.message(tr("Najpierw dodaj filmy albo zdjęcia do biblioteki."))}
         var rooms:[Room] = []
         for (n,f) in films.enumerated() {
             // Parts chosen by hand win over the whole recording.
@@ -211,20 +212,20 @@ struct Cook {
         }
         if let s = song {long = min(long,s.end-begin)}
         if !beats.isEmpty {beats = beats.filter{$0>=begin-0.001}.map{$0-begin};if long<beats.last ?? 0,let b = beats.filter({$0<=long+0.3}).last,b>2 {long = b}}
-        guard long>=1 else {throw Failure.message("Ta muzyka jest za krótka na film.")}
+        guard long>=1 else {throw Failure.message(tr("Ta muzyka jest za krótka na film."))}
 
         var p = base;p.clips = [];p.layers = [];p.titles = [];p.bars = [];p.marks = [];p.metro = nil;p.chosen = nil;p.sources = all;p.version = max(2,p.version)
         let look = Vibe.find(recipe.look ?? preset.look),value = worth(films);var short = false,holds:[Hold] = []
         func dress(_ c:inout Clip,_ s:Shot) {
             c.worn = recipe.look==nil && preset.look==nil ? s.worn:look?.worn
-            var t = s.tricks.map{x->Trick in var n = x;if !x.hits.isEmpty {n.hits = x.hits.map{$0+c.start+0.0005}.filter{$0<c.end-0.001};if n.hits.isEmpty {n.hits = [c.start+0.0005]}};return n}
+            var t = s.tricks.map{x->Trick in var n = x;if !x.hits.isEmpty {n.hits = x.hits.map{$0+c.start+0.0005}.filter{$0<c.end-0.001};if n.hits.isEmpty {n.hits = [c.start+0.0005]}};n.bar = nil;n.from = x.from.map{$0+c.start}.flatMap{$0<c.end-0.05 ? $0:nil};n.to = x.to.map{$0+c.start}.flatMap{$0<c.end ? $0:nil};return n}
             for x in look?.tricks ?? [] where !t.contains(where:{$0.kind==x.kind}) {t.append(x)}
             c.tricks = Array(t.prefix(Trick.most))
             if song != nil {c.muted = preset.voice==0;c.volume = preset.voice==0 ? 1:preset.voice}
         }
         // MARK: two films side by side
         if preset.pairs {
-            guard all.count>=2 else {throw Failure.message("Do tego presetu potrzeba dwóch filmów albo zdjęć. Pierwsze to „Przed”, drugie „Po”.")}
+            guard all.count>=2 else {throw Failure.message(tr("Do tego presetu potrzeba dwóch filmów albo zdjęć. Pierwsze to „Przed”, drugie „Po”."))}
             let n = all.count/2,layout:Pane.Layout = base.format == .tall ? .rows2:.columns2;var at = 0.0
             for k in 0..<n {
                 let two = [all[2*k],all[2*k+1]].map{f->(Clip,Double,Double) in if f.still {return (f,Still.middle,Still.middle+120)};let r = rooms.first{$0.path==f.path}!;return (f,r.from,r.to)}
@@ -236,12 +237,12 @@ struct Cook {
                     var c = Clip(path:x.0.path,start:best,end:min(x.2,best+d));dress(&c,preset.shots[0]);c.tricks = [];return c
                 }
                 var home = cuts[0];home.id = UUID();p.clips.append(home)
-                let id = try p.split(cuts,layout,over:p.clips.count-1);p.setLine(id,6,true);at = p.length
+                let id = try p.split(cuts,layout,over:p.clips.count-1);p.setLine(id,recipe.line.gap,recipe.line == .white);at = p.length
                 for i in p.layers.indices.suffix(2) {let c = p.layers[i].clip,slot = Slot(format:base.format,pane:p.layers[i].pane);p.layers[i].clip.setFraming(aim(c.path,c.start,c.end,slot.size),slot)}
             }
-            guard at>0 else {throw Failure.message("Te filmy są za krótkie.")}
+            guard at>0 else {throw Failure.message(tr("Te filmy są za krótkie."))}
             short = at<long-1.5 && recipe.seconds>0
-            for (i,t) in ["Przed","Po"].enumerated() {
+            for (i,t) in [tr("Przed"),tr("Po")].enumerated() {
                 let id = try p.addTitle(t,at:0,length:at);let k = p.titles.firstIndex{$0.id==id}!
                 p.titles[k].look = .box;p.titles[k].size = 0.8;p.titles[k].soft = false
                 p.titles[k].spotX = layout.rows ? 0.5:0.25+0.5*Double(i);p.titles[k].spotY = layout.rows ? 0.07+0.5*Double(i):0.09
@@ -280,11 +281,11 @@ struct Cook {
                 var cuts = fill(d);while cuts==nil,d>1.2 {d *= 0.6;if let b = beats.filter({$0<=at+d+0.001}).last,b-at>=0.6 {d = b-at};cuts = fill(d)}
                 guard let cuts else {break}
                 var home = cuts[0];home.id = UUID();p.clips.append(home)
-                let id = try p.split(cuts,layout,over:p.clips.count-1);p.setLine(id,6,true);at = p.length
+                let id = try p.split(cuts,layout,over:p.clips.count-1);p.setLine(id,recipe.line.gap,recipe.line == .white);at = p.length
                 for i in p.layers.indices.suffix(n) {let c = p.layers[i].clip,slot = Slot(format:base.format,pane:p.layers[i].pane);p.layers[i].clip.setFraming(aim(c.path,c.start,c.end,slot.size),slot)}
                 k += 1
             }
-            guard at>0 else {throw Failure.message("Te filmy są za krótkie.")}
+            guard at>0 else {throw Failure.message(tr("Te filmy są za krótkie."))}
             short = at<long-1.5 && recipe.seconds>0;long = at
         } else {
             // MARK: lengths of the shots
@@ -480,7 +481,7 @@ struct Cook {
             }
             // The film ends where there is nothing left to show.
             let count = slots.indices.first{n in taken[n]==nil && lens[n]==nil && !(held(n) && taken[n-1] != nil)} ?? slots.count
-            guard count>0 else {throw Failure.message("Za mało filmów i zdjęć na ten preset. Dodaj więcej albo wybierz szybsze tempo.")}
+            guard count>0 else {throw Failure.message(tr("Za mało filmów i zdjęć na ten preset. Dodaj więcej albo wybierz szybsze tempo."))}
             if count<slots.count {short = true;long = slots[count-1].to}
             var shown = recipe.seed
             func enter(_ c:inout Clip,_ n:Int) {
@@ -598,7 +599,7 @@ extension Preset {
                 var w = c.worn ?? (try? c.styled(name)).map{Worn(style:$0)}
                 w?.style.grade.lut = nil;w?.style.grade.masks = [];s.worn = w
             }
-            if keep.contains(.tricks) {s.tricks = c.tricks.map{t in var n = t;n.hits = t.hits.filter{$0>=c.start-0.001 && $0<c.end}.map{max(0,$0-c.start)};return n}}
+            if keep.contains(.tricks) {s.tricks = c.tricks.compactMap{t in guard c.section(t) != nil else {return nil};var n = t;n.bar = nil;n.from = t.from.flatMap{$0>c.start+0.001 ? $0-c.start:nil};n.to = t.to.flatMap{$0<c.end-0.001 ? $0-c.start:nil};n.hits = t.hits.filter{$0>=c.start-0.001 && $0<c.end}.map{max(0,$0-c.start)};return n}}
             return s
         }
         self.init(id:"u-"+UUID().uuidString.lowercased(),name:name,shots:Array(list),own:true)

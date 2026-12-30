@@ -26,9 +26,14 @@ extension Project {
         func moved(_ p:Pin)->Pin {guard p.clip==old.id else {return p};var n = p;n.src = from+(p.src-old.start)*span/old.span;return n}
         for k in titles.indices {titles[k].pin = moved(titles[k].pin)};for k in marks.indices {marks[k].pin = moved(marks[k].pin)};for k in bars.indices {bars[k].pin = moved(bars[k].pin)}
         var n = old
-        // Moments of effects too. They keep their time in the clip.
-        for k in n.tricks.indices {n.tricks[k].hits = n.tricks[k].hits.map{from+($0-old.start)*span/old.span}.filter{$0>=from-0.0005 && $0<from+span}}
-        n.tricks = zip(old.tricks,n.tricks).filter{$0.hits.isEmpty || !$1.hits.isEmpty}.map{$1}
+        // Moments of effects too. They keep their time in the clip. An effect that was not seen has nothing to be moved to.
+        n.tricks = old.tricks.compactMap{x in
+            guard old.section(x) != nil else {return nil}
+            func there(_ s:Double)->Double {from+(s-old.start)*span/old.span}
+            var y = x;y.hits = x.hits.map(there).filter{$0>=from-0.0005 && $0<from+span}
+            y.from = x.from.flatMap{$0>old.start+0.0005 ? there($0):nil};y.to = x.to.flatMap{$0<old.end-0.0005 ? there($0):nil}
+            return x.hits.isEmpty || !y.hits.isEmpty ? y:nil
+        }
         n.path = source.path;n.start = from;n.end = from+span;n.stopTracking();n.erased = [];n.join = old.join
         // A film without gyroscope data is steadied by its picture.
         if n.gyro != nil,GyroShelf.shared.probe(n.path) != .ready {n.gyro = nil}

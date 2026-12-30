@@ -321,7 +321,7 @@ struct Wires:Sendable {
     }
     nonisolated static func rules(_ about:String)->String {
         let a = about.trimmingCharacters(in:.whitespacesAndNewlines)
-        return guidance+(Language.forAssistant.map{"\n"+$0} ?? "")+(a.isEmpty ? "":"\nUżytkownik napisał o swoich filmach: "+a)
+        return guidance+(Language.forAssistant.map{"\n"+$0} ?? "")+(ProjectMemory.names.map{"\n"+$0} ?? "")+(a.isEmpty ? "":"\nUżytkownik napisał o swoich filmach: "+a)
     }
     // One question through the program of the maker, which uses Zmora's tools by itself.
     private func visit(_ p:Plan,_ q:String,_ told:[String]) async throws {
@@ -421,8 +421,8 @@ struct Wires:Sendable {
         throw Failure.message(tr("To zadanie ma za dużo kroków. Podziel je na mniejsze."))
     }
     static func title(_ tool:String)->String {
-        ["odczytaj_montaz":tr("Czytam montaż"),"zmierz_obraz":tr("Mierzę obraz"),"sledz_obiekt":tr("Śledzę obiekt"),"sprawdz_usuniecie":tr("Próbuję usunąć obiekt"),"odczytaj_biblioteke":tr("Czytam bibliotekę"),"zmierz_filmy":tr("Oglądam filmy"),"pokaz_klatki_filmu":tr("Patrzę na klatki filmu"),
+        ["odczytaj_montaz":tr("Czytam montaż"),"zmierz_obraz":tr("Mierzę obraz"),"sledz_obiekt":tr("Śledzę obiekt"),"znajdz_dzwieki":tr("Szukam dźwięków"),"zapisz_dzwieki":tr("Zapisuję dźwięki"),"rozpoznaj_dzwieki":tr("Rozpoznaję dźwięki"),"nazwij_dzwieki":tr("Zmieniam nazwy dźwięków"),"odczytaj_mowe":tr("Słucham mowy"),"odczytaj_dzwieki":tr("Czytam listę dźwięków"),"sprawdz_usuniecie":tr("Próbuję usunąć obiekt"),"odczytaj_biblioteke":tr("Czytam bibliotekę"),"zmierz_filmy":tr("Oglądam filmy"),"pokaz_klatki_filmu":tr("Patrzę na klatki filmu"),
          "zmierz_dzwiek":tr("Mierzę dźwięk"),"zmierz_rytm":tr("Szukam rytmu"),"szukaj_dzwieku":tr("Szukam dźwięku"),"pokaz_klatki":tr("Patrzę na klatki"),"zaproponuj_zmiany":tr("Przygotowuję propozycję"),"odczytaj_luty":tr("Czytam listę LUT"),
-         "odczytaj_style":tr("Czytam style"),"stan_propozycji":tr("Sprawdzam propozycję"),"zaproponuj_zasade":tr("Proponuję zasadę na przyszłość")][tool] ?? tr("Pracuję")
+         "odczytaj_style":tr("Czytam style"),"stan_propozycji":tr("Sprawdzam propozycję"),"zaproponuj_zasade":tr("Proponuję zasadę na przyszłość"),"odczytaj_historie":tr("Czytam historię projektu"),"zaproponuj_notatke":tr("Zapisuję, co dalej")][tool] ?? tr("Pracuję")
     }
 }

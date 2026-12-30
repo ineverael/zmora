@@ -133,11 +133,21 @@ class Renderer:NSObject,AVVideoCompositing {
             var h = Hasher();h.combine(step.grades.revision);h.combine(bars);for p in step.pictures {h.combine(Feed(p,source).stamp)}
             front = People.shared.mask(scene,frame,clip:nil,at:t,fine:!step.preview,cpu:step.cpu,part:1,stamp:h.finalize())
         }
-        for x in titles.filter({$0.title.behind})+titles.filter({!$0.title.behind}) {if let i = TitleArt.shared.image(x.title,frame.size,clear:bars ? x.clear:0,first:x.letters(t)) {
-            let k = step.white,art = k==1 ? i:i.applyingFilter("CIColorMatrix",parameters:["inputRVector":CIVector(x:k,y:0,z:0,w:0),"inputGVector":CIVector(x:0,y:k,z:0,w:0),"inputBVector":CIVector(x:0,y:0,z:k,w:0)])
-            let on = TitleArt.fade(x.moved(art,t,frame.size),x.strength(t)).composited(over:done).cropped(to:frame)
-            if x.title.behind,let front {done = done.applyingFilter("CIBlendWithRedMask",parameters:["inputBackgroundImage":on,"inputMaskImage":front]).cropped(to:frame)} else {done = on}
-        }}
+        for x in titles.filter({$0.title.behind})+titles.filter({!$0.title.behind}) {
+            let k = step.white,parts = x.parts(t),there = x.strength(t),clear = bars ? x.clear:0
+            func laid(_ below:CIImage,rim:Bool)->CIImage {
+                var out = below
+                for p in parts {
+                    guard let i = TitleArt.shared.image(x.title,frame.size,clear:clear,first:p.first,only:p.only,bare:p.bare,rim:rim) else {continue}
+                    let art = k==1 ? i:i.applyingFilter("CIColorMatrix",parameters:["inputRVector":CIVector(x:k,y:0,z:0,w:0),"inputGVector":CIVector(x:0,y:k,z:0,w:0),"inputBVector":CIVector(x:0,y:0,z:k,w:0)])
+                    out = TitleArt.fade(x.moved(art,t,frame.size),there*p.alpha).composited(over:out)
+                }
+                return out.cropped(to:frame)
+            }
+            let on = laid(done,rim:false)
+            // On the person nothing of the title is seen, or only the edges of its letters.
+            if x.title.behind,let front {done = (x.title.rim ? laid(done,rim:true):done).applyingFilter("CIBlendWithRedMask",parameters:["inputBackgroundImage":on,"inputMaskImage":front]).cropped(to:frame)} else {done = on}
+        }
         return done
     }
     private static func turned(_ image:CIImage,_ p:Step.Picture,_ step:Step,_ frame:CGRect,at t:Double,_ source:(CMPersistentTrackID)->CVPixelBuffer?)->CIImage {

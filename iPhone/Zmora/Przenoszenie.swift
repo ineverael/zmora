@@ -17,9 +17,9 @@ import SwiftUI
                     let files = FileManager.default,plain = name.components(separatedBy:CharacterSet(charactersIn:"/\\:?%*|\"<>\n")).joined(separator:" ").trimmingCharacters(in:CharacterSet(charactersIn:" ."))
                     try? files.removeItem(at:Packer.folder);try files.createDirectory(at:Packer.folder,withIntermediateDirectories:true)
                     let to = Packer.folder.appendingPathComponent(plain.isEmpty ? "Zmora":plain)
-                    try await p.pack(to) {n,all in Task {@MainActor [weak self] in self?.told("Zbieram filmy",all>0 ? Double(n)/Double(all)*0.3:0)}}
+                    try await p.pack(to) {n,all in Task {@MainActor [weak self] in self?.told(tr("Zbieram filmy"),all>0 ? Double(n)/Double(all)*0.3:0)}}
                     try Task.checkCancellation()
-                    await self?.told("Pakuję",0.3)
+                    await self?.told(tr("Pakuję"),0.3)
                     let out = Packer.folder.appendingPathComponent(to.lastPathComponent+".zip");var bad:NSError?,worse:Error?
                     // The system makes a zip of a folder when it is read for sending.
                     NSFileCoordinator().coordinate(readingItemAt:to,options:.forUploading,error:&bad) {u in do {try files.moveItem(at:u,to:out)} catch {worse = error}}
@@ -43,7 +43,7 @@ struct PackView:View {
     var body:some View {
         VStack(spacing:0) {
             ZStack {
-                Text("Na Maca").font(.headline)
+                Text(tr("Na Maca")).font(.headline)
                 if case .running = s.state {} else {HStack {Sign("xmark","Zamknij") {dismiss()};Spacer()}}
             }.padding(.horizontal,8).frame(height:52)
             ScrollView {
@@ -52,22 +52,22 @@ struct PackView:View {
                     step(1,"Zmora zbierze projekt i jego filmy w jeden plik.")
                     step(2,"Wyślij go na Maca przez AirDrop albo zapisz w iCloud.")
                     step(3,"Na Macu kliknij plik dwa razy. Powstanie folder. Otwórz w Zmorze plik .lumora z tego folderu.")
-                    Text("Folder zostaw w całości, bo są w nim filmy.").font(.footnote).foregroundStyle(Shade.faint)
+                    Text(tr("Folder zostaw w całości, bo są w nim filmy.")).font(.footnote).foregroundStyle(Shade.faint)
                 }.padding(16).frame(maxWidth:.infinity,alignment:.leading)
             }
             Divider().overlay(Shade.line)
             VStack(spacing:10) {
                 switch s.state {
                 case .choice:
-                    Button("Przygotuj plik, ok. "+Say.size(project.project?.packSize() ?? 0)) {if let p = project.project {s.start(p,project.name)}}.buttonStyle(Key(main:true))
+                    Button(tr("Przygotuj plik, ok. ")+Say.size(project.project?.packSize() ?? 0)) {if let p = project.project {s.start(p,project.name)}}.buttonStyle(Key(main:true))
                 case .running(let t,let v):
-                    Text(t).font(.subheadline)
+                    Text(trName(t)).font(.subheadline)
                     if t=="Pakuję" {ProgressView()} else {ProgressView(value:v)}
-                    Text("Zostaw Zmorę na ekranie do końca.").font(.footnote).foregroundStyle(Shade.faint)
-                    Button("Przerwij") {s.stop()}.buttonStyle(Key())
+                    Text(tr("Zostaw Zmorę na ekranie do końca.")).font(.footnote).foregroundStyle(Shade.faint)
+                    Button(tr("Przerwij")) {s.stop()}.buttonStyle(Key())
                 case .done(let u,let size):
-                    Text("Plik gotowy, "+Say.size(size)).font(.subheadline)
-                    ShareLink(item:u) {Label("Wyślij",systemImage:"square.and.arrow.up")}.buttonStyle(Key(main:true))
+                    Text(tr("Plik gotowy, ")+Say.size(size)).font(.subheadline)
+                    ShareLink(item:u) {Label(tr("Wyślij"),systemImage:"square.and.arrow.up")}.buttonStyle(Key(main:true))
                 }
             }.padding(.horizontal,16).padding(.vertical,12)
         }
@@ -76,7 +76,7 @@ struct PackView:View {
     private func step(_ n:Int,_ t:String)->some View {
         HStack(alignment:.top,spacing:12) {
             Text("\(n)").font(.subheadline.bold()).frame(width:28,height:28).background(Shade.glow,in:Circle()).overlay(Circle().stroke(Shade.copper))
-            Text(t).font(.body).fixedSize(horizontal:false,vertical:true).padding(.top,3)
+            Text(trName(t)).font(.body).fixedSize(horizontal:false,vertical:true).padding(.top,3)
         }
     }
 }
@@ -92,7 +92,7 @@ struct PackView:View {
             do {
                 let work = Task.detached(priority:.userInitiated) {[weak self] in try Unpacker.bring(u) {v in Task {@MainActor [weak self] in if let self,self.part != nil {self.part = max(self.part!,v)}}}}
                 var p = try await withTaskCancellationHandler {try await work.value} onCancel:{work.cancel()}
-                p.name = shelf.free(name:String((p.name ?? "Projekt z Maca").prefix(40)))
+                p.name = shelf.free(name:String((p.name ?? tr("Projekt z Maca")).prefix(40)))
                 try p.save(Shelf.projects.appendingPathComponent(UUID().uuidString+".lumora"));shelf.read()
             } catch {if !(error is CancellationError) {shelf.problemed(error)}}
             part = nil
@@ -107,14 +107,14 @@ struct PackView:View {
                 func projects(_ x:URL)->[URL] {((try? files.contentsOfDirectory(at:x,includingPropertiesForKeys:[.isDirectoryKey],options:.skipsHiddenFiles)) ?? [])}
                 let here = projects(u),deeper = here.flatMap{$0.hasDirectoryPath ? projects($0):[]}
                 let found = (here.contains{$0.pathExtension=="lumora"} ? here:deeper).filter{$0.pathExtension=="lumora"}
-                guard let file = found.first else {throw Failure.message("W tym folderze nie ma projektu Zmory. Na Macu wybierz „Spakuj z filmami…” i wskaż tutaj cały gotowy folder.")}
-                guard found.count==1 else {throw Failure.message("W tym folderze jest kilka projektów. Wskaż folder jednego z nich.")}
+                guard let file = found.first else {throw Failure.message(tr("W tym folderze nie ma projektu Zmory. Na Macu wybierz „Spakuj z filmami…” i wskaż tutaj cały gotowy folder."))}
+                guard found.count==1 else {throw Failure.message(tr("W tym folderze jest kilka projektów. Wskaż folder jednego z nich."))}
                 var p = try Project.open(file);let media = file.deletingLastPathComponent().appendingPathComponent(Project.mediaFolder)
                 let all = p.paths.union(p.luts).sorted();var names:[String:String] = [:],made:[URL] = []
                 func at(_ s:String)->URL {media.appendingPathComponent(URL(fileURLWithPath:s).lastPathComponent)}
-                if let lost = all.first(where:{!files.fileExists(atPath:at($0).path)}) {throw Failure.message("W folderze brakuje pliku „"+URL(fileURLWithPath:lost).lastPathComponent+"”. Na Macu wybierz „Spakuj z filmami…” i przenieś cały folder.")}
+                if let lost = all.first(where:{!files.fileExists(atPath:at($0).path)}) {throw Failure.message(tr("W folderze brakuje pliku „")+URL(fileURLWithPath:lost).lastPathComponent+tr("”. Na Macu wybierz „Spakuj z filmami…” i przenieś cały folder."))}
                 let need = all.reduce(Int64(0)){$0+Int64((try? at($1).resourceValues(forKeys:[.fileSizeKey]).fileSize) ?? 0)}
-                if let free = ProxyStore.free(Shelf.films),free<need+500_000_000 {throw Failure.message("Za mało miejsca. Potrzeba około "+Say.size(need+500_000_000)+".")}
+                if let free = ProxyStore.free(Shelf.films),free<need+500_000_000 {throw Failure.message(tr("Za mało miejsca. Potrzeba około ")+Say.size(need+500_000_000)+".")}
                 do {
                     try files.createDirectory(at:Shelf.films,withIntermediateDirectories:true)
                     for (n,s) in all.enumerated() {

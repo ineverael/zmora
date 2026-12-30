@@ -1,0 +1,3 @@
+"NSMicrophoneUsageDescription" = "Zmora listens when you dictate subtitles or speak to the AI assistant.";
+"NSSpeechRecognitionUsageDescription" = "Zmora turns words into text: from the film and dictation into subtitles, and in the chat into a request for AI.";
+"NSPhotoLibraryAddUsageDescription" = "Zmora saves the finished film in Photos.";

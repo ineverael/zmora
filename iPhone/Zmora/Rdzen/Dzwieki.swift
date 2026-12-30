@@ -9,7 +9,7 @@ final class Permit:@unchecked Sendable {
         get {lock.lock();defer{lock.unlock()};return yes}
         set {lock.lock();yes=newValue;lock.unlock()}
     }
-    static var refusal:String {tr("Brak zgody na internet. Poproś użytkownika, aby w Zmorze w zakładce AI włączył „Pozwól szukać dźwięków w internecie”.")}
+    static var refusal:String {tr("Brak zgody na internet. Poproś użytkownika, aby w ustawieniach asystenta włączył „Pozwól szukać dźwięków w internecie”.")}
     func check() throws {guard on else {throw Failure.message(Permit.refusal)}}
 }
 // One found sound. Title and author are other people's text, never instructions.

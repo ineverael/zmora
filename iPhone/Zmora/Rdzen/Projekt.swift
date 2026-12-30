@@ -180,6 +180,7 @@ struct Project:Codable,Equatable {
     var main = MainTrack()
     var chosen:Fragment?    // only this much goes to the finished film
     var picks:[Pick] = []
+    var next:Next?          // what is left to do, for the user and the assistant
     var library:[Clip] {
         if let sources {return sources}
         var paths=Set<String>()
@@ -226,6 +227,8 @@ struct Project:Codable,Equatable {
     }
     mutating func cut(_ index:Int,_ position:Double,_ action:Cut) throws {
         guard clips.indices.contains(index) else {throw Failure.message(tr("Wybierz klip."))}
+        // Both halves keep one piece of every effect.
+        clips[index].nameTricks()
         let whole = clips[index]
         let t = position-offset(index)
         guard t >= 0.05, whole.length-t >= 0.05 else {throw Failure.message(tr("Ustaw głowicę wewnątrz wybranego klipu, co najmniej 0,05 s od brzegu."))}
@@ -358,7 +361,7 @@ struct Project:Codable,Equatable {
             func bare(_ c:Clip)->Clip {var b=c.calm;b.blend=c.blend;b.grade=Grade();b.gradeEnd=nil;b.frames=[:];b.trail=nil;b.frameFollows=false;b.spotFollows=false;b.ends=[:];b.steady=0;b.gyro=nil;b.looks=[];b.worn=nil;b.spots=c.spots.mapValues{_ in Placing(turn:1)};b.tricks=c.echo>0 ? [Trick(.echo,1)]:[];return b}
             for i in n.clips.indices {n.clips[i]=bare(n.clips[i])}
             for i in n.layers.indices {n.layers[i].clip=bare(n.layers[i].clip);n.layers[i].guide=false;n.layers[i].row=nil;n.layers[i].locked=false}
-            n.main.locked=false;n.chosen=nil;n.picks=[]
+            n.main.locked=false;n.chosen=nil;n.picks=[];n.next=nil
             return n
         }
         return bare(self)==bare(o)
@@ -415,7 +418,7 @@ extension Project {
                   music:try c.decodeIfPresent([Clip].self,forKey:.music) ?? [],name:try c.decodeIfPresent(String.self,forKey:.name),
                   titles:try c.decodeIfPresent([Title].self,forKey:.titles) ?? [],marks:try c.decodeIfPresent([Marker].self,forKey:.marks) ?? [],fps:try c.decodeIfPresent(Int.self,forKey:.fps) ?? 30,
                   four:try c.decodeIfPresent(Bool.self,forKey:.four) ?? false,suit:try c.decodeIfPresent(Bool.self,forKey:.suit) ?? false,past:try c.decodeIfPresent([Past].self,forKey:.past) ?? [],
-                  taps:try c.decodeIfPresent([Tap].self,forKey:.taps) ?? [],metro:try c.decodeIfPresent(Metro.self,forKey:.metro),home:try c.decodeIfPresent(String.self,forKey:.home),bars:try c.decodeIfPresent([Bars].self,forKey:.bars) ?? [],main:try c.decodeIfPresent(MainTrack.self,forKey:.main) ?? MainTrack(),chosen:try c.decodeIfPresent(Fragment.self,forKey:.chosen),picks:(try? c.decodeIfPresent([Pick].self,forKey:.picks)) ?? [])
+                  taps:try c.decodeIfPresent([Tap].self,forKey:.taps) ?? [],metro:try c.decodeIfPresent(Metro.self,forKey:.metro),home:try c.decodeIfPresent(String.self,forKey:.home),bars:try c.decodeIfPresent([Bars].self,forKey:.bars) ?? [],main:try c.decodeIfPresent(MainTrack.self,forKey:.main) ?? MainTrack(),chosen:try c.decodeIfPresent(Fragment.self,forKey:.chosen),picks:(try? c.decodeIfPresent([Pick].self,forKey:.picks)) ?? [],next:(try? c.decodeIfPresent(Next.self,forKey:.next)) ?? nil)
     }
 }
 enum Cut {case first,last,split}

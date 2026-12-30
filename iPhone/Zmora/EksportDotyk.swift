@@ -24,7 +24,7 @@ final class Fingers {
 
     static let width = 402.0,height = 486.0
     private static let left = 24.0,wide = 354.0,spare = 13.0
-    private static let effects = ["Błysk","Ziarno","Pasy","Szary","Zoom","Barwy"]
+    private static var effects:[String] {["Błysk","Ziarno","Pasy","Szary","Zoom","Barwy"].map(trName)}
     private static let plainSliders = [[0.5,0.45,0.2],[0.7,0.5,0.35]]
 
     private(set) var mode = Mode.run
@@ -392,20 +392,20 @@ final class Fingers {
     private func panels(_ c:Pen) {
         let turn = Fingers.soft(card)
         c.fill(box(10,4,109,256,14),with:.color(Shade.card));c.fill(box(16,12,97,28,9),with:.color(Shade.panel));c.fill(box(17+41*turn,13,41+13*turn,26,8),with:.color(Shade.glow))
-        write(c,"Kolor",37.5,26,11.5,card<0.5 ? Shade.head:Shade.faint);write(c,"Dźwięk",85,26,11.5,card>=0.5 ? Shade.head:Shade.faint)
+        write(c,tr("Kolor"),37.5,26,11.5,card<0.5 ? Shade.head:Shade.faint);write(c,tr("Dźwięk"),85,26,11.5,card>=0.5 ? Shade.head:Shade.faint)
         var inside = c;inside.clip(to:box(10,44,109,212,10))
         for q in 0...1 {
             let dx = (Double(q)-turn)*109;guard abs(dx)<108.5 else {continue}
             var o = inside;o.translateBy(x:dx,y:0);let tint = q==1 ? Shade.sound:Shade.copper
-            for (i,n) in [["Światło","Ciepło","Winieta"],["Film","Muzyka","Głos"]][q].enumerated() {
+            for (i,n) in [[tr("Światło",en:"Light"),tr("Ciepło",en:"Warmth"),tr("Winieta")],[tr("Film"),tr("Muzyka"),tr("Głos",en:"Voice")]][q].enumerated() {
                 let y = Fingers.slider(i),v = sliders[q][i]
                 write(o,n,24,y-17,11.5,Shade.ink,.medium,.leading);o.fill(box(24,y-2,81,4,2),with:.color(Shade.line));o.fill(box(24,y-2,81*v,4,2),with:.color(tint));o.fill(dot(24+81*v,y,7),with:.color(.white))
             }
-            let a = switched[q];write(o,q==1 ? "Wiatr":"Płynnie",24,228,11.5,Shade.ink,.medium,.leading)
+            let a = switched[q];write(o,q==1 ? tr("Wiatr"):tr("Płynnie",en:"Smooth"),24,228,11.5,Shade.ink,.medium,.leading)
             o.fill(box(78,218,32,20,10),with:.color(Color(white:0.29)));var l = o;l.opacity *= a;l.fill(box(78,218,32,20,10),with:.color(tint));o.fill(dot(88+12*a,228,8),with:.color(.white))
         }
         let m = Fingers.soft(menu)
-        c.fill(box(283,4,109,38,12),with:.color(m>0.5 ? Shade.glow:Shade.card));write(c,"Efekty",329,23,13,m>0.5 ? Shade.head:Shade.ink)
+        c.fill(box(283,4,109,38,12),with:.color(m>0.5 ? Shade.glow:Shade.card));write(c,tr("Efekty"),329,23,13,m>0.5 ? Shade.head:Shade.ink)
         var arrow = c;arrow.translateBy(x:370,y:23);arrow.scaleBy(x:1,y:1-2*m);var v = Path();v.move(to:CGPoint(x:-4,y:-2));v.addLine(to:CGPoint(x:0,y:2));v.addLine(to:CGPoint(x:4,y:-2))
         arrow.stroke(v,with:.color(Shade.faint),style:StrokeStyle(lineWidth:2,lineCap:.round,lineJoin:.round))
         guard m>0 else {return}

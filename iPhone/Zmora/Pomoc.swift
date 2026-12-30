@@ -14,7 +14,8 @@ struct Chapter:Identifiable {
     var example:String?
 }
 extension Chapter {
-    static let all:[Chapter] = [
+    static var all:[Chapter] {Language.now == .english ? english:polish}
+    static let polish:[Chapter] = [
         Chapter(id:"Start",title:"Pierwszy film w 5 minut",lead:"Tyle wystarczy, żeby zmontować i zapisać krótki film. Resztę czytaj, gdy czegoś potrzebujesz.",steps:[
             .init(nil,"Zrób projekt","Dotknij „Nowy projekt” i wybierz kształt filmu. Na rolkę wybierz 9:16."),
             .init(nil,"Wybierz filmy i zdjęcia","Trafią do biblioteki projektu. Oryginały w Zdjęciach zostają bez zmian."),
@@ -26,17 +27,23 @@ extension Chapter {
             .init("arrow.uturn.backward","Nic nie zepsujesz","Strzałka w lewo cofa każdą zmianę. Projekt zapisuje się sam.")
         ]),
         Chapter(id:"Menu",title:"Trzy rodzaje menu",lead:"Wybierz to, które Ci pasuje: „Więcej”, potem „Menu”. Po dotknięciu ujęcia, napisu albo muzyki każde pokazuje to, co do nich pasuje.",picture:"pomoc-narzedzia",caption:"Menu „Z boku”: nazwy widać, gdy przytrzymasz kciuk",entries:[
-            .init("sidebar.right","Z boku","Znaki są przy brzegu filmu. Dotknij znaku albo przytrzymaj i zjedź kciukiem na nazwę. AI jest pierwsze, „Eksport” ostatni. Odsuń menu do brzegu ekranu, żeby je schować."),
-            .init("dial.low","Podziałka z boku","Przesuń po niej palcem, żeby zmienić wartość albo wybrać z listy. Dalej od brzegu zmieniasz dokładniej. Dwa dotknięcia przywracają zwykłą wartość."),
             .init("circle.hexagongrid","Koło","Dotknij filmu, a menu otworzy się pod palcem. Dotknięcie obok albo na środku zamyka koło i odznacza ujęcie. Otworzy je też miedziany znak w rogu."),
+            .init("playpause","Środek koła","Gdy ujęcie jest zaznaczone, u góry środka jest odtwarzanie i pauza. Dotknij niżej, żeby zamknąć koło. Dwa szybkie dotknięcia przechodzą do następnego ujęcia, a koło zostaje otwarte. Gdy film gra, z koła zostaje sam przygaszony środek. Po pauzie pola wracają."),
+            .init("square.split.2x1","Przed i po","Przytrzymaj środek koła albo okrągły przycisk przez sekundę. Koło zniknie, a film pokaże się na zmianę bez kolorów i efektów oraz z nimi, po 2 sekundy. Puść palec, żeby wrócić."),
             .init("hand.point.up.left","Koło jednym ruchem","Przytrzymaj film, zjedź na narzędzie i puść palec. Pola z dalszym ciągiem otwierają drugi krąg."),
-            .init("hand.draw","Bez odrywania kciuka","Zatrzymaj palec na polu na pół sekundy, a menu przejdzie dalej: do efektów, koloru albo ustawienia. Skalą kręcisz tym samym ruchem. Postój na skali ją puszcza, a postój na środku cofa. „Usuń”, „Podziel” i „Eksport” działają dopiero po puszczeniu palca."),
-            .init("dial.medium","Okrągła podziałka","Obracaj palcem, żeby zmienić wartość. Dotknięcie na samym dole przywraca zwykłą. Środek koła wraca do narzędzi."),
-            .init("rectangle.bottomthird.inset.filled","Normalne","Narzędzia są w rzędzie na dole ekranu. Możesz włączyć przezroczyste panele."),
-            .init("hand.point.left","Ręka i wielkość","Menu „Z boku” i „Koło” ustawisz pod lewą albo prawą rękę. Koło ma trzy wielkości, a przezroczystość zmienia suwak."),
+            .init("hand.draw","Bez odrywania kciuka","Zatrzymaj palec na polu na pół sekundy, a menu przejdzie dalej. „Usuń”, „Podziel” i „Eksport” działają dopiero po puszczeniu palca."),
+            .init("dial.medium","Pełne koło","Włącz je w „Więcej”, „Menu”. Prawie wszystko ustawisz wtedy w samym kole: wybierz narzędzie i kręć palcem, żeby zmienić wartość. Środek koła cofa do narzędzi. Podział ekranu, śledzenie, usuwanie obiektu i rytm dalej otwierają panel."),
+            .init("dot.circle.and.hand.point.up.left.fill","Sterowanie z rogu","Włącz je w „Więcej”, „Menu”. Na styku obrazu i osi czasu pojawi się okrągły przycisk. „Miejsce przycisku” pozwala przesunąć go tam, gdzie masz kciuk. Działa jak gładzik: przesuwaj po nim kciuk, a kropka pójdzie po kole na środku filmu. Gdy oderwiesz kciuk, kropka czeka tam, gdzie była. Samo najechanie tylko pokazuje podgląd, a stuknięcie zatwierdza. Stuknięty kafelek trzyma swój drugi krąg, więc możesz iść do niego najkrótszą drogą. Wartość na zegarze kręcisz od razu, a stuknięcie ją zatwierdza i puszcza kropkę dalej. Najedź na środek i stuknij, żeby się cofnąć albo zamknąć koło."),
+            .init("sidebar.right","Z boku","Znaki są przy brzegu filmu. Dotknij znaku albo przytrzymaj i zjedź kciukiem na nazwę. AI jest pierwsze, „Eksport” ostatni. Odsuń menu do brzegu ekranu, żeby je schować."),
+            .init("rectangle.bottomthird.inset.filled","Normalne","Narzędzia są w rzędzie na dole ekranu."),
+            .init("slider.horizontal.3","Panel narzędzia","Otwiera się na dole ekranu. Zakładki u góry przełączają narzędzia ujęcia. Dotknij liczby przy suwaku, żeby wrócić do zwykłej wartości."),
+            .init("rectangle.split.2x1","Porównanie","Znak obok zakładek „Kolor” i „Efekty”: przytrzymaj, żeby zobaczyć film bez zmian, albo dotknij, żeby podzielić obraz na pół."),
+            .init("sparkle","Szkło","Suwak „Szkło” zmienia przezroczystość menu i paneli. Na samym początku szkła nie ma. Koło ma dwa osobne: „Szkło koła” i „Szkło paneli”."),
+            .init("hand.point.left","Ręka i wielkość","Koło i menu z boku ustawisz pod lewą albo prawą rękę. Koło ma trzy wielkości."),
+            .init("circle.lefthalf.filled","Wygląd i tło filmu","W „Więcej”, „Menu” włączysz ciemny wygląd. Tło obok filmu może być jasne, szare albo czarne."),
             .init("iphone.radiowaves.left.and.right","Wibracje i dźwięk","W „Więcej”, „Menu” wybierz siłę wibracji i głośność kliknięć. Dźwięk na początku jest wyłączony."),
-            .init("ellipsis","Żółty znak","Znaczy, że coś w tym narzędziu zmieniono.")
-        ],example:"Rozjaśnij ujęcie kołem: dotknij ujęcia na osi, wybierz „Kolor”, potem „Ekspozycja” i obróć podziałkę w prawo."),
+            .init("ellipsis","Miedziany znak","Znaczy, że coś w tym narzędziu zmieniono.")
+        ],example:"Rozjaśnij ujęcie kołem: dotknij ujęcia na osi, wybierz „Kolor”, potem „Światło” i przesuń „Ekspozycja” w prawo."),
         Chapter(id:"Biblioteka",title:"Biblioteka",lead:"Tu czekają wszystkie filmy i zdjęcia projektu. Obejrzyj je i wybierz, co wejdzie do montażu.",picture:"pomoc-biblioteka",caption:"Podgląd, wybrany kawałek i filmy projektu",entries:[
             .init("play.fill","Podgląd","Dotknij filmu na dole, a potem obrazu, żeby go odtworzyć. Kreskę na pasku przesuniesz palcem."),
             .init("scissors","Kawałki","Przesuń miedziane brzegi paska, a powstanie kawałek. „+ Kawałek” dodaje następny z tego samego filmu."),
@@ -53,7 +60,7 @@ extension Chapter {
             .init("film","Kinowy, Zwiastun, Spokojny","Wolniejsze, z przenikaniem albo ściemnieniem. „Kinowy” i „Zwiastun” mają pasy."),
             .init("house","Rolka, Podróż, Rodzinny","„Podróż” i „Rodzinny” trzymają kolejność filmów z biblioteki. „Rodzinny” szuka ujęć z ludźmi i zostawia cicho ich dźwięk."),
             .init("rectangle.split.2x1","Przed i po","Dzieli ekran między dwa filmy: pierwszy i drugi z biblioteki. Następne pary idą dalej."),
-            .init("rectangle.split.3x1","Trzy ekrany","Trzy ujęcia naraz: w pionie jedno pod drugim, w poziomie obok siebie. Gdy masz mniej filmów, bierze różne miejsca z tych samych."),
+            .init("rectangle.split.3x1","Trzy ekrany","Trzy ujęcia naraz: w pionie jedno pod drugim, w poziomie obok siebie. Gdy masz mniej filmów, bierze różne miejsca z tych samych. Linie między nimi mogą być białe albo czarne."),
             .init("photo.on.rectangle","Pokaz, Szybki pokaz, Wspomnienia, Album","Do zdjęć. Kadr omija ucinanie twarzy. „Album” pokazuje po dwa lub trzy zdjęcia naraz. Możesz do nich dodać filmy."),
             .init("photo.stack","Zdjęcia: co się z nimi dzieje","Od dwóch zdjęć. „Mieszane” zmienia sposób co kilka taktów, a „Seria” trafia w najmocniejsze miejsce muzyki. „Uderzenie”: mocne wejścia i błyski. „Stos”: zdjęcia wskakują jedno na drugie. „Seria”: szybko jedno po drugim. „Siatka”: kilka pól naraz. „Odbitki”: spadają na stół. „Zdjęcie w zdjęciu”: kamera się cofa. „Taśma”: przesuwa się jak film w aparacie. „Pojedynczo”: spokojnie, z lekkim ruchem."),
             .init("camera.shutter.button","Stop-klatka","Film staje z błyskiem jak przy robieniu zdjęcia i rusza dalej."),
@@ -61,7 +68,7 @@ extension Chapter {
             .init("camera.filters","Wygląd","Kolor wybierasz osobno, więc możesz połączyć „FPV” z wyglądem „Noc”."),
             .init("slider.horizontal.3","Dodatki","Włącz albo wyłącz ruch napisów, dźwięki na przejściach, rozmycie i proxy. Podgląd od razu pokazuje różnicę."),
             .init("music.note","Muzyka","Wybierz ją przed ułożeniem, a cięcia trafią w rytm. „Nagraj” łapie utwór z innej aplikacji. Nagranie służy tylko do montażu, chyba że zmienisz to w ustawieniach muzyki."),
-            .init("clock","Długość i tempo","Film nie będzie dłuższy od muzyki. „Szybciej” skraca ujęcia, „Spokojniej” je wydłuża."),
+            .init("clock","Długość i tempo","Wybierz gotową długość albo ustaw własną suwakiem, a przyciskami − i + popraw ją co do sekundy. Z muzyką film kończy się na uderzeniu, więc może wyjść odrobinę krótszy albo dłuższy. Nie będzie dłuższy od muzyki. „Szybciej” skraca ujęcia, „Spokojniej” je wydłuża."),
             .init("hand.draw","Pasek cięć","Każdy kolor to inny film albo zdjęcie, kreski nad nimi to uderzenia. W „Drop” przesuń biały znacznik tam, gdzie muzyka ma wybuchnąć."),
             .init("shuffle","Inne ujęcia","Te same cięcia, ale z innymi miejscami nagrań. Strzałka w lewo wraca do poprzednich."),
             .init("star","Zapisz jako preset","Zapamiętuje cięcia, kolor i ruch z Twojego montażu. Filmów i muzyki nie zapisuje.")
@@ -89,12 +96,14 @@ extension Chapter {
             .init("square.on.square","Na cały film","Przenosi styl i ustawienia koloru na wszystkie ujęcia."),
             .init("circle.lefthalf.filled","Nagranie w LOG","Dla szarych nagrań z iPhone'a lub drona. Wybierz swój profil, a kolory wrócą.")
         ],example:"Ujęcia z różnych dni: najpierw wyrównaj ekspozycję i temperaturę, dopiero potem daj jeden styl na cały film."),
-        Chapter(id:"Efekty",title:"Efekty",lead:"Dotknij ujęcia i wybierz „Efekty”. Efekt widać na filmie, zanim go dodasz. Jedno ujęcie może ich mieć do sześciu.",picture:"pomoc-efekty",caption:"Deszcz na próbę, przed dodaniem",entries:[
+        Chapter(id:"Efekty",title:"Efekty",lead:"Dotknij ujęcia i wybierz „Efekty”. Dotknięcie efektu dodaje go od razu, a film pokazuje go w ruchu. Drugie dotknięcie wybiera go do ustawienia, „Wyłącz” usuwa. Jedno ujęcie może ich mieć do sześciu.",picture:"pomoc-efekty",caption:"Deszcz dodany do ujęcia",entries:[
             .init("cloud.snow","Pogoda","Śnieg, deszcz, mgła, błyskawica i promienie światła."),
             .init("waveform.path","Ruch","Trzęsienie kamery, szybki najazd i uderzenie obrazu."),
             .init("bolt","Akcenty","Błysk, glitch, stroboskop, negatyw i echo ruchu."),
-            .init("film","Styl","Stary film, komiks, piksele, kalejdoskop i lustro. Chmura punktów zamienia obraz w świecące drobinki na czerni, najlepiej wygląda przy wyraźnym obiekcie na tle nieba. Kolorowe ASCII rysuje obraz literami, a siła zmienia ich wielkość."),
+            .init("film","Styl","Stary film, komiks, piksele, kalejdoskop i lustro. Chmura punktów zamienia obraz w świecące drobinki na czerni, najlepiej wygląda przy wyraźnym obiekcie na tle nieba. Kolorowe ASCII rysuje obraz literami, a siła zmienia ich wielkość. Rentgen pokazuje obraz jak zimną, świecącą kliszę, a Rentgen osoby tylko człowieka. Gdy telefon nie znajdzie osoby, obraz zostaje bez zmian. „Miganie” włącza i wyłącza rentgen do trzech razy na sekundę, a „Siła migania” mówi, jak mocno gaśnie."),
             .init("hand.tap","Tutaj i Do rytmu","Niektóre efekty możesz ustawić w wybranym miejscu: „Tutaj” znaczy przy kresce, „Do rytmu” w uderzeniach muzyki."),
+            .init("timeline.selection","Efekty na osi","Każdy efekt ma swój fioletowy pasek pod ujęciami. Dotknij go, żeby go ustawić albo usunąć. Przeciągnij brzeg, żeby trwał krócej, dłużej albo przez kilka ujęć. Przytrzymaj i przesuń, żeby zaczął się gdzie indziej."),
+            .init("sparkles","Dużo efektów","Gdy efektów jest więcej niż trzy, zwijają się w jeden pasek „Efekty”. Dotknij go, żeby je rozwinąć albo zwinąć."),
             .init("square.on.square","Na cały film","Daje ten sam efekt wszystkim ujęciom.")
         ],example:"Mocne wejście refrenu: ustaw kreskę na uderzeniu, włącz „Błysk” i dotknij „Tutaj”."),
         Chapter(id:"Dźwięk",title:"Dźwięk, muzyka i rytm",lead:"Dotknij ujęcia albo utworu na osi, żeby zmienić jego dźwięk.",picture:"pomoc-muzyka",caption:"Ustawienia muzyki",entries:[
@@ -103,6 +112,9 @@ extension Chapter {
             .init("music.note","Zacznij od","Wybierasz, od której sekundy gra utwór."),
             .init("music.note.list","Moje utwory","Każde nagranie z innej aplikacji trafia też tutaj i jest dostępne we wszystkich projektach. Muzykę z filmu albo z pliku zapiszesz gwiazdką przy utworze. „Zapisz wszystko” odkłada całą bibliotekę do folderu, także w iCloud Drive, a „Wczytaj” dodaje ją z powrotem, na przykład na nowym telefonie. Gdy Zmora wykryje rytm, dopisze do nazwy tempo (BPM). Trzy kropki: zmiana nazwy, udostępnienie i usunięcie."),
             .init("speaker.wave.2","Dźwięki","Prawdziwe nagrania: świsty, uderzenia, rower i dron. „Muzyka”, potem „Dźwięki”. Świst trafia najmocniejszą chwilą w kreskę, więc ustaw ją na cięciu. Możesz też napisać do AI: „dodaj świsty na przejściach”."),
+            .init("waveform.badge.magnifyingglass","Potnij na dźwięki","Z jednego nagrania z wieloma dźwiękami robi osobne kawałki. Dotknij dźwięku na osi albo trzech kropek przy utworze. Zmora sama znajduje dźwięki między ciszą, „Czułość” zmienia, ile ich będzie. Fali użyj jak osi: przesuń ją pod kreskę i dotknij „Podziel”, „Początek” albo „Koniec”. „Zapisz” odkłada kawałki do „Moje dźwięki”, a „Potnij na osi” zostawia je w filmie na swoich miejscach."),
+            .init("star","Moje dźwięki","„Muzyka”, „Dźwięki”, „Moje”. Są dostępne w każdym projekcie. Jeden kawałek z osi zapiszesz przyciskiem „Zapisz dźwięk”. „Zapisz wszystko” w „Moje utwory” zabiera też te dźwięki."),
+            .init("waveform.path.badge.plus","Oddziel dźwięk","Dźwięk ujęcia dostaje własny pasek na osi, a ujęcie milknie. Możesz go ciąć, przesuwać i zapisywać. Dopóki go nie przesuniesz pod inne ujęcie, znika razem ze swoim ujęciem."),
             .init("waveform","Ścisz pod mową","Muzyka cichnie, gdy ktoś mówi, i sama wraca."),
             .init("bell.slash","Tylko do montażu","Muzykę słychać w Zmorze, ale nie w gotowym filmie. Tę samą dodasz potem w Instagramie. Jeśli ma być w filmie, włącz w eksporcie „Muzyka z montażu”."),
             .init("scissors","Przytnij i przesuń muzykę","Dotknij utworu na osi i przeciągnij jego brzeg albo użyj „Podziel”, „Początek tutaj” i „Koniec tutaj”. Żeby go przesunąć, przytrzymaj i ciągnij."),
@@ -110,24 +122,31 @@ extension Chapter {
             .init("metronome","Cięcia do rytmu","W „Więcej”. Zmora znajduje uderzenia i dopasowuje do nich końce ujęć. Rytm możesz też wystukać palcem. Wystukane uderzenia widać na osi jako złote kreski i widzi je też AI.")
         ],example:"Muzyka jest tylko w Instagramie: nagraj ją z tamtej aplikacji, dopasuj cięcia, wyeksportuj film i dodaj ten sam utwór w Instagramie, od tego samego miejsca."),
         Chapter(id:"Napisy",title:"Napisy, przejścia i podział ekranu",lead:"Napis i pasy zobaczysz na osi pod ujęciami. Przesuniesz je i skrócisz palcem.",picture:"pomoc-napis",caption:"Ustawienia napisu",entries:[
-            .init("textformat","Napis","Pojawia się w miejscu kreski. Stuknij go na filmie i pisz wprost w nim. Na podziałce zmienisz czcionkę, wygląd, wielkość i czas."),
+            .init("textformat","Napis","Pojawia się w miejscu kreski. Stuknij go na filmie i pisz wprost w nim. Na podziałce zmienisz czcionkę, kolor, wygląd, wielkość i czas."),
             .init("sparkles","Animacja napisu","Wjazd z dołu, z boku, wyskok, stempel, pisanie po literze albo słowo po słowie. Możesz też poprosić AI."),
+            .init("textformat.size.larger","Styl „Blok”","Grube linie tej samej szerokości. Słowa wchodzą z przezroczystości, a na osobie zostaje sam obrys liter. „Osoba” zmienia to na zwykły napis albo napis za osobą."),
+            .init("waveform.and.person.filled","Napisy z mowy","„Więcej”, „Napisy”, „Napisy z mowy”. Telefon słucha filmu i sam układa napisy w chwili, gdy padają słowa. Słucha w języku aplikacji i pomija muzykę. Jeśli iPhone nie rozpoznaje tego języka sam, wyśle dźwięk do Apple."),
+            .init("mic","Dyktuj napisy","Film rusza, a Ty mówisz. Słowa trafiają na oś w tej samej chwili. Dotknij „Gotowe”, żeby skończyć. Bez słuchawek film gra wtedy bez dźwięku. Ponowne dyktowanie zastępuje podyktowane napisy w tym miejscu."),
+            .init("list.bullet","Lista napisów","Popraw tekst, dotknij ważnych słów, żeby dostały drugi kolor, i przesuń całą mowę wcześniej lub później."),
             .init("hand.draw","Miejsce napisu","Przesuń napis palcem na podglądzie. Przy środku sam się wyrówna."),
-            .init("captions.bubble","Napisy z pliku SRT","W „Więcej”. Wczytuje cały plik naraz."),
+            .init("captions.bubble","Napisy z pliku SRT","Tam, gdzie „Napisy z mowy”. Wczytuje cały plik naraz."),
             .init("rectangle.compress.vertical","Pasy kinowe","W „Więcej”. Czarne pasy wsuwają się z góry i z dołu."),
             .init("square.on.square.dashed","Przejście","Osiem sposobów wejścia w ujęcie: przenikanie, czerń, biel, przerzut, zoom, obrót, glitch i przepalenie światłem. Długość filmu się nie zmienia."),
-            .init("rectangle.split.1x2","Podział ekranu","Dwa lub trzy filmy naraz, w rzędach albo w kolumnach. Wybierzesz je z osi albo ze Zdjęć. Jeśli film już jest na osi, Zmora zapyta, czy go stamtąd usunąć."),
+            .init("rectangle.split.1x2","Podział ekranu","Dwa lub trzy filmy naraz, w rzędach albo w kolumnach. Wybierzesz je z osi albo ze Zdjęć. Jeśli film już jest na osi, Zmora zapyta, czy go stamtąd usunąć. Między polami mogą być białe albo czarne linie, a ich grubość ustawisz suwakiem."),
             .init("list.number","Pola podziału na osi","Każde pole ma swój pasek pod ujęciem. Dotknij go, żeby zmienić film albo jego początek.")
         ],example:"Przed i po remoncie: dotknij ujęcia, wybierz „Podział ekranu” i 2 kolumny. W pierwsze pole daj stary film, w drugie nowy."),
         Chapter(id:"AI",title:"Asystent AI",lead:"Piszesz, co ma się zmienić, a AI przygotowuje propozycję. Film się nie zmieni, dopóki nie dotkniesz „Zastosuj”. Bez AI Zmora działa tak samo.",picture:"pomoc-ai",caption:"Propozycja czeka, a film widać nad nią",entries:[
             .init("sparkles","Gdzie jest AI","W każdym menu pod znakiem „AI”. Rozmowa leży nad montażem, więc film widać cały czas. Możesz ją schować, gdy AI pracuje. Żółta kropka znaczy, że coś na Ciebie czeka."),
+            .init("mic","Mów zamiast pisać","Dotknij mikrofonu obok pola i powiedz, co zmienić. Tekst pojawia się od razu, wysyłasz go strzałką. Klawiatura się nie otwiera. Mowę rozpoznaje iPhone, a gdy nie umie sam, Apple przez internet."),
+            .init("waveform.badge.magnifyingglass","Dźwięki przez AI","Napisz lub powiedz: „wyodrębnij dźwięki z tego klipu i zapisz każdy osobno”. AI znajdzie je, zapisze w „Moje dźwięki” i na prośbę potnie dźwięk na osi. Napisz „rozpoznaj moje dźwięki i zmień im nazwy”, a telefon sprawdzi, do czego są podobne, i AI nada im nazwy. Czasem się myli, zwłaszcza przy krótkich dźwiękach. „Przywróć poprzednie nazwy” cofa ostatnią zmianę."),
             .init("scope","Zaznacz i napisz","Zaznacz ujęcie, napis albo muzykę i napisz na przykład „skróć to”. AI wie, o co chodzi."),
             .init("arrow.up.left.and.arrow.down.right","Mała i duża","Przeciągnij uchwyt w górę, żeby zobaczyć całą rozmowę, a w dół, żeby ją zmniejszyć lub schować."),
             .init("rectangle.bottomhalf.inset.filled","Panele nad osią","Podział ekranu, śledzenie, usuwanie obiektu i rytm leżą nad osią, tak jak rozmowa z AI. Schowasz je przeciągnięciem w dół."),
             .init("circle.lefthalf.filled","Przezroczystość","Suwak odsłania montaż pod rozmową. Tło pod literami dobiera się samo, żeby dało się czytać."),
             .init("key","Klucz API","Asystent potrzebuje klucza od Anthropic albo OpenAI. Płacisz tej firmie za pytania. Abonament Claude lub ChatGPT tu nie działa. Klucz zostaje w telefonie."),
             .init("play.rectangle","Przed i po","Obie wersje obejrzysz na głównym podglądzie, zanim się zdecydujesz. Zastosowaną propozycję cofniesz strzałką."),
-            .init("eye","Co AI widzi","Układ filmu, treść napisów i pomiary, na przykład jasność i rytm. Klatki filmu zobaczy tylko za Twoją zgodą.")
+            .init("clock.arrow.circlepath","Powrót do projektu","Zapytaj: „Na czym skończyliśmy?”. AI zna ostatnie zmiany, które przyjęto z jego propozycji, i notatkę „Co dalej”. Notatkę zaproponuje samo albo wpiszesz ją w ustawieniach asystenta. Zmian zrobionych ręcznie nie zapamiętuje."),
+            .init("eye","Co AI widzi","Układ filmu, treść napisów, historia zmian AI, notatka „Co dalej” i pomiary, na przykład jasność i rytm. Gdy poprosisz o napisy z mowy, także zapis tego, co mówisz w filmie. Klatki filmu zobaczy tylko za Twoją zgodą.")
         ],example:"„Zrób z tego 20 sekund na Instagram, zostaw najlepsze fragmenty i dopasuj cięcia do muzyki”."),
         Chapter(id:"Eksport",title:"Eksport",lead:"Zmora bierze oryginalne filmy w pełnej jakości i zapisuje gotowy film w Zdjęciach.",picture:"pomoc-eksport",caption:"Wybierz, gdzie pójdzie film",entries:[
             .init("camera","Instagram","Najlepsze ustawienia dla rolki i posta."),
@@ -140,7 +159,8 @@ extension Chapter {
             .init("ellipsis","Opcje projektu","Zmiana nazwy, kopia, przeniesienie na Maca i usunięcie. Usunięty projekt przywrócisz tylko przez chwilę, przyciskiem „Cofnij”."),
             .init("laptopcomputer.and.arrow.down","Przenieś na Maca","Zmora robi jeden plik z projektem i filmami. Wyślij go przez AirDrop, na Macu kliknij dwa razy i otwórz w Zmorze plik .lumora z nowego folderu."),
             .init("square.and.arrow.down","Z Maca","Na Macu wybierz „Spakuj z filmami…”, prześlij cały folder na telefon i wskaż go tutaj."),
-            .init("internaldrive","Miejsce w telefonie","Projekt ma własne kopie filmów. Po usunięciu projektu znikają razem z proxy, chyba że potrzebuje ich inny projekt.")
+            .init("internaldrive","Miejsce w telefonie","Projekt ma własne kopie filmów. Po usunięciu projektu znikają razem z proxy, chyba że potrzebuje ich inny projekt."),
+            .init("globe","Język","Znak globusa nad listą projektów. Zmora bierze język z telefonu albo zostaje przy tym, który wybierzesz. AI odpowiada w tym samym języku.")
         ]),
         Chapter(id:"Kłopoty",title:"Gdy coś nie działa",lead:"Najczęstsze sytuacje i co wtedy zrobić.",entries:[
             .init("hourglass","Napis z procentami nad filmem","Zmora coś przygotowuje, na przykład płynne zwolnienie. Możesz w tym czasie montować dalej."),
@@ -158,7 +178,7 @@ struct HelpView:View {
     private var at:String {place.viewID(type:String.self) ?? Chapter.all[0].id}
     var body:some View {
         VStack(spacing:0) {
-            ZStack {Text("Instrukcja obsługi").font(.headline).accessibilityAddTraits(.isHeader);HStack {Sign("xmark","Zamknij instrukcję") {dismiss()};Spacer()}}.padding(.horizontal,8).frame(height:52)
+            ZStack {Text(tr("Instrukcja obsługi")).font(.headline).accessibilityAddTraits(.isHeader);HStack {Sign("xmark","Zamknij instrukcję") {dismiss()};Spacer()}}.padding(.horizontal,8).frame(height:52)
             ScrollViewReader {bar in
                 ScrollView(.horizontal) {
                     HStack(spacing:6) {
@@ -191,7 +211,7 @@ private struct ChapterView:View {
             }
             if let p = c.picture {
                 VStack(alignment:.leading,spacing:8) {
-                    Image(p).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius:12)).overlay(RoundedRectangle(cornerRadius:12).stroke(Shade.line)).accessibilityHidden(true)
+                    Image(Language.now == .english && UIImage(named:p+"-en") != nil ? p+"-en":p).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius:12)).overlay(RoundedRectangle(cornerRadius:12).stroke(Shade.line)).accessibilityHidden(true)
                     Text(c.caption).font(.footnote).foregroundStyle(Shade.faint)
                 }.padding(.vertical,4)
             }
@@ -199,12 +219,12 @@ private struct ChapterView:View {
                 line(e) {Image(systemName:e.icon ?? "circle").font(.system(size:18,weight:.medium)).foregroundStyle(Shade.copper).frame(width:36,height:28)}
             }
             if let x = c.example {
-                VStack(alignment:.leading,spacing:4) {Text("Przykład").font(.footnote.weight(.semibold)).foregroundStyle(Shade.copper);Text(x).font(.subheadline)}
+                VStack(alignment:.leading,spacing:4) {Text(tr("Przykład")).font(.footnote.weight(.semibold)).foregroundStyle(Shade.copper);Text(x).font(.subheadline)}
                     .padding(16).frame(maxWidth:.infinity,alignment:.leading).background(Shade.glow,in:RoundedRectangle(cornerRadius:12)).overlay(RoundedRectangle(cornerRadius:12).stroke(Shade.copper.opacity(0.35)))
             }
         }
         .fixedSize(horizontal:false,vertical:true).padding(.horizontal,18).padding(.vertical,28).frame(maxWidth:.infinity,alignment:.leading)
-        .background {if first {LinearGradient(colors:[Color(red:0.33,green:0.26,blue:0.23),Color(red:0.14,green:0.11,blue:0.09),Shade.ground],startPoint:.top,endPoint:.bottom)} else {deep ? Shade.panel:Shade.ground}}
+        .background {if first {LinearGradient(colors:[Shade.duo(0xF9E7DC,0x54423B),Shade.duo(0xF6EFEA,0x241C17),Shade.ground],startPoint:.top,endPoint:.bottom)} else {deep ? Shade.panel:Shade.ground}}
     }
     private func line(_ e:Chapter.Entry,@ViewBuilder _ sign:()->some View)->some View {
         HStack(alignment:.top,spacing:14) {

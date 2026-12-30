@@ -7,8 +7,9 @@ import SwiftUI
     private var act:Act?,coming:Act?
     private var goal:(Double,Bool)?,seeking = false
     var player:AVPlayer? {act?.player}
+    var muted = false {didSet {act?.player.isMuted = muted}}
     var seconds:Double {let s = act?.player.currentTime().seconds ?? 0;return s.isFinite ? max(0,s):0}
-    override init(frame:CGRect) {super.init(frame:frame);backgroundColor = .black;isUserInteractionEnabled = false}
+    override init(frame:CGRect) {super.init(frame:frame);backgroundColor = .clear;isUserInteractionEnabled = false}
     required init?(coder:NSCoder) {nil}
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -26,7 +27,7 @@ import SwiftUI
         do {
             // A seek before the item is ready leaves the screen black.
             while item.status == .unknown {try await Task.sleep(for:.milliseconds(8))}
-            if item.status == .failed {throw item.error ?? Failure.message("Nie można pokazać filmu.")}
+            if item.status == .failed {throw item.error ?? Failure.message(tr("Nie można pokazać filmu."))}
             var t = at()
             await a.player.seek(to:time(t),toleranceBefore:.zero,toleranceAfter:.zero)
             for _ in 0..<150 where !a.layer.isReadyForDisplay {try await Task.sleep(for:.milliseconds(10))}
@@ -34,7 +35,7 @@ import SwiftUI
             try Task.checkCancellation()
         } catch {if coming===a {drop(a);coming = nil};throw error}
         guard coming===a else {throw CancellationError()}
-        let old = act;act = a;coming = nil;goal = nil;drop(old)
+        a.player.isMuted = muted;let old = act;act = a;coming = nil;goal = nil;drop(old)
     }
     // Only the newest place counts. The ones passed over while the picture was being read are skipped.
     func seek(_ t:Double,exact:Bool) {
