@@ -8,7 +8,7 @@ struct HabitOffer:View {
     var body:some View {
         VStack(alignment:.leading,spacing:8) {
             Text(tr("Zapamiętać na przyszłość?")).font(.system(size:13,weight:.semibold))
-            TextField(tr("Zasada"),text:$text,axis:.vertical).textFieldStyle(.roundedBorder).lineLimit(1...4).accessibilityLabel(tr("Treść zasady"))
+            TextField(tr("Zasada"),text:$text,axis:.vertical).textFieldStyle(.plain).lineLimit(1...12).plate(6).accessibilityLabel(tr("Treść zasady"))
             // Written by the assistant, so it is shown as plain text only.
             if !o.why.isEmpty {Text(verbatim:o.why).font(.small).foregroundColor(.faint).fixedSize(horizontal:false,vertical:true)}
             HStack(spacing:6) {
