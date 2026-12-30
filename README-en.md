@@ -17,9 +17,9 @@ Editing works without the internet. Your original films stay untouched.
 
 ## Pick a preset and the film makes itself
 
-FPV, Travel, Cinematic, Memories and 15 more. Zmora finds the best moments in your films and photos, cuts them to the music and adds a look. Then change whatever you like, or click “Other shots” for new moments.
+FPV, Travel, Cinematic, Memories and 16 more. Zmora finds the best moments in your films and photos, cuts them to the music and adds a look. Then change whatever you like, or click “Other shots” for new moments.
 
-<img src="Opis/obrazy/i-presety-en.jpg" alt="The presets window on a Mac: film preview, cuts to the music and a list of 19 presets">
+<img src="Opis/obrazy/i-presety-en.jpg" alt="The presets window on a Mac: film preview, cuts to the music and a list of 20 presets">
 
 It works without AI and without the internet, on Mac, iPhone and Windows.
 
@@ -35,13 +35,27 @@ The AI assistant measures picture, sound and rhythm, then shows on the timeline 
 
 Use your Claude or ChatGPT subscription, or your own API key. The AI sees frames of your film only if you allow it.
 
+Since version 2.5 the AI knows every feature of the program and remembers the project: what was accepted, what was rejected and what you write in the note about the film.
+
 <br>
 
 ## Set the mood
 
 <img src="Opis/obrazy/g-style-en.jpg" alt="The same clip with no style and in the styles Moody, Cinematic, Sunset, Mist, Black and white">
 
-One click changes the mood, and a dial sets how strongly. When you want more, there are color wheels, curves, masks, LUT tables and profiles for LOG footage from iPhone and DJI.
+One click changes the mood, and a dial sets how strongly. When you want more, there are color wheels, curves, LUT tables and profiles for LOG footage from iPhone and DJI.
+
+<br>
+
+## Change only the sky, or only the bike
+
+<img src="Opis/obrazy/i-kolor-okno-en.jpg" alt="The Color tab on a Mac: the preview with a new sky and the correction tiles">
+
+Click an object, choose the sky or draw your own shape, and the color changes only there. Zmora follows that place through the whole clip. A grey sky can be replaced with another one that follows the camera.
+
+<img src="Opis/obrazy/g-niebo-en.jpg" alt="The same clip before and after replacing the sky">
+
+Every step has its own tile with a switch. There are also hue curves with an eyedropper, haze and noise removal, and matching all clips to one model. New in 2.5.
 
 <br>
 
@@ -51,13 +65,14 @@ One click changes the mood, and a dial sets how strongly. When you want more, th
 
 | | |
 |---|---|
-| **Presets** | 19 ready ones and your own, from films and photos, from 5 seconds to 10 minutes |
+| **Presets** | 20 ready ones and your own, from films and photos, from 5 seconds to 10 minutes |
 | **Photos** | Slow movement in the direction you choose, Live Photos as photos or films |
-| **Editing** | Dragging, overlays, split screen, transitions, titles and SRT files |
+| **Editing** | Dragging, overlays, split screen, transitions, animated titles and SRT files |
 | **Motion** | Variable speed, smooth slow motion, stabilization, also from the DJI gyroscope, object tracking |
+| **Color** | Tiles, places in the frame, a new sky, hue curves, haze, noise, groups of clips |
 | **Effects** | Snow, rain, flash, glitch, old film, blurred background behind a person |
 | **Cleaning up the frame** | Remove a bird, litter or a spot, with a test before the change |
-| **Sound** | Cuts on the beat, music that ducks under speech, wind removal |
+| **Sound** | Cuts on the beat, music that ducks under speech, wind removal, recording music from the Mac without a microphone |
 | **Formats** | Horizontal, phone, 4:5 and square in one project |
 | **Export** | Instagram, 1080p, 4K, HDR, even loudness and a check for mistakes |
 
@@ -69,7 +84,13 @@ One click changes the mood, and a dial sets how strongly. When you want more, th
 
 You film with your phone, so edit right there. Pick the best pieces, add a look, a title and music, and the finished reel lands in Photos. The film always keeps the middle of the screen, because the tools wait at its edge, under your thumb.
 
-Since December 27 it also has presets, photos and Live Photos, animated titles, 25 sounds and a round menu under your thumb. The app itself is in Polish. [What's new](iPhone/CHANGES.md)
+Since December 30 it has a new tool wheel you can steer from the corner of the screen, subtitles from speech, effects as bars on the timeline, X-ray, a light look and an English version. [What's new](iPhone/CHANGES.md)
+
+<p align="center"><img src="Opis/obrazy/ip-kolo-en.jpg" width="31%" alt="The tool wheel on iPhone, with playback in the middle and the steering button in the corner"> <img src="Opis/obrazy/ip-kolor-en.jpg" width="31%" alt="Color styles and settings on the wheel"> <img src="Opis/obrazy/ip-presety-en.jpg" width="31%" alt="Choosing a preset on iPhone"></p>
+
+Turn on the full wheel and steering from the corner in “More” → “Menu”.
+
+A project from the phone opens on the Mac. The Mac does not know some of these additions yet, such as how long an effect lasts, X-ray and the new title colors, so they are lost once you save on the Mac. The phone cannot open a project that uses the new color or the note from Mac 2.5.
 
 There is no download yet. You can [build it from code](iPhone/README-en.md#build-from-source), and a TestFlight link will appear when testing opens. **[See what the iPhone version can do](iPhone/README-en.md)**
 
@@ -79,7 +100,7 @@ There is no download yet. You can [build it from code](iPhone/README-en.md#build
 
 <a href="Windows/README-en.md"><img src="Windows/Opis/w-okno-en.jpg" alt="The Zmora window on Windows: library, preview, tools and timeline"></a>
 
-The same window layout and the same projects as on the Mac. Version 2.2 speaks English and Polish, has almost every feature of the Mac, and adds presets that build a film from your recordings and photos. **[See what works and what is missing](Windows/README-en.md)**
+The same window layout as on the Mac. Version 2.2 speaks English and Polish, has most features of Mac 2.2, and has presets that build a film from your recordings and photos. **[See what works and what is missing](Windows/README-en.md)**
 
 <br>
 
@@ -91,6 +112,8 @@ The same window layout and the same projects as on the Mac. Version 2.2 speaks E
 - **A bigger edit:** more than ten films cut up in one project
 - **Music and AI:** matching cuts to music, and working with AI assistants
 - **Computers:** an Intel iMac and a MacBook with M1
+
+The new color and the new AI in version 2.5 passed tests on sample films and a first trial by the author. More real footage is still to come.
 
 <br>
 
@@ -124,7 +147,7 @@ bash ./Zbuduj.command
 1. Run the downloaded `Zmora-instalator.exe`.
 2. The program is not signed, so if Windows shows a warning, click “More info”, then “Run anyway”.
 
-It speaks English and Polish and has almost every Mac feature. [What works and what is missing](Windows/README-en.md#what-is-still-missing).
+It speaks English and Polish and has most features of Mac 2.2, without the new color from 2.5. [What works and what is missing](Windows/README-en.md#what-is-still-missing).
 
 <br>
 

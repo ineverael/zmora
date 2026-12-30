@@ -17,9 +17,9 @@ Montaż działa bez internetu. Twoje oryginalne filmy zostają nietknięte.
 
 ## Wybierz preset, a film ułoży się sam
 
-FPV, Podróż, Kinowy, Wspomnienia i 15 innych. Zmora znajduje najlepsze miejsca w Twoich filmach i zdjęciach, tnie je do muzyki i dodaje wygląd. Potem zmieniasz, co chcesz, a „Inne ujęcia” wybierają nowe kawałki.
+FPV, Podróż, Kinowy, Wspomnienia i 16 innych. Zmora znajduje najlepsze miejsca w Twoich filmach i zdjęciach, tnie je do muzyki i dodaje wygląd. Potem zmieniasz, co chcesz, a „Inne ujęcia” wybierają nowe kawałki.
 
-<img src="Opis/obrazy/i-presety.jpg" alt="Okno presetów na Macu: podgląd filmu, cięcia do muzyki i lista 19 presetów">
+<img src="Opis/obrazy/i-presety.jpg" alt="Okno presetów na Macu: podgląd filmu, cięcia do muzyki i lista 20 presetów">
 
 Działa bez AI i bez internetu, na Macu, iPhonie i Windows.
 
@@ -35,13 +35,27 @@ Asystent AI mierzy obraz, dźwięk i rytm, po czym pokazuje na osi, co chce zmie
 
 Używasz swojego abonamentu Claude lub ChatGPT albo własnego klucza API. Klatki filmu AI zobaczy tylko wtedy, gdy na to pozwolisz.
 
+Od wersji 2.5 AI zna wszystkie funkcje programu i pamięta projekt: co przyjęto, co odrzucono i co napiszesz w notatce o filmie.
+
 <br>
 
 ## Nadaj filmowi klimat
 
 <img src="Opis/obrazy/g-style.jpg" alt="To samo ujęcie bez stylu i w stylach: Mroczny, Filmowy, Zachód słońca, Mgła, Czarno-biały">
 
-Jedno kliknięcie zmienia nastrój, a siłę ustawiasz pokrętłem. Gdy chcesz więcej, masz koła barw, krzywe, maski, tabele LUT i profile nagrań LOG z iPhone'a i DJI.
+Jedno kliknięcie zmienia nastrój, a siłę ustawiasz pokrętłem. Gdy chcesz więcej, masz koła barw, krzywe, tabele LUT i profile nagrań LOG z iPhone'a i DJI.
+
+<br>
+
+## Zmień tylko niebo albo tylko rower
+
+<img src="Opis/obrazy/i-kolor-okno.jpg" alt="Zakładka Kolor na Macu: podgląd z nowym niebem i kafelki korekcji">
+
+Klikasz obiekt, wybierasz niebo albo rysujesz własny kształt, a kolor zmienia się tylko tam. Zmora prowadzi to miejsce przez całe ujęcie. Szare niebo podmienisz na inne, które idzie za ruchem kamery.
+
+<img src="Opis/obrazy/g-niebo.jpg" alt="To samo ujęcie przed podmianą nieba i po niej">
+
+Każdy krok ma swój kafelek z wyłącznikiem. Są też krzywe barw z pipetą, usuwanie zamglenia i szumu oraz dopasowanie wszystkich ujęć do jednego wzoru. Nowe w 2.5.
 
 <br>
 
@@ -55,9 +69,10 @@ Jedno kliknięcie zmienia nastrój, a siłę ustawiasz pokrętłem. Gdy chcesz w
 | **Zdjęcia** | Powolny ruch w wybraną stronę, Live Photos jako zdjęcia albo filmy |
 | **Montaż** | Przeciąganie, przebitki, podział ekranu, przejścia, animowane napisy i pliki SRT |
 | **Ruch** | Zmienna prędkość, płynne zwolnienie, stabilizacja, także z żyroskopu DJI, śledzenie obiektu |
+| **Kolor** | Kafelki, miejsca w kadrze, nowe niebo, krzywe barw, zamglenie, szum, grupy ujęć |
 | **Efekty** | Śnieg, deszcz, błysk, glitch, stary film, rozmyte tło za osobą |
 | **Porządki w kadrze** | Usuwanie ptaka, śmiecia albo plamki, z próbą przed zmianą |
-| **Dźwięk** | Cięcia do uderzeń muzyki, ściszanie pod mową, usuwanie wiatru |
+| **Dźwięk** | Cięcia do uderzeń muzyki, ściszanie pod mową, usuwanie wiatru, nagrywanie muzyki z Maca bez mikrofonu |
 | **Formaty** | Poziomo, na telefon, 4:5 i kwadrat w jednym projekcie |
 | **Eksport** | Instagram, 1080p, 4K, HDR, równa głośność i kontrola błędów |
 
@@ -69,7 +84,13 @@ Jedno kliknięcie zmienia nastrój, a siłę ustawiasz pokrętłem. Gdy chcesz w
 
 Kręcisz telefonem, więc zmontuj od razu na telefonie. Wybierasz preset albo układasz film sam, dodajesz styl, napis i muzykę, a gotowa rolka trafia do Zdjęć. Film cały czas zajmuje środek ekranu, bo narzędzia czekają przy jego brzegu, pod kciukiem.
 
-Od 27 grudnia ma też zdjęcia i Live Photos, animowane napisy, 25 dźwięków i okrągłe menu pod kciukiem. [Co nowego](iPhone/ZMIANY.md)
+Od 30 grudnia ma nowe koło narzędzi ze sterowaniem z rogu ekranu, napisy z mowy, efekty jako paski na osi, rentgen, jasny wygląd i wersję angielską. [Co nowego](iPhone/ZMIANY.md)
+
+<p align="center"><img src="Opis/obrazy/ip-kolo.jpg" width="31%" alt="Koło narzędzi na iPhonie, z odtwarzaniem w środku i przyciskiem sterowania w rogu"> <img src="Opis/obrazy/ip-kolor.jpg" width="31%" alt="Style i ustawienia koloru na kole"> <img src="Opis/obrazy/ip-presety.jpg" width="31%" alt="Wybór presetu na iPhonie"></p>
+
+Pełne koło i sterowanie z rogu włączysz w „Więcej” → „Menu”.
+
+Projekt z telefonu otworzysz na Macu. Mac nie zna jeszcze części tych nowości, np. czasu trwania efektów, rentgena i nowych kolorów napisów, więc po zapisie na Macu znikną. Projektu z nowym kolorem albo notatką z Maca 2.5 telefon nie otworzy.
 
 Nie ma jej jeszcze do pobrania. Możesz ją [zbudować z kodu](iPhone/README.md#zbuduj-z-kodu), a link do TestFlight pojawi się, gdy testy ruszą. **[Zobacz, co potrafi wersja na iPhone'a](iPhone/README.md)**
 
@@ -79,7 +100,7 @@ Nie ma jej jeszcze do pobrania. Możesz ją [zbudować z kodu](iPhone/README.md#
 
 <a href="Windows/README.md"><img src="Windows/Opis/w-okno.jpg" alt="Okno Zmory na Windows: biblioteka, podgląd, narzędzia i oś czasu"></a>
 
-Ten sam układ okna i te same projekty co na Macu. Wersja 2.2 ma prawie wszystkie funkcje z Maca i presety, które same układają film z Twoich nagrań i zdjęć. **[Zobacz, co działa, a czego brakuje](Windows/README.md)**
+Ten sam układ okna co na Macu. Wersja 2.2 ma większość funkcji Maca 2.2 i presety, które same układają film z Twoich nagrań i zdjęć. **[Zobacz, co działa, a czego brakuje](Windows/README.md)**
 
 <br>
 
@@ -91,6 +112,8 @@ Ten sam układ okna i te same projekty co na Macu. Wersja 2.2 ma prawie wszystki
 - **Większy montaż:** kilkanaście pociętych filmów naraz
 - **Muzyka i AI:** dopasowanie cięć do muzyki i praca z asystentami AI
 - **Komputery:** iMac z procesorem Intel i MacBook z M1
+
+Nowy kolor i nowe AI z wersji 2.5 przeszły testy na filmach próbnych i pierwszą próbę autora. Na większej liczbie prawdziwych nagrań dopiero się je sprawdza.
 
 <br>
 
@@ -122,7 +145,7 @@ bash ./Zbuduj.command
 1. Uruchom pobrany plik `Zmora-instalator.exe`.
 2. Program nie ma płatnego podpisu, więc gdy Windows pokaże ostrzeżenie, kliknij „Więcej informacji”, a potem „Uruchom mimo to”.
 
-Działa po polsku i angielsku i ma prawie wszystkie funkcje z Maca. [Co działa, a czego brakuje](Windows/README.md#czego-jeszcze-brakuje).
+Działa po polsku i angielsku i ma większość funkcji Maca 2.2, bez nowego koloru z 2.5. [Co działa, a czego brakuje](Windows/README.md#czego-jeszcze-brakuje).
 
 <br>
 

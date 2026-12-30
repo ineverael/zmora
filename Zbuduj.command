@@ -16,6 +16,7 @@ cp -X Baza/*.m4a Baza/AUTORZY.md "$app/Contents/Resources/Baza/"
 # Opis w programie działa bez internetu: bez zewnętrznej czcionki, przycisków pobierania i linków, z zakazem łączenia się z siecią.
 mkdir -p "$app/Contents/Resources/Opis/obrazy"
 cp -X Opis/obrazy/*.jpg Opis/obrazy/*.png "$app/Contents/Resources/Opis/obrazy/"
+rm -f "$app/Contents/Resources/Opis/obrazy/"ip-*.jpg   # zrzuty z iPhone'a są tylko na stronie projektu
 for page in index index-en instrukcja instrukcja-en; do
     out="$app/Contents/Resources/Opis/$page.html"
     sed -E -e '/fonts\.googleapis\.com/d' -e '/releases\/latest/d' -e 's#<a href="https://[^"]*">([^<]*)</a>#\1#g' -e "s#<meta charset=\"utf-8\">#&<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'\">#" "Opis/$page.html" > "$out"

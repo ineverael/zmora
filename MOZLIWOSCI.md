@@ -5,7 +5,7 @@ Montaż działa bez internetu, a oryginałów Zmora nigdy nie zmienia. Asystent 
 
 Działa na macOS 13 i nowszym, na Macach z procesorem Intel i Apple Silicon.
 
-**Oznaczenia:** 🆕 = nowe w 2.4. Stan z 28 grudnia 2026.
+**Oznaczenia:** 🆕 = nowe w 2.5. Stan z 30 grudnia 2026.
 Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami w [Opis/index.html](Opis/index.html).
 
 ## W skrócie
@@ -32,7 +32,7 @@ Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami
 - Presety: 20 gotowych pomysłów na film z filmów i zdjęć. Zmora wybiera najlepsze miejsca i tnie do rytmu. Własny czas trwania do 10 minut, „Inne ujęcia” i własne presety.
 - Grupy zdjęć: stos, seria, siatka, odbitki, zdjęcie w zdjęciu i taśma.
 - Preset „Trzy ekrany” oraz ruch napisów, dźwięki na cięciach i rozmycie do włączenia w presetach.
-- Projekty z iPhone'a otwierają się bez strat.
+- Projekty z iPhone'a otwierają się na Macu. Nowości telefonu z 30 grudnia (czas trwania efektów, rentgen, kolory napisów, wygląd „Blok”) Mac pokazuje prościej i gubi po zapisie.
 - Live Photos jako zdjęcia albo ruchome filmy.
 - Filmy jeden nad drugim na wielu ścieżkach. Nowa ścieżka powstaje też przy przeciągnięciu ujęcia w dół. Przy przeciąganiu widać trzymany kawałek i miejsce, w które trafi.
 - Kłódka, oko i głośnik przy każdej ścieżce. Ukryta albo wyciszona ścieżka nie trafia do gotowego filmu.
@@ -53,33 +53,32 @@ Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami
 - Stabilizacja z żyroskopu kamery, gdy nagranie ma te dane, np. z DJI O4 Pro. Prostuje obiektyw, trzyma poziom i usuwa falowanie obrazu.
 - Renderowanie ujęć z żyroskopem do płynnego podglądu, do włączenia. Kreska nad ujęciem i procent pokazują postęp.
 - Usuwanie obiektu: ptak, śmieć, słup, plamka. Zmora najpierw robi próbę i mówi, czy wynik jest dobry.
-- Czarne pasy kinowe, które wysuwają się z góry i z dołu. 🆕 Uchwyty na osi do ich wydłużania i skracania.
+- Czarne pasy kinowe, które wysuwają się z góry i z dołu. Uchwyty na osi do ich wydłużania i skracania.
 - Powolny najazd i inny ruch kadru w ujęciu.
 
 ## Kolor
 - Ekspozycja, balans bieli, kontrast, światła, cienie, nasycenie.
 - Koła barw, krzywe, osobna zmiana ośmiu barw i tabele LUT (.cube).
-- Do 4 masek w ujęciu: gradient (np. niebo) i owal (np. twarz).
-- Usuwanie zamglenia: jedno pokrętło oczyszcza daleki plan, bliski zostaje prawie bez zmian.
-- Rysowany kształt: stawiasz punkty na podglądzie, z prostymi i krzywymi krawędziami. Punkty przesuwasz, dodajesz i usuwasz.
-- Osobny ślad dla każdego kształtu. Zmora mówi, kiedy obiekt zniknął, i pozwala poprawić ślad od wybranego miejsca.
+- 🆕 Usuwanie zamglenia: jedno pokrętło oczyszcza daleki plan, bliski zostaje prawie bez zmian.
+- 🆕 Rysowany kształt: stawiasz punkty na podglądzie, z prostymi i krzywymi krawędziami. Punkty przesuwasz, dodajesz i usuwasz.
+- 🆕 Osobny ślad dla każdego kształtu. Zmora mówi, kiedy obiekt zniknął, i pozwala poprawić ślad od wybranego miejsca.
 - 🆕 Obiekt: klikasz rzecz na podglądzie, a Zmora prowadzi ją przez całe ujęcie. Osobne kliknięcia odejmują to, co do niej nie należy. Gdy obiekt się zgubi, Zmora podaje sekundę i prosi o kliknięcie.
 - 🆕 Niebo: znajdowane w każdej klatce, z dokładnym brzegiem. Jasna gładka ściana, śnieg i woda mogą zostać wzięte za niebo, wtedy odejmij je owalem.
 - 🆕 Głębia: miejsce według odległości od kamery, z miękkim przejściem. Wymaga modelu AI, który pobierasz sam (99 MB) i możesz usunąć.
 - 🆕 Krzywe barw: odcień do odcienia, nasycenia i jasności, jasność do nasycenia oraz nasycenie do nasycenia. Pipeta dodaje punkt koloru z obrazu. Działają w całym kadrze, w miejscach i w punktach w czasie.
 - 🆕 Podmiana nieba: cztery wbudowane nieba albo własny obraz, z położeniem, wielkością, miękkością brzegu i światłem na ziemi. Zmora mówi, kiedy nie umie pewnie zmierzyć ruchu kamery.
-- Dokładne jasności: miejsca jaśniejsze od bieli nie giną między kafelkami, więc następny może je odzyskać.
-- Odszumianie nagrania: osobno ziarno i kolorowe plamy. Zmora porównuje też sąsiednie klatki i sama może dobrać siłę.
-- Kolor zmieniający się w czasie, z punktami w dowolnych chwilach ujęcia (do 12 w środku).
-- Wyrównanie skaczącej jasności, np. gdy dron sam zmienia ekspozycję. Powolne zmiany światła zostają.
-- Pipeta bieli: kliknięcie czegoś szarego lub białego ustawia temperaturę i odcień, także w LOG.
+- 🆕 Dokładne jasności: miejsca jaśniejsze od bieli nie giną między kafelkami, więc następny może je odzyskać.
+- 🆕 Odszumianie nagrania: osobno ziarno i kolorowe plamy. Zmora porównuje też sąsiednie klatki i sama może dobrać siłę.
+- 🆕 Kolor zmieniający się w czasie, z punktami w dowolnych chwilach ujęcia (do 12 w środku).
+- 🆕 Wyrównanie skaczącej jasności, np. gdy dron sam zmienia ekspozycję. Powolne zmiany światła zostają.
+- 🆕 Pipeta bieli: kliknięcie czegoś szarego lub białego ustawia temperaturę i odcień, także w LOG.
 - Winieta, ziarno.
 - Wyostrzenie obrazu.
 - Histogram, przebieg, porównanie przed i po.
-- Parada RGB i wektoroskop z kreską naturalnej skóry.
-- Dopasowanie ujęć do wzoru: Zmora sama ustawia w innych biel, światło i nasycenie. Ujęcia zbyt inne zostawia i mówi dlaczego.
-- Grupy koloru: wspólna korekcja kilku ujęć. Jedna zmiana działa od razu we wszystkich.
-- Zakres skóry dla każdej karnacji, z podpowiedzią, czy ma naturalny odcień.
+- 🆕 Parada RGB i wektoroskop z kreską naturalnej skóry.
+- 🆕 Dopasowanie ujęć do wzoru: Zmora sama ustawia w innych biel, światło i nasycenie. Ujęcia zbyt inne zostawia i mówi dlaczego.
+- 🆕 Grupy koloru: wspólna korekcja kilku ujęć. Jedna zmiana działa od razu we wszystkich.
+- 🆕 Zakres skóry dla każdej karnacji, z podpowiedzią, czy ma naturalny odcień.
 - Nagrania LOG z iPhone'a: Apple Log i Apple Log 2.
 - Sześć stylów: Mroczny, Filmowy, Zachód słońca, Reklama, Mgła, Czarno-biały. Można zapisać własne.
 - Efekty: poświata, czerwona obwódka świateł, przebłyski, kurz, rozjechane kolory, kaseta.
@@ -96,7 +95,7 @@ Dokładna obsługa krok po kroku jest w [START.md](START.md), a opis z obrazkami
 - Muzyka cichnie, gdy ktoś mówi.
 - „Tylko do montażu”: muzyka gra w podglądzie, ale nie trafia do filmu.
 - 25 wbudowanych dźwięków: świsty, uderzenia, rower i dron.
-- 🆕 Nagrywanie muzyki z innej aplikacji prosto z systemu, bez mikrofonu, do 10 minut.
+- Nagrywanie muzyki z innej aplikacji prosto z systemu, bez mikrofonu, do 10 minut.
 - „Moje utwory” wspólne dla wszystkich projektów, z przenoszeniem na iPhone'a i drugi Mac.
 - Przełącznik „Muzyka z montażu” przy eksporcie dodaje też dźwięki „Tylko do montażu”.
 - Wystukiwanie rytmu utworu, który gra np. na telefonie.
@@ -141,6 +140,8 @@ na Twoim abonamencie Claude lub ChatGPT albo na własnym płatnym kluczu API.
 - Nie słyszy dźwięku jak człowiek. Mierzy głośność i rytm.
 - Oś pokazuje kolorem, co propozycja doda, zmieni i usunie. Możesz przyjąć tylko część.
 - Zapamiętany styl: stałe zasady dla każdego filmu. Asystent może zaproponować nową, zapisuje się po Twojej zgodzie.
+- 🆕 Zna spis możliwości programu, więc nie zgaduje, co da się zrobić.
+- 🆕 Układa film presetem, zmienia kolejność ujęć, dodaje grupy zdjęć i napisy SRT, usuwa muzykę z osi i przygotowuje ustawienia eksportu.
 - 🆕 Pamięć projektu: gdy wrócisz do filmu, asystent wie, które propozycje przyjęto i odrzucono oraz co zmieniono od jego ostatniego odczytu.
 - 🆕 „Notatka projektu”: piszesz, o czym jest film. Asystent może zaproponować wpis, a zapisuje go tylko Twoja zgoda. Notatkę dostaje firma, której AI używasz, i zapisuje się ona w pliku projektu.
 - Mikrofon przy czacie: mówisz, a tekst wpisuje się w pole wiadomości. Zmora sama go nie wysyła.
@@ -198,7 +199,7 @@ na Twoim abonamencie Claude lub ChatGPT albo na własnym płatnym kluczu API.
 
 ## Jeszcze niesprawdzone w praktyce
 - Nagrywanie dźwięku z systemu z prawdziwej aplikacji.
-- Nowości od 2.0 do 2.4 na prawdziwych filmach. Sprawdzone są na filmach testowych.
+- Nowości od 2.0 do 2.5 na prawdziwych filmach. Sprawdzone są na filmach testowych.
 - Usuwanie zamglenia i wyrównanie skaczącej jasności na prawdziwych nagraniach z drona.
 - Rysowane kształty, osobne ślady, własna kolejność kafelków i dokładne jasności na prawdziwych nagraniach. Sprawdzone są na sztucznych obrazach.
 - Odszumianie na prawdziwych nagraniach nocnych. Sprawdzone jest na sztucznym szumie.
