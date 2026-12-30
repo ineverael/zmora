@@ -2,6 +2,44 @@
 
 [About the app](README-en.md) • [Polski](ZMIANY.md)
 
+## 30 December 2026
+
+**New tool wheel**
+- The “Wheel” menu has a new look, and a slider sets how clear it is.
+- “Full wheel”: change almost every setting on the wheel itself, without a panel at the bottom.
+- “Corner control”: a round button works like a trackpad, so your finger does not cover the film. Move it to where your thumb is. Pointing only shows a preview, a tap confirms.
+- The middle of the wheel plays and pauses. Two taps go to the next clip. While the film plays, only the middle of the wheel stays.
+- “Before” and “After”: hold the button or the middle of the wheel, and the film shows in turns without colors and effects and with them.
+
+**Look and language**
+- A light look. You can still turn on the dark one.
+- The whole app and its manual are now also in English.
+
+**Effects**
+- Effects lie on the timeline as bars. Move, trim, stretch and delete them there.
+- X-ray of the whole picture and X-ray of a person, with gentle blinking if you want it.
+- The “Hapoja” color look.
+
+**Titles**
+- Titles from speech, and dictating into the microphone while the film plays.
+- The “Block” look, important words in a second color, a title behind a person and 19 colors.
+
+**Sound**
+- Cut a recording into separate sounds and keep them in your own sound library.
+- The sound of a clip can be detached and cut on its own.
+
+**AI assistant**
+- A microphone in the talk, a memory of what it has already done in the project, and a “What next” note.
+- It recognizes and names your sounds. The sound itself and file names are not sent to the AI.
+
+**Presets and split screen**
+- Any film length, from 5 seconds to 5 minutes.
+- White lines, black lines or no lines between the pictures.
+
+**Fixes**
+- The app no longer closes when you set negative values on the wheel.
+- After using the microphone, the sound returns to its normal volume.
+
 ## 27 December 2026, evening
 
 **Photos in presets**

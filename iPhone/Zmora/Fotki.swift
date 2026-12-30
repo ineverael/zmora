@@ -18,7 +18,7 @@ extension PhotosPickerItem {
     var isLive:Bool {supportedContentTypes.contains{$0.conforms(to:.livePhoto)}}
     // The photo as a film for the timeline. The copy of the photo itself is not needed later.
     func photo() async throws->URL {
-        guard let got = try await loadTransferable(type:PickedPhoto.self) else {throw Failure.message("Nie udało się pobrać zdjęcia.")}
+        guard let got = try await loadTransferable(type:PickedPhoto.self) else {throw Failure.message(tr("Nie udało się pobrać zdjęcia."))}
         defer {try? FileManager.default.removeItem(at:got.url)}
         try Task.checkCancellation()
         return try await Still.make(got.url,in:Shelf.films)
@@ -57,8 +57,8 @@ extension Still {
         let g = AVAssetImageGenerator(asset:AVURLAsset(url:URL(fileURLWithPath:path)));g.appliesPreferredTrackTransform = true
         g.requestedTimeToleranceBefore = time(0.05);g.requestedTimeToleranceAfter = time(0.05)
         let i = try await g.image(at:time(t)).image,u = URL.temporaryDirectory.appendingPathComponent("Kadr-"+UUID().uuidString.prefix(8)+".png")
-        guard let to = CGImageDestinationCreateWithURL(u as CFURL,UTType.png.identifier as CFString,1,nil) else {throw Failure.message("Nie udało się zatrzymać filmu.")}
-        CGImageDestinationAddImage(to,i,nil);guard CGImageDestinationFinalize(to) else {throw Failure.message("Nie udało się zatrzymać filmu.")}
+        guard let to = CGImageDestinationCreateWithURL(u as CFURL,UTType.png.identifier as CFString,1,nil) else {throw Failure.message(tr("Nie udało się zatrzymać filmu."))}
+        CGImageDestinationAddImage(to,i,nil);guard CGImageDestinationFinalize(to) else {throw Failure.message(tr("Nie udało się zatrzymać filmu."))}
         defer {try? FileManager.default.removeItem(at:u)}
         let out = try await make(u,in:Shelf.films).path;await MainActor.run {frozen[key] = out};return out
     }
@@ -68,6 +68,7 @@ extension Still {
 // A slow movement over a photo.
 enum Drift:String,CaseIterable {
     case none = "Bez ruchu",closer = "Bliżej",away = "Dalej",left = "W lewo",right = "W prawo",up = "W górę",down = "W dół"
+    var title:String {self == .away ? tr("Dalej",en:"Farther"):trName(rawValue)}
     static let usual = 0.14
     // From which frame to which. The person or the main thing stays inside as long as it can.
     func frames(_ power:Double,_ s:Still.Sight,_ frame:CGSize,_ fit:Framing.Fit = .fill)->(Framing,Framing?) {
@@ -149,10 +150,10 @@ struct StillPanel:View {
     }
     @ViewBuilder private var single:some View {
         let (d,p) = clip.drifting(m.project.format)
-        Choice(all:[Drift.none,.closer,.away].map{($0,$0.rawValue)},now:d) {x in m.drift(x,p)}
-        Choice(all:[Drift.left,.right,.up,.down].map{($0,$0.rawValue)},now:d) {x in m.drift(x,p)}
+        Choice(all:[Drift.none,.closer,.away].map{($0,$0.title)},now:d) {x in m.drift(x,p)}
+        Choice(all:[Drift.left,.right,.up,.down].map{($0,$0.title)},now:d) {x in m.drift(x,p)}
         if d != .none {Dial(name:"Siła ruchu",value:p,range:0.02...0.6,usual:Drift.usual,text:percent,live:{m.liveDrift(d,$0)}) {m.drift(d,$0)}}
         Dial(name:"Czas",value:min(15,clip.length),range:0.3...15,usual:Still.length,text:seconds) {m.hold($0)}
-        Button("Różny ruch na wszystkich zdjęciach") {m.driftAll()}.buttonStyle(Key(height:38)).disabled(m.project.clips.filter{$0.still && $0.show==nil}.count<2)
+        Button(tr("Różny ruch na wszystkich zdjęciach")) {m.driftAll()}.buttonStyle(Key(height:32)).disabled(m.project.clips.filter{$0.still && $0.show==nil}.count<2)
     }
 }

@@ -16,7 +16,7 @@ Montaż działa bez internetu. Twoje oryginalne filmy zostają nietknięte.
 
 Film zajmuje środek ekranu, a narzędzia są przy jego brzegu. Przytrzymaj kciuk, żeby zobaczyć nazwy, zjedź na wybraną i puść. Wartości zmieniasz na podziałce, jednym palcem. Menu przeniesiesz też na lewą stronę.
 
-Wolisz koło? Włącz okrągłe menu, które otwiera się pod kciukiem i prowadzi dalej jednym ruchem. Możesz też zostać przy zwykłym układzie.
+Wolisz koło? Otwiera się pod kciukiem i prowadzi dalej jednym ruchem. Możesz też sterować nim z rogu ekranu, jak gładzikiem, wtedy palec nie zasłania filmu. Przytrzymanie przycisku pokazuje film przed zmianami i po nich.
 
 <br>
 
@@ -55,22 +55,22 @@ W bibliotece wybierasz najlepsze kawałki, na osi układasz je do muzyki, a goto
 | | |
 |---|---|
 | **Montaż** | Filmy, zdjęcia i Live Photos, przebitki, podział ekranu, przejścia |
-| **Napisy** | Animacje wejścia, wybór czcionki, pisanie na obrazie, pliki SRT |
+| **Napisy** | Z mowy i z dyktowania, animacje wejścia, wybór czcionki i koloru, pisanie na obrazie, pliki SRT |
 | **Ruch** | Prędkość, rozmycie, stabilizacja, śledzenie obiektu |
 | **Kolor** | Gotowe style, ekspozycja, kontrast, barwy i profile nagrań LOG |
-| **Efekty** | Śnieg, deszcz, mgła, błyskawica, glitch i inne |
+| **Efekty** | Śnieg, deszcz, mgła, błyskawica, glitch, rentgen i inne, jako paski na osi czasu |
 | **Porządki w kadrze** | Usuwanie zaznaczonego obiektu |
 | **Muzyka** | Z pliku, z filmu albo nagrana z innej aplikacji, własna biblioteka utworów z tempem w nazwie, cięcia do uderzeń, ściszanie pod mową |
-| **Dźwięki** | 25 nagrań w aplikacji: świsty, uderzenia, rower i dron |
+| **Dźwięki** | 25 nagrań w aplikacji: świsty, uderzenia, rower i dron, a do tego własne, wycięte z nagrań |
 | **Eksport** | Instagram, 1080p i 4K z wyborem jakości, równa głośność |
 
 <br>
 
 ## Sprawdzone
 
-- **Telefon:** iPhone 17 Pro Max, wszystko działa
+- **Telefon:** iPhone 17 Pro Max
 - **System:** iOS 18 lub nowszy
-- **Język:** polski, z instrukcją w aplikacji
+- **Język:** polski i angielski, z instrukcją w aplikacji
 
 <br>
 

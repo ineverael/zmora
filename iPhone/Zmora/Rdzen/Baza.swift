@@ -3,7 +3,7 @@ import Foundation
 // Real recordings that come with the program. All are CC0 from Freesound, the authors are listed in Baza/AUTORZY.md.
 struct Bank {
     enum Group:String,CaseIterable {case whoosh,hit,bike,drone
-        var title:String {[tr("Świsty"),tr("Uderzenia"),tr("Rower"),tr("Dron")][Group.allCases.firstIndex(of:self)!]}
+        var title:String {[tr("Świsty"),tr("Uderzenia",en:"Hits"),tr("Rower"),tr("Dron")][Group.allCases.firstIndex(of:self)!]}
     }
     struct Sound:Identifiable,Equatable {
         let word:String,name:String,group:Group,about:String,length:Double

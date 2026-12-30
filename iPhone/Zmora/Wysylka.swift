@@ -12,7 +12,7 @@ import Photos
     private var job:Task<Void,Never>?,away = false,first:(Date,Double)?,moved = Date()
     func start(_ p:Project,_ set:Delivery) {
         switch state {case .choice,.stopped:break;default:return}
-        let d = set;first = nil;remains = "Liczę czas";fingers.begin(p);state = .running(0);away = false;step = "Przygotowuję film"
+        let d = set;first = nil;remains = tr("Liczę czas");fingers.begin(p);state = .running(0);away = false;step = tr("Przygotowuję film")
         job = Task {[weak self] in
             guard let self else {return}
             Awake.keep("eksport",true);Lite.shared.hold("eksport",true);defer {Awake.keep("eksport",false);Lite.shared.hold("eksport",false)}
@@ -22,11 +22,11 @@ import Photos
             do {
                 // Asked first, so nobody waits for a film that cannot be saved.
                 let ok = await PHPhotoLibrary.requestAuthorization(for:.addOnly)
-                guard ok == .authorized || ok == .limited else {throw Failure.message("Zmora nie ma zgody na zapis do Zdjęć. Włącz ją w Ustawieniach iPhone'a.")}
+                guard ok == .authorized || ok == .limited else {throw Failure.message(tr("Zmora nie ma zgody na zapis do Zdjęć. Włącz ją w Ustawieniach iPhone'a."))}
                 try? FileManager.default.removeItem(at:folder);try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
                 let out = folder.appendingPathComponent(file(p.name)+"."+d.ending),from = Date()
                 _ = try await Montage.prepare(p,strict:true) {n,v in Task {@MainActor [weak self] in self?.step = n+", "+percent(v)}}
-                step = "Przygotowuję film"
+                step = tr("Przygotowuję film")
                 let film = try await Movie.make(p,fine:true,smooth:Montage.workshop)
                 fingers.give(await Fingers.pictures(film,p.length))
                 try Task.checkCancellation();step = nil
@@ -36,7 +36,7 @@ import Photos
                 try Task.checkCancellation()
                 try await PHPhotoLibrary.shared().performChanges {PHAssetCreationRequest.forAsset().addResource(with:.video,fileURL:out,options:nil)}
                 let size = Int64((try? out.resourceValues(forKeys:[.fileSizeKey]).fileSize) ?? 0),s = d.size(p.format)
-                fingers.finish();state = .done(out,"\(Int(s.width)) × \(Int(s.height)), \(Say.size(size)). Eksport trwał \(Say.exact(Date().timeIntervalSince(from))).")
+                fingers.finish();state = .done(out,tr("\(Int(s.width)) × \(Int(s.height)), \(Say.size(size)). Eksport trwał \(Say.exact(Date().timeIntervalSince(from)))."))
             } catch {
                 try? FileManager.default.removeItem(at:folder);step = nil
                 if away || Task.isCancelled {var part = 0.0;if case .running(let v) = state {part = v};fingers.stop();state = .stopped(part,away)}
@@ -51,13 +51,13 @@ import Photos
     // Told once a second and rounded, so the number does not jump.
     private func tell() {
         guard case .running(let v) = state,step==nil else {return}
-        guard v<0.985 else {remains = "Kończę";return}
-        guard let (began,from) = first else {remains = "Liczę czas";return}
+        guard v<0.985 else {remains = tr("Kończę");return}
+        guard let (began,from) = first else {remains = tr("Liczę czas");return}
         let gone = Date().timeIntervalSince(began),done = v-from
-        if Date().timeIntervalSince(moved)>4 {remains = "Jeszcze pracuję";return}
-        guard gone>=1.5,done>=0.015 else {remains = "Liczę czas";return}
+        if Date().timeIntervalSince(moved)>4 {remains = tr("Jeszcze pracuję");return}
+        guard gone>=1.5,done>=0.015 else {remains = tr("Liczę czas");return}
         let s = (1-v)*gone/done
-        remains = s<5 ? "Jeszcze chwila":s<55 ? "Zostało ok. \(Int((s/5).rounded(.up))*5) s":"Zostało ok. \(max(1,Int((s/60).rounded()))) min"
+        remains = s<5 ? tr("Jeszcze chwila"):s<55 ? tr("Zostało ok. \(Int((s/5).rounded(.up))*5) s"):tr("Zostało ok. \(max(1,Int((s/60).rounded()))) min")
     }
     func stop() {job?.cancel()}
     // The phone takes the encoder away from an app that is not on the screen.
@@ -86,7 +86,7 @@ struct SendView:View {
             ZStack {
                 Text(title).font(.headline)
                 if case .running = s.state {} else {HStack {Sign("xmark","Zamknij") {dismiss()};Spacer()}}
-            }.padding(.horizontal,8).frame(height:52)
+            }.padding(.horizontal,8).frame(height:44)
             if case .choice = s.state {choice} else {show}
         }
         .foregroundStyle(Shade.ink).background(Shade.ground.ignoresSafeArea())
@@ -94,7 +94,7 @@ struct SendView:View {
         .onDisappear {s.stop();s.clean()}
         .problem($s.problem)
     }
-    private var title:String {switch s.state {case .choice:"Eksport";case .running:"Eksportuję";case .done:"Film gotowy";case .stopped:"Eksport przerwany"}}
+    private var title:String {switch s.state {case .choice:tr("Eksport");case .running:tr("Eksportuję");case .done:tr("Film gotowy");case .stopped:tr("Eksport przerwany")}}
     private var choice:some View {
         VStack(spacing:0) {
             ScrollView {
@@ -105,9 +105,9 @@ struct SendView:View {
                         Button {preset = k} label:{
                             HStack(spacing:14) {
                                 Image(systemName:on ? "largecircle.fill.circle":"circle").font(.system(size:22)).foregroundStyle(on ? Shade.copper:Shade.faint)
-                                VStack(alignment:.leading,spacing:2) {Text(n).font(.headline);Text(why).font(.subheadline).foregroundStyle(Shade.faint).multilineTextAlignment(.leading)}
+                                VStack(alignment:.leading,spacing:2) {Text(trName(n)).font(.headline);Text(trName(why)).font(.subheadline).foregroundStyle(Shade.faint).multilineTextAlignment(.leading)}
                                 Spacer(minLength:0)
-                                Text("ok. "+Say.size(delivery(k).bytes(project.format,project.length,fps:project.fps))).font(.subheadline.monospacedDigit()).foregroundStyle(Shade.faint).layoutPriority(1)
+                                Text(tr("ok. ")+Say.size(delivery(k).bytes(project.format,project.length,fps:project.fps))).font(.subheadline.monospacedDigit()).foregroundStyle(Shade.faint).layoutPriority(1)
                             }.padding(14).contentShape(Rectangle())
                         }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected:[])
                         if on,k != .instagram {
@@ -116,21 +116,22 @@ struct SendView:View {
                         }.background(on ? Shade.glow:Shade.card,in:RoundedRectangle(cornerRadius:12))
                     }
                     let z = Delivery(preset).size(project.format)
-                    Text("\(Int(z.width)) × \(Int(z.height)), \(project.fps) kl./s, \(Say.exact(project.length))").font(.subheadline.monospacedDigit()).foregroundStyle(Shade.faint)
+                    Text(tr("\(Int(z.width)) × \(Int(z.height)), \(project.fps) kl./s, \(Say.exact(project.length))")).font(.subheadline.monospacedDigit()).foregroundStyle(Shade.faint)
                     Switch(name:"Równa głośność",hint:"Film będzie tak głośny jak inne filmy w internecie.",on:even) {even = $0}.padding(.horizontal,14).padding(.vertical,8).background(Shade.card,in:RoundedRectangle(cornerRadius:12))
                     if project.layers.contains(where:{$0.guide && !$0.off}) {Switch(name:"Muzyka z montażu",hint:"Dodaj do filmu muzykę „Tylko do montażu”.",on:tune) {tune = $0}.padding(.horizontal,14).padding(.vertical,8).background(Shade.card,in:RoundedRectangle(cornerRadius:12))}
-                    Text("Gotowy film zapiszę w Zdjęciach. Nie wychodź ze Zmory do końca eksportu.").font(.subheadline).foregroundStyle(Shade.faint)
+                    Text(tr("Gotowy film zapiszę w Zdjęciach. Nie wychodź ze Zmory do końca eksportu.")).font(.subheadline).foregroundStyle(Shade.faint)
                 }.padding(16)
             }
             Divider().overlay(Shade.line)
-            Button("Eksportuj do Zdjęć") {s.start(film,delivery(preset))}.buttonStyle(Key(main:true)).padding(.horizontal,16).padding(.vertical,12)
+            Button(tr("Eksportuj do Zdjęć")) {s.start(film,delivery(preset))}.buttonStyle(Key(main:true)).padding(.horizontal,16).padding(.vertical,12)
         }
     }
     // One animation for all the states, so it can come to its end.
     private var show:some View {
         let (part,over):(Double,Bool) = switch s.state {case .running(let v):(v,false);case .stopped(let v,_):(v,true);default:(1,true)}
         return VStack(spacing:0) {
-            FingersView(fingers:s.fingers,part:part,over:over).frame(maxWidth:.infinity,maxHeight:.infinity)
+            // Its colours are made for a dark ground.
+            FingersView(fingers:s.fingers,part:part,over:over).frame(maxWidth:.infinity,maxHeight:.infinity).background(Shade.ground).environment(\.colorScheme,.dark).clipShape(RoundedRectangle(cornerRadius:18)).padding(.horizontal,12)
             switch s.state {
             case .running(let v):running(v)
             case .done(let u,let facts):done(u,facts)
@@ -146,28 +147,28 @@ struct SendView:View {
                 Spacer(minLength:12)
                 Text(s.step ?? s.remains).font(.headline.monospacedDigit()).multilineTextAlignment(.trailing)
             }.accessibilityElement(children:.combine)
-            Text("Zostaw Zmorę na ekranie do końca.").font(.subheadline).foregroundStyle(Shade.faint).frame(maxWidth:.infinity,alignment:.leading)
-            Button("Przerwij") {s.stop()}.buttonStyle(Key()).padding(.top,28).padding(.horizontal,-8)
+            Text(tr("Zostaw Zmorę na ekranie do końca.")).font(.subheadline).foregroundStyle(Shade.faint).frame(maxWidth:.infinity,alignment:.leading)
+            Button(tr("Przerwij")) {s.stop()}.buttonStyle(Key()).padding(.top,28).padding(.horizontal,-8)
         }.padding(.horizontal,24).padding(.vertical,12)
     }
     private func words(_ title:String,_ facts:String)->some View {
         VStack(spacing:6) {
-            Text(title).font(.title2.bold())
-            Text(facts).font(.subheadline.monospacedDigit()).foregroundStyle(Shade.faint).multilineTextAlignment(.center)
+            Text(trName(title)).font(.title2.bold())
+            Text(trName(facts)).font(.subheadline.monospacedDigit()).foregroundStyle(Shade.faint).multilineTextAlignment(.center)
         }.padding(.horizontal,24).padding(.bottom,24)
     }
     private func done(_ u:URL,_ facts:String)->some View {
         VStack(spacing:10) {
             words("Film jest w Zdjęciach",facts)
-            ShareLink(item:u) {Label("Udostępnij",systemImage:"square.and.arrow.up")}.buttonStyle(Key())
-            Button("Gotowe") {dismiss()}.buttonStyle(Key(main:true))
+            ShareLink(item:u) {Label(tr("Udostępnij"),systemImage:"square.and.arrow.up")}.buttonStyle(Key())
+            Button(tr("Gotowe")) {dismiss()}.buttonStyle(Key(main:true))
         }.padding(.horizontal,16).padding(.vertical,12)
     }
     private func stopped(_ v:Double,_ away:Bool)->some View {
         VStack(spacing:10) {
-            words("Przerwano na \(Int(v*100))%",away ? "Zmora zeszła z ekranu. Filmu nie zapisano.":"Filmu nie zapisano.")
-            Button("Zamknij") {dismiss()}.buttonStyle(Key())
-            Button("Eksportuj jeszcze raz") {s.start(film,delivery(preset))}.buttonStyle(Key(main:true))
+            words(tr("Przerwano na \(Int(v*100))%"),away ? "Zmora zeszła z ekranu. Filmu nie zapisano.":"Filmu nie zapisano.")
+            Button(tr("Zamknij")) {dismiss()}.buttonStyle(Key())
+            Button(tr("Eksportuj jeszcze raz")) {s.start(film,delivery(preset))}.buttonStyle(Key(main:true))
         }.padding(.horizontal,16).padding(.vertical,12)
     }
 }

@@ -9,7 +9,7 @@ extension Project {
     func shelved(_ was:Project)->Project {
         var n = was,all = library;let have = Set(all.map{$0.path}),need = was.used
         all += was.library.filter{need.contains($0.path) && !have.contains($0.path)}
-        n.sources = all;n.version = max(2,n.version);n.picks = picks;return n
+        n.sources = all;n.version = max(2,n.version);n.picks = picks;n.next = next;return n
     }
     func parts(_ film:Clip)->[Pick] {picks.filter{$0.film==film.id}.sorted{$0.start<$1.start}}
     func part(_ p:Pick)->Part? {library.first{$0.id==p.film}.map{Part(path:$0.path,start:max($0.start,p.start),end:min($0.end,p.end))}}
@@ -94,15 +94,15 @@ struct LibraryView:View {
             HStack(spacing:0) {
                 Sign("chevron.left","Wróć do projektów",leave)
                 Sign("plus","Dodaj filmy i zdjęcia") {v.pause();add()}.disabled(m.loading != nil)
-                Text("Biblioteka").font(.headline).frame(maxWidth:.infinity).accessibilityAddTraits(.isHeader)
-                Button {go()} label:{Text("Montaż"+(m.project.clips.isEmpty ? "":" \(m.project.clips.count)")).monospacedDigit()}.buttonStyle(Key(main:true,height:38)).frame(width:104).disabled(m.project.clips.isEmpty || m.loading != nil).accessibilityLabel("Przejdź do montażu")
+                Text(tr("Biblioteka")).font(.headline).frame(maxWidth:.infinity).accessibilityAddTraits(.isHeader)
+                Button {go()} label:{Text(tr("Montaż",en:"Edit")+(m.project.clips.isEmpty ? "":" \(m.project.clips.count)")).monospacedDigit()}.buttonStyle(Key(main:true,height:32)).frame(width:104).disabled(m.project.clips.isEmpty || m.loading != nil).accessibilityLabel(tr("Przejdź do montażu"))
             }.padding(.leading,4).padding(.trailing,12).frame(height:52)
             if let c = now {looking(c)} else {
                 VStack(spacing:16) {
                     if m.loading==nil {
                         Image(systemName:"film.stack").font(.system(size:38)).foregroundStyle(Shade.copper).accessibilityHidden(true)
-                        Text("Dodaj filmy albo zdjęcia").font(.headline)
-                        Button("Wybierz ze Zdjęć",action:add).buttonStyle(Key(main:true)).frame(width:220)
+                        Text(tr("Dodaj filmy albo zdjęcia")).font(.headline)
+                        Button(tr("Wybierz ze Zdjęć"),action:add).buttonStyle(Key(main:true)).frame(width:220)
                     }
                 }.frame(maxWidth:.infinity,maxHeight:.infinity)
             }
@@ -123,10 +123,10 @@ struct LibraryView:View {
         return VStack(spacing:0) {
             ZStack {
                 Screen(player:v.player)
-                if !v.playing,!c.still {Image(systemName:"play.fill").font(.system(size:22)).foregroundStyle(.white).frame(width:60,height:60).background(.black.opacity(0.5),in:Circle())}
-            }.frame(maxWidth:.infinity,maxHeight:.infinity).background(.black).contentShape(Rectangle()).onTapGesture {if c.still {return};v.playing ? v.pause():v.play(from,to)}
-            .accessibilityElement().accessibilityLabel(v.playing ? "Zatrzymaj":"Odtwórz").accessibilityAddTraits(.isButton).accessibilityAction {v.playing ? v.pause():v.play(from,to)}
-            .overlay(alignment:.bottom) {if let said {Text(said).font(.subheadline).padding(.horizontal,14).padding(.vertical,9).background(.black.opacity(0.75),in:Capsule()).padding(.bottom,12).transition(.opacity)}}
+                if !v.playing,!c.still {Image(systemName:"play.fill").font(.system(size:18)).foregroundStyle(Shade.ink).frame(width:46,height:46).background(Shade.veil(0.5),in:Circle())}
+            }.frame(maxWidth:.infinity,maxHeight:.infinity).background {Around()}.contentShape(Rectangle()).onTapGesture {if c.still {return};v.playing ? v.pause():v.play(from,to)}
+            .accessibilityElement().accessibilityLabel(v.playing ? tr("Zatrzymaj"):tr("Odtwórz")).accessibilityAddTraits(.isButton).accessibilityAction {v.playing ? v.pause():v.play(from,to)}
+            .overlay(alignment:.bottom) {if let said {Text(said).font(.subheadline).padding(.horizontal,14).padding(.vertical,9).background(Shade.veil(0.75),in:Capsule()).padding(.bottom,12).transition(.opacity)}}
             if !c.still {
             HStack {
                 Text(Say.exact(v.t-c.start)).foregroundStyle(Shade.copper)+Text(" / "+Say.exact(c.length)).foregroundStyle(Shade.faint)
@@ -138,17 +138,17 @@ struct LibraryView:View {
                 HStack(spacing:6) {
                     chip("Całość",on:piece==nil,done:false) {part = nil}
                     ForEach(Array(parts.enumerated()),id:\.element.id) {n,p in chip("\(n+1) • "+seconds(p.length),on:p.id==part,done:m.project.part(p).map(m.project.laid) ?? false,ai:p.ai) {v.pause();part = p.id;v.seek(p.start,exact:true)}}
-                    Button {fresh(c)} label:{Label("Kawałek",systemImage:"plus").font(.subheadline).padding(.horizontal,12).frame(minHeight:36).foregroundStyle(Shade.copper).frame(minHeight:44).contentShape(Rectangle())}.buttonStyle(.plain).accessibilityLabel("Nowy kawałek")
+                    Button {fresh(c)} label:{Label(tr("Kawałek"),systemImage:"plus").font(.subheadline).padding(.horizontal,12).frame(minHeight:36).foregroundStyle(Shade.copper).frame(minHeight:44).contentShape(Rectangle())}.buttonStyle(.plain).accessibilityLabel(tr("Nowy kawałek"))
                 }.padding(.horizontal,16)
             }.scrollIndicators(.hidden).padding(.top,4)
             }
             HStack(spacing:8) {
                 if !c.still {
-                Button {let t = v.t;trim(c,min(t,to-0.3),to)} label:{Image(systemName:"arrow.right.to.line")}.buttonStyle(Key(height:42)).frame(width:56).disabled(v.t<=from+0.05 || v.t>to-0.3).accessibilityLabel("Początek tutaj")
-                Button {let t = v.t;trim(c,from,max(t,from+0.3))} label:{Image(systemName:"arrow.left.to.line")}.buttonStyle(Key(height:42)).frame(width:56).disabled(v.t>=to-0.05 || v.t<from+0.3).accessibilityLabel("Koniec tutaj")
+                Button {let t = v.t;trim(c,min(t,to-0.3),to)} label:{Image(systemName:"arrow.right.to.line")}.buttonStyle(Key(height:42)).frame(width:56).disabled(v.t<=from+0.05 || v.t>to-0.3).accessibilityLabel(tr("Początek tutaj"))
+                Button {let t = v.t;trim(c,from,max(t,from+0.3))} label:{Image(systemName:"arrow.left.to.line")}.buttonStyle(Key(height:42)).frame(width:56).disabled(v.t>=to-0.05 || v.t<from+0.3).accessibilityLabel(tr("Koniec tutaj"))
                 }
-                Button {if let p = piece {part = nil;m.stock {$0.picks.removeAll{$0.id==p.id}}} else {dropping = true}} label:{Image(systemName:"trash")}.buttonStyle(Key(height:42)).frame(width:56).disabled(piece==nil && !used.isEmpty).accessibilityLabel(piece==nil ? "Usuń z biblioteki":"Usuń kawałek")
-                Button("Dodaj na oś") {v.pause();put([Project.Part(path:c.path,start:from,end:to)],then:false)}.buttonStyle(Key(height:42))
+                Button {if let p = piece {part = nil;m.stock {$0.picks.removeAll{$0.id==p.id}}} else {dropping = true}} label:{Image(systemName:"trash")}.buttonStyle(Key(height:42)).frame(width:56).disabled(piece==nil && !used.isEmpty).accessibilityLabel(piece==nil ? tr("Usuń z biblioteki"):tr("Usuń kawałek"))
+                Button(tr("Dodaj na oś")) {v.pause();put([Project.Part(path:c.path,start:from,end:to)],then:false)}.buttonStyle(Key(height:42))
             }.padding(.horizontal,16).padding(.top,c.still ? 10:2).padding(.bottom,10)
             Rectangle().fill(Shade.line).frame(height:1)
             ScrollView {
@@ -161,27 +161,27 @@ struct LibraryView:View {
     private var bottom:some View {
         let some = m.project.ready,every = m.project.everything
         return HStack(spacing:8) {
-            Button {v.pause();asking = true} label:{HStack(spacing:6) {if scout.busy {ProgressView().controlSize(.small)} else {Image(systemName:"sparkles")};Text("AI")}.foregroundStyle(Shade.copper)}.buttonStyle(Key(height:46)).frame(width:70).accessibilityLabel("Wybierz najlepsze momenty z AI")
-            Button {v.pause();preset()} label:{HStack(spacing:6) {Image(systemName:"movieclapper").foregroundStyle(Shade.copper);Text("Preset")}}.buttonStyle(Key(height:46)).frame(width:112)
-            if !some.isEmpty {Button("Kawałki (\(some.count))") {put(some,then:true)}.buttonStyle(Key(main:true,height:46)).accessibilityLabel("Dodaj wszystkie kawałki na oś")}
-            if some.isEmpty || every.count>some.count {Button((some.isEmpty ? "Dodaj wszystko":"Całość (\(every.count))")) {put(every,then:true)}.buttonStyle(Key(main:some.isEmpty,height:46)).disabled(every.isEmpty)}
+            Button {v.pause();asking = true} label:{HStack(spacing:6) {if scout.busy {ProgressView().controlSize(.small)} else {Image(systemName:"sparkles")};Text(tr("AI"))}.foregroundStyle(Shade.copper)}.buttonStyle(Key(height:46)).frame(width:70).accessibilityLabel(tr("Wybierz najlepsze momenty z AI"))
+            Button {v.pause();preset()} label:{HStack(spacing:6) {Image(systemName:"movieclapper").foregroundStyle(Shade.copper);Text(tr("Preset"))}}.buttonStyle(Key(height:46)).frame(width:112)
+            if !some.isEmpty {Button(tr("Kawałki (\(some.count))")) {put(some,then:true)}.buttonStyle(Key(main:true,height:46)).accessibilityLabel(tr("Dodaj wszystkie kawałki na oś"))}
+            if some.isEmpty || every.count>some.count {Button((some.isEmpty ? tr("Dodaj wszystko"):tr("Całość (\(every.count))"))) {put(every,then:true)}.buttonStyle(Key(main:some.isEmpty,height:46)).disabled(every.isEmpty)}
         }.lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal,16).padding(.vertical,8).disabled(m.loading != nil)
     }
     private func chip(_ t:String,on:Bool,done:Bool,ai:Bool = false,_ act:@escaping ()->Void)->some View {
         Button(action:act) {
-            HStack(spacing:5) {if ai {Image(systemName:"sparkles").font(.caption2).foregroundStyle(Shade.copper)};Text(t).font(.subheadline.monospacedDigit());if done {Image(systemName:"checkmark").font(.caption2.bold()).foregroundStyle(Shade.copper)}}
+            HStack(spacing:5) {if ai {Image(systemName:"sparkles").font(.caption2).foregroundStyle(Shade.copper)};Text(trName(t)).font(.subheadline.monospacedDigit());if done {Image(systemName:"checkmark").font(.caption2.bold()).foregroundStyle(Shade.copper)}}
                 .padding(.horizontal,12).frame(minHeight:34).background(on ? Shade.glow:Shade.card,in:RoundedRectangle(cornerRadius:10)).overlay(RoundedRectangle(cornerRadius:10).stroke(on ? Shade.copper:.clear,lineWidth:1.5)).frame(minHeight:44).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected:[]).accessibilityValue(done ? "już na osi":"")
+        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected:[]).accessibilityValue(done ? tr("już na osi"):"")
     }
     private func cell(_ c:Clip,on:Bool)->some View {
         let n = m.project.parts(c).count,done = !m.project.used(c.path).isEmpty
         return Button {film = c.id} label:{
             Peek(path:c.path,at:Still.range(c).0+min(0.5,c.span/2)).frame(height:78).clipShape(RoundedRectangle(cornerRadius:10))
-                .overlay(alignment:.bottomTrailing) {(c.still ? Text(Image(systemName:"photo")):Text(Say.short(c.length))).font(.caption2.monospacedDigit().weight(.semibold)).foregroundStyle(.white).padding(.horizontal,5).padding(.vertical,2).background(.black.opacity(0.6),in:RoundedRectangle(cornerRadius:5)).padding(4)}
-                .overlay(alignment:.topTrailing) {if done {Image(systemName:"checkmark.circle.fill").font(.system(size:17)).symbolRenderingMode(.palette).foregroundStyle(.black,Shade.copper).padding(4)}}
-                .overlay(alignment:.topLeading) {if n>0 {Label("\(n)",systemImage:"scissors").labelStyle(.titleAndIcon).font(.caption2.weight(.semibold)).foregroundStyle(Shade.gold).padding(.horizontal,5).padding(.vertical,2).background(.black.opacity(0.6),in:RoundedRectangle(cornerRadius:5)).padding(4)}}
+                .overlay(alignment:.bottomTrailing) {(c.still ? Text(Image(systemName:"photo")):Text(Say.short(c.length))).font(.caption2.monospacedDigit().weight(.semibold)).foregroundStyle(Shade.ink).padding(.horizontal,5).padding(.vertical,2).background(Shade.veil(0.6),in:RoundedRectangle(cornerRadius:5)).padding(4)}
+                .overlay(alignment:.topTrailing) {if done {Image(systemName:"checkmark.circle.fill").font(.system(size:17)).symbolRenderingMode(.palette).foregroundStyle(Shade.on,Shade.fire).padding(4)}}
+                .overlay(alignment:.topLeading) {if n>0 {Label("\(n)",systemImage:"scissors").labelStyle(.titleAndIcon).font(.caption2.weight(.semibold)).foregroundStyle(Shade.gold).padding(.horizontal,5).padding(.vertical,2).background(Shade.veil(0.6),in:RoundedRectangle(cornerRadius:5)).padding(4)}}
                 .overlay(RoundedRectangle(cornerRadius:10).stroke(on ? Shade.copper:.clear,lineWidth:2.5))
-        }.buttonStyle(.plain).accessibilityLabel(Picked.title(c.path)+", "+(c.still ? "zdjęcie":Say.short(c.length))).accessibilityValue([done ? "na osi":nil,n>0 ? Say.count(n,"kawałek","kawałki","kawałków"):nil].compactMap{$0}.joined(separator:", ")).accessibilityAddTraits(on ? .isSelected:[])
+        }.buttonStyle(.plain).accessibilityLabel(Picked.title(c.path)+", "+(c.still ? tr("zdjęcie"):Say.short(c.length))).accessibilityValue([done ? tr("na osi"):nil,n>0 ? Say.count(n,"kawałek","kawałki","kawałków"):nil].compactMap{$0}.joined(separator:", ")).accessibilityAddTraits(on ? .isSelected:[])
     }
     // The first change of the edges makes a part, later ones move it.
     private func trim(_ c:Clip,_ a:Double,_ b:Double) {
@@ -201,7 +201,7 @@ struct LibraryView:View {
         guard !all.isEmpty else {return}
         m.lay(all)
         if away {go();return}
-        withAnimation {said = "Dodane na koniec osi"};hush?.cancel();hush = Task {try? await Task.sleep(for:.seconds(1.6));if !Task.isCancelled {withAnimation {said = nil}}}
+        withAnimation {said = tr("Dodane na koniec osi")};hush?.cancel();hush = Task {try? await Task.sleep(for:.seconds(1.6));if !Task.isCancelled {withAnimation {said = nil}}}
     }
     private func go() {v.pause();m.browsing = false}
 }
@@ -220,15 +220,15 @@ private struct FilmStrip:View {
             let w = g.size.width-2*Self.edge,a = held?.a ?? piece?.start ?? c.start,b = held?.b ?? piece?.end ?? c.end
             let x = {(t:Double) in Self.edge+w*max(0,min(1,(t-c.start)/max(0.01,c.length)))}
             ZStack(alignment:.topLeading) {
-                HStack(spacing:0) {ForEach(0..<max(1,shots.count),id:\.self) {i in Color(white:0.12).overlay {if shots.indices.contains(i) {Image(uiImage:shots[i]).resizable().scaledToFill()}}.clipped()}}.accessibilityHidden(true)
+                HStack(spacing:0) {ForEach(0..<max(1,shots.count),id:\.self) {i in Shade.key.overlay {if shots.indices.contains(i) {Image(uiImage:shots[i]).resizable().scaledToFill()}}.clipped()}}.accessibilityHidden(true)
                     .frame(width:w,height:Self.tall).clipShape(RoundedRectangle(cornerRadius:6)).offset(x:Self.edge)
                 ForEach(others) {p in Rectangle().fill(Shade.gold.opacity(0.35)).frame(width:max(2,x(p.end)-x(p.start)),height:Self.tall).offset(x:x(p.start))}
                 Color.black.opacity(0.6).frame(width:max(0,x(a)-Self.edge),height:Self.tall).offset(x:Self.edge)
                 Color.black.opacity(0.6).frame(width:max(0,Self.edge+w-x(b)),height:Self.tall).offset(x:x(b))
                 ForEach(Array(used.enumerated()),id:\.offset) {_,u in Capsule().fill(Shade.copper).frame(width:max(3,x(u.upperBound)-x(u.lowerBound)),height:4).offset(x:x(u.lowerBound),y:Self.tall+3)}
                 Rectangle().stroke(Shade.copper,lineWidth:2).frame(width:max(0,x(b)-x(a)),height:Self.tall-2).offset(x:x(a),y:1)
-                handle(true).offset(x:x(a)-Self.edge).accessibilityLabel("Początek kawałka").accessibilityValue(Say.exact(a-c.start)).accessibilityAdjustableAction {k in done(max(c.start,min(b-0.3,a+(k == .increment ? 0.5:-0.5))),b)}
-                handle(false).offset(x:x(b)).accessibilityLabel("Koniec kawałka").accessibilityValue(Say.exact(b-c.start)).accessibilityAdjustableAction {k in done(a,min(c.end,max(a+0.3,b+(k == .increment ? 0.5:-0.5))))}
+                handle(true).offset(x:x(a)-Self.edge).accessibilityLabel(tr("Początek kawałka")).accessibilityValue(Say.exact(a-c.start)).accessibilityAdjustableAction {k in done(max(c.start,min(b-0.3,a+(k == .increment ? 0.5:-0.5))),b)}
+                handle(false).offset(x:x(b)).accessibilityLabel(tr("Koniec kawałka")).accessibilityValue(Say.exact(b-c.start)).accessibilityAdjustableAction {k in done(a,min(c.end,max(a+0.3,b+(k == .increment ? 0.5:-0.5))))}
                 Capsule().fill(Shade.head).frame(width:3,height:Self.tall+6).offset(x:x(v.t)-1.5,y:-3).allowsHitTesting(false)
             // Moved children do not widen the view, so without this the right edge could not be touched.
             }.frame(width:g.size.width,height:g.size.height,alignment:.topLeading).contentShape(Rectangle())
@@ -278,7 +278,7 @@ private struct FilmStrip:View {
         var n = Project();n.sources = p.library;n.format = p.format;n.fps = p.fps;n.version = 2;return n
     }
     func reach() throws->Reach {
-        guard let p = table else {throw Failure.message("Zmora się zamyka.")}
+        guard let p = table else {throw Failure.message(tr("Zmora się zamyka."))}
         return Reach(p,nil,shared:Set(p.library.map{$0.path}).subtracting(p.missing))
     }
     var framesAllowed:Bool {m?.helper.framesAllowed ?? false}
@@ -287,10 +287,10 @@ private struct FilmStrip:View {
     var habits:Habits? {m?.helper.memory}
     func log(_ text:String) {}
     func receive(_ p:Proposal) throws {
-        guard let m,p.base==table else {throw Failure.message("Biblioteka się zmieniła. Odczytaj ją ponownie.")}
+        guard let m,p.base==table else {throw Failure.message(tr("Biblioteka się zmieniła. Odczytaj ją ponownie."))}
         let films = Dictionary(m.project.library.map{($0.path,$0.id)},uniquingKeysWith:{a,_ in a})
         let all = p.result.clips.compactMap{c in films[c.path].map{Pick(film:$0,start:c.start,end:c.end,ai:true)}}
-        guard !all.isEmpty else {throw Failure.message("Propozycja ma zawierać zmiany typu dodaj.")}
+        guard !all.isEmpty else {throw Failure.message(tr("Propozycja ma zawierać zmiany typu dodaj."))}
         // A new choice takes the place of the old one. Parts cut by hand stay.
         m.stock {x in x.picks.removeAll{$0.ai};x.picks += all}
         found = (p.title,p.reason,all.count,all.reduce(0){$0+$1.length})
@@ -307,15 +307,15 @@ private struct FilmStrip:View {
         if let long {ask.append("Wszystkie kawałki razem mają trwać około \(Int(long)) s.")} else {ask.append("Długość dobierz sam.")}
         if !used.isEmpty {ask.append("Te miejsca są już w filmie, więc ich nie bierz: "+used.joined(separator:"; ")+".")}
         if !wish.isEmpty {ask.append("Użytkownikowi zależy na tym: „"+wish+"”.")}
-        ask.append("W uzasadnieniu napisz po polsku jedno lub dwa krótkie zdania, co wybrałeś i dlaczego.")
+        ask.append("W uzasadnieniu napisz "+(Language.now == .polish ? "po polsku":"po angielsku")+" jedno lub dwa krótkie zdania, co wybrałeś i dlaczego.")
         c.draft = ask.joined(separator:" ")
         c.$doing.sink {[weak self] in self?.doing = $0}.store(in:&watch)
         c.send()
-        guard c.busy else {problem = "Nie udało się zapytać AI. Sprawdź klucz.";return}
+        guard c.busy else {problem = tr("Nie udało się zapytać AI. Sprawdź klucz.");return}
         run(true)
         c.$busy.dropFirst().filter{!$0}.sink {[weak self,weak c] _ in
             guard let self,let c else {return}
-            if found==nil {problem = c.lines.last{$0.who == .trouble || $0.who == .ai}?.text ?? "AI nie wybrało żadnych kawałków."}
+            if found==nil {problem = c.lines.last{$0.who == .trouble || $0.who == .ai}?.text ?? tr("AI nie wybrało żadnych kawałków.")}
             run(false)
         }.store(in:&watch)
     }
@@ -340,25 +340,25 @@ private struct ScoutView:View {
     var body:some View {
         ScrollView {
             VStack(alignment:.leading,spacing:14) {
-                HStack {Text("Najlepsze momenty").font(.headline);Spacer();Button("Zamknij") {dismiss()}.fontWeight(.semibold).foregroundStyle(Shade.copper).frame(minHeight:44)}
+                HStack {Text(tr("Najlepsze momenty")).font(.headline);Spacer();Button(tr("Zamknij")) {dismiss()}.fontWeight(.semibold).foregroundStyle(Shade.copper).frame(minHeight:44)}
                 if !c.hasKey {KeyForm(c:c)}
                 else if !h.asked {
-                    Text("Czy AI może oglądać klatki z filmów?").font(.headline)
-                    Text("Pojedyncze obrazy trafią do firmy \(c.talker.maker). Bez zgody AI wybiera tylko z pomiarów: ostrości, drgań, ruchu i dźwięku.").font(.subheadline).foregroundStyle(Shade.faint)
-                    HStack(spacing:8) {Button("Nie") {h.framesAllowed = false}.buttonStyle(Key(height:46));Button("Tak") {h.framesAllowed = true}.buttonStyle(Key(height:46))}
+                    Text(tr("Czy AI może oglądać klatki z filmów?")).font(.headline)
+                    Text(tr("Pojedyncze obrazy trafią do firmy \(c.talker.maker). Bez zgody AI wybiera tylko z pomiarów: ostrości, drgań, ruchu i dźwięku.")).font(.subheadline).foregroundStyle(Shade.faint)
+                    HStack(spacing:8) {Button(tr("Nie")) {h.framesAllowed = false}.buttonStyle(Key(height:46));Button(tr("Tak")) {h.framesAllowed = true}.buttonStyle(Key(height:46))}
                 } else if s.busy {
-                    HStack(spacing:12) {ProgressView();Text(s.doing.isEmpty ? "Myślę":s.doing)}.frame(maxWidth:.infinity,minHeight:90)
-                    Button("Zatrzymaj") {s.stop()}.buttonStyle(Key(height:46))
+                    HStack(spacing:12) {ProgressView();Text(s.doing.isEmpty ? tr("Myślę"):s.doing)}.frame(maxWidth:.infinity,minHeight:90)
+                    Button(tr("Zatrzymaj")) {s.stop()}.buttonStyle(Key(height:46))
                 } else if let f = s.found {
-                    Text(Say.count(f.count,"kawałek","kawałki","kawałków")+", razem "+seconds(f.length)).font(.title3.bold())
+                    Text(Say.count(f.count,"kawałek","kawałki","kawałków")+tr(", razem ")+seconds(f.length)).font(.title3.bold())
                     if !f.reason.isEmpty {Text(verbatim:f.reason).font(.subheadline)}
-                    HStack(spacing:8) {Button("Obejrzyj") {s.reset();dismiss()}.buttonStyle(Key(height:46));Button("Dodaj na oś",action:lay).buttonStyle(Key(main:true,height:46)).disabled(m.project.chosenByAI.isEmpty)}
-                    Button("Wybierz jeszcze raz") {s.reset()}.foregroundStyle(Shade.copper).frame(maxWidth:.infinity,minHeight:44)
+                    HStack(spacing:8) {Button(tr("Obejrzyj")) {s.reset();dismiss()}.buttonStyle(Key(height:46));Button(tr("Dodaj na oś"),action:lay).buttonStyle(Key(main:true,height:46)).disabled(m.project.chosenByAI.isEmpty)}
+                    Button(tr("Wybierz jeszcze raz")) {s.reset()}.foregroundStyle(Shade.copper).frame(maxWidth:.infinity,minHeight:44)
                 } else {
                     if let t = s.problem {Text(verbatim:t).font(.subheadline).foregroundStyle(Shade.copper)}
                     Choice(all:[(0.0,"Dowolnie"),(15,"15 s"),(30,"30 s"),(60,"60 s")],now:long) {long = $0}
-                    TextField("",text:$wish,prompt:Text("Na czym Ci zależy? Np. same skoki").foregroundStyle(Shade.faint),axis:.vertical).lineLimit(1...3).padding(14).background(Shade.card,in:RoundedRectangle(cornerRadius:12))
-                    Button("Wybierz") {UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),to:nil,from:nil,for:nil);s.start(wish.trimmingCharacters(in:.whitespacesAndNewlines),long>0 ? long:nil)}.buttonStyle(Key(main:true))
+                    TextField("",text:$wish,prompt:Text(tr("Na czym Ci zależy? Np. same skoki")).foregroundStyle(Shade.faint),axis:.vertical).lineLimit(1...3).padding(14).background(Shade.card,in:RoundedRectangle(cornerRadius:12))
+                    Button(tr("Wybierz")) {UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),to:nil,from:nil,for:nil);s.start(wish.trimmingCharacters(in:.whitespacesAndNewlines),long>0 ? long:nil)}.buttonStyle(Key(main:true))
                 }
             }.padding(16)
         }.scrollDismissesKeyboard(.interactively).foregroundStyle(Shade.ink)

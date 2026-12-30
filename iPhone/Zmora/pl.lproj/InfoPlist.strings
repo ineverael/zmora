@@ -1,0 +1,3 @@
+"NSMicrophoneUsageDescription" = "Zmora słucha, gdy dyktujesz napisy albo mówisz do asystenta AI.";
+"NSSpeechRecognitionUsageDescription" = "Zmora zamienia słowa na tekst: z filmu i podyktowane w napisy, a w rozmowie w polecenie dla AI.";
+"NSPhotoLibraryAddUsageDescription" = "Zmora zapisuje gotowy film w Zdjęciach.";

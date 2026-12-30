@@ -19,6 +19,7 @@ struct Past:Codable,Equatable,Identifiable {
     var lines:[String]
     var was:Project             // without the library, its own history and tracks still known to the montage
     var tinted:[UUID]           // clips whose colour it changed
+    var told:[String]?          // the changes as the assistant knows them, without names of files
 }
 extension Clip {
     var fresh:Bool {
@@ -101,17 +102,17 @@ extension Project {
         layers.allSatisfy{(0...500).contains($0.row ?? 0) && (0...1).contains($0.duck) && ($0.kind == .audio || (!$0.guide && $0.duck==0))} && past.count<=Past.most && taps.count<=Tap.most && taps.allSatisfy{$0.t.isFinite && $0.t>=0}
             && (metro?.valid ?? true) && (chosen?.valid ?? true) && past.allSatisfy{$0.was.past.isEmpty && (try? $0.was.validate()) != nil}
     }
-    static func remembering(_ p:Proposal)->Project {remembering(p.title,p.shown,p.base,p.result)}
+    static func remembering(_ p:Proposal)->Project {remembering(p.title,p.shown,p.base,p.result,told:p.lines)}
     // The montage after a proposal, with a note of how it was before.
-    static func remembering(_ title:String,_ lines:[String],_ before:Project,_ after:Project,now:Date = Date())->Project {
+    static func remembering(_ title:String,_ lines:[String],_ before:Project,_ after:Project,told:[String]? = nil,now:Date = Date())->Project {
         var n = after,was = before
-        was.past = [];was.sources = nil;was.music = [];was.name = nil;was.taps = [];was.metro = nil;was.chosen = nil;was.home = nil;was.version = 1
+        was.past = [];was.sources = nil;was.music = [];was.name = nil;was.taps = [];was.metro = nil;was.chosen = nil;was.home = nil;was.next = nil;was.version = 1
         let after = Dictionary((n.clips+n.layers.map{$0.clip}).map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
         let tinted = (was.clips+was.layers.map{$0.clip}).filter{c in after[c.id].map{$0.tint != c.tint || $0.worn != c.worn} ?? false}.map{$0.id}
         // Tracks are long. One that the montage still has is not written twice.
         func light(_ c:Clip)->Clip {var x = c;x.looks = [];if x.trail != nil,after[c.id]?.trail==x.trail {x.trail = nil};return x}
         was.clips = was.clips.map(light);for i in was.layers.indices {was.layers[i].clip = light(was.layers[i].clip)}
-        n.past = Array((n.past+[Past(date:now,title:title,lines:Array(lines.prefix(20)),was:was,tinted:tinted)]).suffix(Past.most))
+        n.past = Array((n.past+[Past(date:now,title:title,lines:Array(lines.prefix(20)),was:was,tinted:tinted,told:told.map{Array($0.prefix(20))})]).suffix(Past.most))
         return n
     }
     // The montage as it was right before a proposal, ready to be played.

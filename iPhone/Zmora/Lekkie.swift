@@ -65,7 +65,7 @@ import AVFoundation
                             _ = try await ProxyMaker.make(path,Lite.kind,in:Lite.store,gate:gate) {v in Task {@MainActor in if Lite.shared.turn==mine {Lite.shared.part = max(Lite.shared.part ?? 0,v)}}}
                             if turn==mine {made += 1}
                         } catch {if turn==mine {note = error.localizedDescription}}
-                    } else {note = "Kopie zajmują już "+Say.size(Lite.limit)+"."}
+                    } else {note = tr("Kopie zajmują już ")+Say.size(Lite.limit)+"."}
                 }
                 guard turn==mine else {return}
                 now = nil;part = nil;over.insert(path)
@@ -117,8 +117,8 @@ struct LightPill:View {
     @ObservedObject private var l = Lite.shared
     var body:some View {
         if let p = l.part {
-            HStack(spacing:8) {ProgressView(value:p).progressViewStyle(.linear).frame(width:44).tint(Shade.copper);Text("Proxy "+percent(p)).font(.footnote).monospacedDigit()}
-                .padding(.horizontal,12).padding(.vertical,7).background(.black.opacity(0.7),in:Capsule()).allowsHitTesting(false)
+            HStack(spacing:8) {ProgressView(value:p).progressViewStyle(.linear).frame(width:44).tint(Shade.copper);Text(tr("Proxy ")+percent(p)).font(.footnote).monospacedDigit()}
+                .padding(.horizontal,12).padding(.vertical,7).background(Shade.veil(0.7),in:Capsule()).allowsHitTesting(false)
         }
     }
 }
@@ -128,13 +128,13 @@ struct LightSettings:View {
     @AppStorage("proxy") private var on = true
     var body:some View {
         VStack(alignment:.leading,spacing:14) {
-            HStack {Text("Proxy").font(.headline);Spacer();Button("Gotowe",action:done).fontWeight(.semibold).foregroundStyle(Shade.copper).frame(minHeight:44)}
+            HStack {Text(tr("Proxy")).font(.headline);Spacer();Button(tr("Gotowe"),action:done).fontWeight(.semibold).foregroundStyle(Shade.copper).frame(minHeight:44)}
             Choice(all:[(true,"Włączone"),(false,"Wyłączone")],now:on) {l.turn($0)}
             HStack(spacing:12) {
-                Text(l.bytes>0 ? "Zajmują "+Say.size(l.bytes):"Brak kopii").font(.subheadline).monospacedDigit()
+                Text(l.bytes>0 ? tr("Zajmują ")+Say.size(l.bytes):tr("Brak kopii")).font(.subheadline).monospacedDigit()
                 Spacer()
-                if let p = l.part {Text("Robię kopię, "+percent(p)).font(.subheadline).foregroundStyle(Shade.faint).monospacedDigit()}
-                else if l.bytes>0 {Button("Usuń kopie") {l.clear()}.font(.subheadline.weight(.semibold)).foregroundStyle(Shade.copper).frame(minHeight:44)}
+                if let p = l.part {Text(tr("Robię kopię, ")+percent(p)).font(.subheadline).foregroundStyle(Shade.faint).monospacedDigit()}
+                else if l.bytes>0 {Button(tr("Usuń kopie")) {l.clear()}.font(.subheadline.weight(.semibold)).foregroundStyle(Shade.copper).frame(minHeight:44)}
             }.frame(minHeight:44)
             if let n = l.note {Text(n).font(.footnote).foregroundStyle(Shade.gold)}
             Spacer(minLength:0)

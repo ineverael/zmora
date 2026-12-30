@@ -48,7 +48,7 @@ extension Montage {
         hunt = Task {
             let b = try? await Tracker.person(c.path,at:at);searched(nil)
             guard !Task.isCancelled,chosen==c.id else {return}
-            if let b {follow(b)} else {problem = "Nie widać tu osoby. Przesuń kreskę albo zaznacz obiekt palcem."}
+            if let b {follow(b)} else {problem = tr("Nie widać tu osoby. Przesuń kreskę albo zaznacz obiekt palcem.")}
         }
     }
     // The user has drawn around something.
@@ -63,7 +63,7 @@ extension Montage {
         case .again(let id):
             pointing = nil;guard var e = c.erased.first(where:{$0.id==id}) else {return}
             let at = source(c),low = max(0,e.known.upperBound-0.06)
-            guard at>low else {problem = "Ustaw kreskę po chwili, w której obiekt się zgubił, i zaznacz go tam.";return}
+            guard at>low else {problem = tr("Ustaw kreskę po chwili, w której obiekt się zgubił, i zaznacz go tam.");return}
             rubber.run("Śledzę obiekt",self) {[self] tell in
                 try e.rejoin(try await trail(c,box,at,from:low,tell),box)
                 change {p in if let k = p.clips.firstIndex(where:{$0.id==c.id}),let n = p.clips[k].erased.firstIndex(where:{$0.id==id}) {p.clips[k].erased[n] = e}}
@@ -89,7 +89,7 @@ extension Montage {
                 e.trail = try await trail(c,CGRect(x:e.x-e.width/2,y:e.y-e.height/2,width:e.width,height:e.height),at) {tell($0*0.4)}
                 rubber.draft?.trail = e.trail;from = 0.4
             }
-            rubber.stage = "Robię próbę";let all = c.erased+[e],start = from
+            rubber.stage = tr("Robię próbę");let all = c.erased+[e],start = from
             let work = Task.detached(priority:.userInitiated) {try await EraseMaker.trial(c.path,c.start,c.end,all,all.count-1,at:at,choose:way==nil,into:folder) {tell(start+(1-start)*$0)}}
             let t = try await withTaskCancellationHandler {try await work.value} onCancel:{work.cancel()}
             guard chosen==c.id,!Task.isCancelled else {try? FileManager.default.removeItem(at:t.file);return}
@@ -144,13 +144,13 @@ struct MarkTouch:View {
                     ZStack {
                         Color.black.opacity(0.3)
                         if let b = drawn {ring(m.pointing == .follow ? false:r.draft?.round ?? true).frame(width:b.width,height:b.height).position(x:b.midX,y:b.midY)}
-                        else {Text("Obrysuj obiekt palcem").font(.headline).padding(.horizontal,16).padding(.vertical,10).background(.black.opacity(0.7),in:Capsule())}
+                        else {Text(tr("Obrysuj obiekt palcem")).font(.headline).padding(.horizontal,16).padding(.vertical,10).background(Shade.veil(0.7),in:Capsule())}
                     }.contentShape(Rectangle()).gesture(DragGesture(minimumDistance:2).onChanged {drawn = box($0.startLocation,$0.location,film)}.onEnded {d in
                         let b = box(d.startLocation,d.location,film);drawn = nil
                         let p = CGRect(x:(b.minX-whole.minX)/whole.width,y:(b.minY-whole.minY)/whole.height,width:b.width/whole.width,height:b.height/whole.height).intersection(CGRect(x:0,y:0,width:1,height:1))
-                        if p.isNull || p.width<0.015 || p.height<0.015 {m.problem = "Zaznaczenie jest za małe. Przeciągnij palcem przez cały obiekt.";return}
+                        if p.isNull || p.width<0.015 || p.height<0.015 {m.problem = tr("Zaznaczenie jest za małe. Przeciągnij palcem przez cały obiekt.");return}
                         m.drew(p)
-                    }).accessibilityLabel("Zaznacz obiekt")
+                    }).accessibilityLabel(tr("Zaznacz obiekt"))
                 } else if m.panel == .erase,let e = r.draft,r.clip==c.id {
                     ring(e.round).frame(width:max(4,e.width*whole.width),height:max(4,e.height*whole.height)).position(x:whole.minX+e.x*whole.width,y:whole.minY+e.y*whole.height).allowsHitTesting(false)
                 } else if m.panel == .follow,let t = c.trail {
@@ -175,8 +175,8 @@ struct Moment:View {
         if let s = m.project.piece(clip.id) {
             let last = max(0.001,s.to-s.from-1/Double(m.project.fps)),now = min(max(0,head.t-s.from),last)
             HStack(spacing:12) {
-                Text("Chwila").font(.subheadline).frame(width:92,alignment:.leading)
-                Slider(value:Binding(get:{now},set:{m.pause();m.scrub(s.from+$0,exact:true)}),in:0...last) {if !$0 {m.go(head.t)}}.tint(Shade.copper).accessibilityLabel("Chwila")
+                Text(tr("Chwila")).font(.subheadline).frame(width:92,alignment:.leading)
+                Slider(value:Binding(get:{now},set:{m.pause();m.scrub(s.from+$0,exact:true)}),in:0...last) {if !$0 {m.go(head.t)}}.tint(Shade.copper).accessibilityLabel(tr("Chwila"))
                 Text(seconds(now)).font(.subheadline.monospacedDigit()).foregroundStyle(Shade.faint).frame(width:52,alignment:.trailing)
             }.frame(height:38)
         }
@@ -194,26 +194,26 @@ struct FollowPanel:View {
     }
     var body:some View {
         if let x = m.searching {
-            Text("Śledzę obiekt, "+percent(x)).font(.subheadline.monospacedDigit());ProgressView(value:x)
-            Text("Zostań w Zmorze do końca.").font(.footnote).foregroundStyle(Shade.faint)
-            Button("Przerwij") {m.hunt?.cancel()}.buttonStyle(Key(height:38))
+            Text(tr("Śledzę obiekt, ")+percent(x)).font(.subheadline.monospacedDigit());ProgressView(value:x)
+            Text(tr("Zostań w Zmorze do końca.")).font(.footnote).foregroundStyle(Shade.faint)
+            Button(tr("Przerwij")) {m.hunt?.cancel()}.buttonStyle(Key(height:32))
         } else if m.pointing != nil {
-            Text("Obrysuj obiekt na podglądzie, ciasno wokół niego.").font(.subheadline)
-            Button("Anuluj") {m.pointing = nil}.buttonStyle(Key(height:38))
+            Text(tr("Obrysuj obiekt na podglądzie, ciasno wokół niego.")).font(.subheadline)
+            Button(tr("Anuluj")) {m.pointing = nil}.buttonStyle(Key(height:32))
         } else {
             Moment(m:m,head:m.head,clip:clip)
             HStack(spacing:8) {
-                Button("Na osobę") {m.followPerson()}.buttonStyle(Key(height:38))
-                Button("Zaznacz palcem") {m.pointing = .follow}.buttonStyle(Key(height:38))
+                Button(tr("Na osobę")) {m.followPerson()}.buttonStyle(Key(height:32))
+                Button(tr("Zaznacz palcem")) {m.pointing = .follow}.buttonStyle(Key(height:32))
             }.disabled(!m.set)
             if let t = clip.trail {
                 Switch(name:"Kadr jedzie za obiektem",hint:nil,on:clip.frameFollows) {on in m.edit {$0.frameFollows = on;if on {$0.ends = [:]}}}
                 if clip.frameFollows,!room {
-                    Text("Obraz nie ma zapasu, więc kadr nie może się ruszyć.").font(.footnote).foregroundStyle(Shade.copper)
-                    Button("Powiększ kadr") {let f = m.project.format;m.edit {var n = $0.framing(f);n.fit = .fill;n.zoom = max(1.3,n.zoom);$0.setFraming(n,f)}}.buttonStyle(Key(height:38))
+                    Text(tr("Obraz nie ma zapasu, więc kadr nie może się ruszyć.")).font(.footnote).foregroundStyle(Shade.copper)
+                    Button(tr("Powiększ kadr")) {let f = m.project.format;m.edit {var n = $0.framing(f);n.fit = .fill;n.zoom = max(1.3,n.zoom);$0.setFraming(n,f)}}.buttonStyle(Key(height:32))
                 }
-                if let l = t.lost,l<clip.end-0.1 {Text("Obiekt widać do "+seconds(clip.moment(of:max(clip.start,l)))+" ujęcia. Dalej kadr stoi.").font(.footnote).foregroundStyle(Shade.copper)}
-                Button("Usuń śledzenie") {m.edit {$0.stopTracking()}}.buttonStyle(Key(height:38))
+                if let l = t.lost,l<clip.end-0.1 {Text(tr("Obiekt widać do ")+seconds(clip.moment(of:max(clip.start,l)))+tr(" ujęcia. Dalej kadr stoi.")).font(.footnote).foregroundStyle(Shade.copper)}
+                Button(tr("Usuń śledzenie")) {m.edit {$0.stopTracking()}}.buttonStyle(Key(height:32))
             }
         }
         Color.clear.frame(height:0).task(id:clip.path) {picture = (try? await MediaCache.shared.get(clip.path).upright) ?? .zero}
@@ -226,35 +226,35 @@ struct ErasePanel:View {
     var body:some View {
         Group {
             if let x = r.part {
-                Text(r.stage+", "+percent(x)).font(.subheadline.monospacedDigit());ProgressView(value:x)
-                Text("Zostań w Zmorze do końca.").font(.footnote).foregroundStyle(Shade.faint)
-                Button("Przerwij") {r.stop()}.buttonStyle(Key(height:38))
+                Text(trName(r.stage)+", "+percent(x)).font(.subheadline.monospacedDigit());ProgressView(value:x)
+                Text(tr("Zostań w Zmorze do końca.")).font(.footnote).foregroundStyle(Shade.faint)
+                Button(tr("Przerwij")) {r.stop()}.buttonStyle(Key(height:32))
             } else if m.pointing != nil {
-                Text("Obrysuj obiekt na podglądzie razem z jego cieniem.").font(.subheadline)
-                Button("Anuluj") {m.pointing = nil}.buttonStyle(Key(height:38))
+                Text(tr("Obrysuj obiekt na podglądzie razem z jego cieniem.")).font(.subheadline)
+                Button(tr("Anuluj")) {m.pointing = nil}.buttonStyle(Key(height:32))
             } else if let e = r.draft {
                 Choice(all:[(true,"Owal"),(false,"Prostokąt")],now:e.round) {r.draft?.round = $0}
                 Choice(all:[(true,"Rusza się"),(false,"Stoi w miejscu")],now:r.moving) {r.moving = $0;r.draft?.trail = nil}
-                Button("Pokaż próbę") {m.tryErase()}.buttonStyle(Key(main:true,height:38)).disabled(!m.set)
+                Button(tr("Pokaż próbę")) {m.tryErase()}.buttonStyle(Key(main:true,height:32)).disabled(!m.set)
                 HStack(spacing:8) {
-                    Button("Obrysuj od nowa") {m.pointing = .erase}.buttonStyle(Key(height:38))
-                    Button("Anuluj") {r.clear()}.buttonStyle(Key(height:38))
+                    Button(tr("Obrysuj od nowa")) {m.pointing = .erase}.buttonStyle(Key(height:32))
+                    Button(tr("Anuluj")) {r.clear()}.buttonStyle(Key(height:32))
                 }
             } else {
                 Moment(m:m,head:m.head,clip:clip)
-                Button(clip.erased.isEmpty ? "Zaznacz obiekt":"Zaznacz następny") {m.pointing = .erase}.buttonStyle(Key(main:clip.erased.isEmpty,height:38)).disabled(!m.set || clip.erased.count>=Erase.most)
+                Button(clip.erased.isEmpty ? tr("Zaznacz obiekt"):tr("Zaznacz następny")) {m.pointing = .erase}.buttonStyle(Key(main:clip.erased.isEmpty,height:38)).disabled(!m.set || clip.erased.count>=Erase.most)
                 ForEach(Array(clip.erased.enumerated()),id:\.element.id) {n,e in
                     VStack(alignment:.leading,spacing:8) {
                         HStack {
-                            Text("Usunięty obiekt \(n+1)").font(.subheadline.weight(.semibold));Spacer()
-                            Button("Przywróć") {m.edit {$0.erased.removeAll{$0.id==e.id}}}.foregroundStyle(Shade.copper).frame(minWidth:76,minHeight:44)
+                            Text(tr("Usunięty obiekt \(n+1)")).font(.subheadline.weight(.semibold));Spacer()
+                            Button(tr("Przywróć")) {m.edit {$0.erased.removeAll{$0.id==e.id}}}.foregroundStyle(Shade.copper).frame(minWidth:76,minHeight:44)
                         }
                         Choice(all:[(Erase.Way.past,"Tło"),(.patch,"Łatka")],now:e.way) {w in m.erased(e.id) {$0.way = w;$0.fromX = 0;$0.fromY = 0}}
                         Dial(name:"Brzeg",value:e.soft,range:0...1,usual:0.15,text:percent) {v in m.erased(e.id) {$0.soft = v}}
                         Dial(name:"Zapas",value:e.grow,range:0...1,usual:0.1,text:percent) {v in m.erased(e.id) {$0.grow = v}}
                         if let l = Project.lost(e,clip) {
-                            Text("Obiekt widać do "+seconds(clip.moment(of:max(clip.start,l)))+" ujęcia. Dalej zostaje w obrazie.").font(.footnote).foregroundStyle(Shade.copper)
-                            Button("Wskaż ponownie") {m.pointing = .again(e.id)}.buttonStyle(Key(height:38))
+                            Text(tr("Obiekt widać do ")+seconds(clip.moment(of:max(clip.start,l)))+tr(" ujęcia. Dalej zostaje w obrazie.")).font(.footnote).foregroundStyle(Shade.copper)
+                            Button(tr("Wskaż ponownie")) {m.pointing = .again(e.id)}.buttonStyle(Key(height:32))
                         }
                     }.padding(12).background(Shade.card,in:RoundedRectangle(cornerRadius:12))
                 }
@@ -275,15 +275,15 @@ private struct TrialView:View {
     @State private var problem:String?
     var body:some View {
         VStack(spacing:12) {
-            ZStack {Text("Próba").font(.headline);HStack {Sign("xmark","Wróć") {close()};Spacer()}}.frame(height:52)
-            ZStack {Color.black;StageView(stage:stage);if movies.isEmpty {ProgressView()}}
+            ZStack {Text(tr("Próba")).font(.headline);HStack {Sign("xmark","Wróć") {close()};Spacer()}}.frame(height:52)
+            ZStack {Around();StageView(stage:stage);if movies.isEmpty {ProgressView()}}
             VStack(alignment:.leading,spacing:12) {
                 Choice(all:[(false,"Przed"),(true,"Po")],now:after) {v in after = v;Task {await show()}}
                 Text(t.verdict.text.replacingOccurrences(of:"przyciąć ujęcie, zmienić kadr albo przykryć je przebitką",with:"przyciąć ujęcie albo zmienić kadr")).font(.subheadline).foregroundStyle(t.verdict.good ? Shade.ink:Shade.copper).fixedSize(horizontal:false,vertical:true)
-                if t.lost != nil {Text("Dalej obiekt się gubi. Potem wskażesz go jeszcze raz.").font(.footnote).foregroundStyle(Shade.copper)}
+                if t.lost != nil {Text(tr("Dalej obiekt się gubi. Potem wskażesz go jeszcze raz.")).font(.footnote).foregroundStyle(Shade.copper)}
                 HStack(spacing:8) {
-                    Button(t.erase.way == .past ? "Spróbuj łatki":"Spróbuj tła") {stage.pause();m.tryErase(t.erase.way == .past ? .patch:.past)}.buttonStyle(Key())
-                    Button("Usuń obiekt") {stage.pause();m.acceptErase()}.buttonStyle(Key(main:true))
+                    Button(t.erase.way == .past ? tr("Spróbuj łatki"):tr("Spróbuj tła")) {stage.pause();m.tryErase(t.erase.way == .past ? .patch:.past)}.buttonStyle(Key())
+                    Button(tr("Usuń obiekt")) {stage.pause();m.acceptErase()}.buttonStyle(Key(main:true))
                 }
             }.padding(.horizontal,16).padding(.bottom,12)
         }

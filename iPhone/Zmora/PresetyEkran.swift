@@ -32,7 +32,7 @@ extension Montage {
         cooked[id] = r;chosen = nil;panel = nil
         change(at:0) {$0 = d.project}
         browsing = false
-        if d.short {problem = "Materiału wystarczyło na "+Say.short(d.project.length)+"."}
+        if d.short {problem = tr("Materiału wystarczyło na ")+Say.short(d.project.length)+"."}
     }
     // The same cuts with other places of the films.
     func others() {
@@ -78,15 +78,19 @@ extension Montage {
     var photos:Int {films.filter{$0.still}.count}
     // Groups need at least two photos, and not in presets that fill the screen in their own way.
     var ways:Bool {photos>1 && !preset.pairs && preset.panes==nil}
+    var parted:Bool {preset.pairs || preset.panes != nil}
     var way:Way {recipe.way ?? preset.way}
     var preset:Preset {shelf.all.first{$0.id==recipe.preset} ?? Preset.built[0]}
     var song:Clip? {recipe.song.flatMap{p in m.project.music.first{$0.path==p}}}
     var hearing:Bool {recipe.song.map(m.beating.contains) ?? false}
     var lengths:[(Double,String)] {
-        let s = song?.length;return [15,30,60].filter{s==nil || $0<s!-0.5}.map{($0,"\(Int($0)) s")}+(s==nil ? []:[(0,"Cały utwór")])
+        let s = song?.length;return [15,30,60].filter{s==nil || $0<s!-0.5}.map{($0,"\(Int($0)) s")}+(s==nil ? []:[(0,tr("Cały utwór"))])
     }
     // A film is never longer than its music.
-    private func fit() {if !lengths.contains(where:{$0.0==recipe.seconds}) {recipe.seconds = song==nil ? 30:0}}
+    private func fit() {if let s = song {if recipe.seconds>=s.length-0.5 {recipe.seconds = 0}} else if recipe.seconds==0 {recipe.seconds = 30}}
+    // Any whole second between these can be the length.
+    var room:ClosedRange<Double>? {let most = min(300,floor(song?.length ?? 300));return most>=6 ? 5...most:nil}
+    var lasting:String {lengths.first{$0.0==recipe.seconds}?.1 ?? Span.text(recipe.seconds)}
     func start() {
         if let s = recipe.song {m.hear(s)}
         cook();paint()
@@ -241,7 +245,7 @@ extension Montage {
 }
 
 struct PresetView:View {
-    private enum Part {case length,music,tempo,look,words,photos,extras}
+    private enum Part {case length,music,look,words,photos,line,extras}
     @ObservedObject var m:Montage
     let close:()->Void
     @StateObject private var c:Chef
@@ -254,6 +258,7 @@ struct PresetView:View {
     @State private var catching = false
     @State private var leaving = false
     @AppStorage("proxy") private var proxy = true
+    @AppStorage("filmGround") private var around = FilmGround.auto
     @FocusState private var writing:Bool
     @Environment(\.scenePhase) private var phase
     init(m:Montage,close:@escaping ()->Void) {self.m = m;self.close = close;_c = StateObject(wrappedValue:Chef(m))}
@@ -261,35 +266,40 @@ struct PresetView:View {
         VStack(spacing:0) {
             HStack(spacing:0) {
                 Sign("chevron.left","Wróć") {close()}
-                Text("Preset").font(.headline).frame(maxWidth:.infinity).padding(.leading,52).accessibilityAddTraits(.isHeader)
+                Text(tr("Preset")).font(.headline).frame(maxWidth:.infinity).padding(.leading,52).accessibilityAddTraits(.isHeader)
                 Sign(c.quiet ? "speaker.slash.fill":"speaker.wave.2.fill",c.quiet ? "Włącz dźwięk":"Wycisz") {c.quiet.toggle()}
-                Button {let all:[Format] = [.tall,.wide,.square];c.format = all[((all.firstIndex(of:c.format) ?? -1)+1)%3]} label:{Text(c.format.rawValue).font(.subheadline.weight(.semibold).monospacedDigit()).frame(width:52,height:32).background(Shade.key,in:RoundedRectangle(cornerRadius:8)).frame(minHeight:44)}.buttonStyle(.plain).accessibilityLabel("Format "+c.format.rawValue)
-            }.padding(.leading,4).padding(.trailing,12).frame(height:52).disabled(c.laying)
+                Button {let all:[Format] = [.tall,.wide,.square];c.format = all[((all.firstIndex(of:c.format) ?? -1)+1)%3]} label:{Text(c.format.rawValue).font(.subheadline.weight(.semibold).monospacedDigit()).frame(width:52,height:32).background(Shade.key,in:RoundedRectangle(cornerRadius:8)).frame(minHeight:44)}.buttonStyle(.plain).accessibilityLabel(tr("Format ")+c.format.rawValue)
+            }.padding(.leading,4).padding(.trailing,12).frame(height:46).disabled(c.laying)
             ZStack {
                 StageView(stage:c.stage)
                 if let t = c.trouble {Text(t).font(.subheadline).multilineTextAlignment(.center).padding(24)}
                 else if c.dish==nil {ProgressView()}
-                else if !c.playing,!c.laying {Image(systemName:"play.fill").font(.system(size:22)).foregroundStyle(.white).frame(width:60,height:60).background(.black.opacity(0.5),in:Circle()).allowsHitTesting(false)}
+                else if !c.playing,!c.laying {Image(systemName:"play.fill").font(.system(size:18)).foregroundStyle(Shade.ink).frame(width:46,height:46).background(Shade.veil(0.5),in:Circle()).allowsHitTesting(false)}
                 if c.laying {
                     VStack(spacing:12) {
-                        Text(c.seen<c.films.count ? "Szukam najlepszych miejsc \(c.seen+1) z \(c.films.count)":c.hearing ? "Szukam rytmu":"Układam film").font(.headline).monospacedDigit()
+                        Text(c.seen<c.films.count ? tr("Szukam najlepszych miejsc \(c.seen+1) z \(c.films.count)"):c.hearing ? tr("Szukam rytmu"):tr("Układam film")).font(.headline).monospacedDigit()
                         ProgressView(value:Double(min(c.seen,c.films.count)),total:Double(max(1,c.films.count))).frame(width:200)
-                        Button("Przerwij") {c.stop()}.foregroundStyle(Shade.copper).frame(minWidth:88,minHeight:44)
+                        Button(tr("Przerwij")) {c.stop()}.foregroundStyle(Shade.copper).frame(minWidth:88,minHeight:44)
                     }.padding(20).background(Shade.card,in:RoundedRectangle(cornerRadius:14))
                 }
-            }.frame(maxWidth:.infinity,maxHeight:.infinity).background(.black).overlay(alignment:.top) {LightPill().padding(.top,10)}.contentShape(Rectangle())
+            }.frame(maxWidth:.infinity,maxHeight:.infinity).background(around.color).overlay(alignment:.top) {LightPill().padding(.top,10)}.contentShape(Rectangle())
             .onTapGesture {if writing {writing = false} else if !c.laying {c.toggle()}}
             .accessibilityElement(children:.contain)
             Tape2(c:c).frame(height:46).padding(.horizontal,16).padding(.vertical,8).disabled(c.laying)
             Group {
                 switch part {
-                case .length:Choice(all:c.lengths,now:c.recipe.seconds) {s in c.set{$0.seconds = s}}.padding(.horizontal,16)
-                case .tempo:Choice(all:[(0,"Spokojniej"),(1,"Zwykłe"),(2,"Szybciej")],now:c.recipe.tempo) {s in c.set{$0.tempo = s}}.padding(.horizontal,16)
+                case .length:
+                    VStack(spacing:8) {
+                        Choice(all:c.lengths,now:c.recipe.seconds) {s in c.set{$0.seconds = s}}
+                        if let r = c.room {Span(value:c.recipe.seconds>0 ? c.recipe.seconds:r.upperBound,range:r) {s in c.set{$0.seconds = s}}}
+                        Choice(all:[(0,"Spokojniej"),(1,"Zwykłe"),(2,"Szybciej")],now:c.recipe.tempo) {s in c.set{$0.tempo = s}}
+                    }.padding(.horizontal,16)
                 case .photos where c.ways:
                     ScrollViewReader {bar in
                         row {ForEach(Way.allCases,id:\.self) {w in WayCard(name:w.title,all:c.moves[w] ?? [],on:w==c.way) {c.set{$0.way = w==c.preset.way ? nil:w}}.id(w)}}
                             .onAppear {c.move();bar.scrollTo(c.way,anchor:.center)}
                     }
+                case .line where c.parted:Choice(all:Pane.Line.allCases.map{($0,$0.title)},now:c.recipe.line) {s in c.set{$0.line = s}}.padding(.horizontal,16)
                 case .extras:
                     LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:6),count:c.mixed ? 3:2),spacing:6) {
                         Flag("Ruch napisów",c.recipe.moving) {v in c.set{$0.moving = v}}
@@ -299,14 +309,14 @@ struct PresetView:View {
                         if c.mixed,!c.preset.pairs,c.preset.panes==nil {
                             let n = c.recipe.photos
                             Button {c.set{$0.photos = (n+1)%3}} label:{
-                                HStack(spacing:6) {Image(systemName:"photo.on.rectangle").font(.system(size:15)).foregroundStyle(Shade.copper);Text(["Mniej zdjęć","Ile zdjęć","Więcej zdjęć"][n]).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)}
+                                HStack(spacing:6) {Image(systemName:"photo.on.rectangle").font(.system(size:15)).foregroundStyle(Shade.copper);Text([tr("Mniej zdjęć"),tr("Ile zdjęć"),tr("Więcej zdjęć")][n]).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)}
                                     .padding(.horizontal,8).frame(maxWidth:.infinity,minHeight:38).background(n==1 ? Shade.card:Shade.glow,in:RoundedRectangle(cornerRadius:10)).contentShape(Rectangle())
-                            }.buttonStyle(.plain).accessibilityLabel(["Mniej zdjęć","Zwykła liczba zdjęć","Więcej zdjęć"][n])
+                            }.buttonStyle(.plain).accessibilityLabel([tr("Mniej zdjęć"),tr("Zwykła liczba zdjęć"),tr("Więcej zdjęć")][n])
                         }
                     }.padding(.horizontal,16)
                 case .look:row {ForEach(Vibe.all) {v in card("v-"+v.id,v.name,on:v.id==(c.recipe.look ?? c.preset.look ?? (c.preset.own ? "":"bez"))) {c.set{$0.look = v.id==c.preset.look ? nil:v.id}}}}
                 case .words:
-                    TextField("",text:Binding(get:{c.recipe.words},set:{w in c.set{$0.words = w}}),prompt:Text(c.preset.words == .trailer ? "Każda linia to osobna plansza":"Tekst na ekranie").foregroundStyle(Shade.faint),axis:.vertical)
+                    TextField("",text:Binding(get:{c.recipe.words},set:{w in c.set{$0.words = w}}),prompt:Text(c.preset.words == .trailer ? tr("Każda linia to osobna plansza"):tr("Tekst na ekranie")).foregroundStyle(Shade.faint),axis:.vertical)
                         .lineLimit(1...3).focused($writing).padding(12).background(Shade.card,in:RoundedRectangle(cornerRadius:12)).padding(.horizontal,16)
                 default:
                     ScrollViewReader {bar in
@@ -314,7 +324,7 @@ struct PresetView:View {
                             if !c.shelf.own.isEmpty {
                                 ForEach(c.shelf.own.reversed()) {p in
                                     card(p.id,p.name,on:p.id==c.preset.id,star:true) {choose(p)}.overlay(alignment:.topLeading) {
-                                        if p.id==c.preset.id {Button {leaving = true} label:{Image(systemName:"trash").font(.system(size:13)).frame(width:28,height:28).background(.black.opacity(0.65),in:Circle()).frame(width:44,height:44,alignment:.topLeading).contentShape(Rectangle())}.buttonStyle(.plain).padding(4).accessibilityLabel("Usuń preset")}
+                                        if p.id==c.preset.id {Button {leaving = true} label:{Image(systemName:"trash").font(.system(size:13)).frame(width:28,height:28).background(Shade.veil(0.65),in:Circle()).frame(width:44,height:44,alignment:.topLeading).contentShape(Rectangle())}.buttonStyle(.plain).padding(4).accessibilityLabel(tr("Usuń preset"))}
                                     }
                                 }
                                 Rectangle().fill(Shade.line).frame(width:1,height:72)
@@ -330,16 +340,16 @@ struct PresetView:View {
             ScrollView(.horizontal) {
                 HStack(spacing:6) {
                     if c.ways {chip("photo.on.rectangle",c.way == .mix ? "Zdjęcia":c.way.title,.photos)}
-                    chip("clock",c.lengths.first{$0.0==c.recipe.seconds}?.1 ?? "",.length)
-                    chip("music.note",c.hearing ? "Szukam rytmu":c.recipe.song.map(Picked.title) ?? "Muzyka",.music)
-                    chip("metronome",["Spokojniej","Tempo","Szybciej"][c.recipe.tempo],.tempo)
+                    if c.parted {chip("rectangle.split.1x2",c.recipe.line.title,.line)}
+                    chip("clock",c.lasting,.length)
+                    chip("music.note",c.hearing ? "Szukam rytmu":c.recipe.song.map(Picked.title) ?? tr("Muzyka"),.music)
                     chip("camera.filters",Vibe.find(c.recipe.look ?? c.preset.look)?.name ?? "Wygląd",.look)
                     chip("slider.horizontal.3","Dodatki",.extras)
                     if c.preset.words != .none {chip("textformat",c.recipe.words.isEmpty ? "Napis":String(c.recipe.words.prefix(14)),.words)}
                 }.padding(.trailing,16)
             }.scrollIndicators(.hidden)
-            }.frame(height:52).disabled(c.laying)
-            Button("Ułóż film") {writing = false;c.lay(close)}.buttonStyle(Key(main:true)).disabled(c.dish==nil || c.laying || m.loading != nil).padding(.horizontal,16).padding(.top,4).padding(.bottom,8)
+            }.frame(height:46).disabled(c.laying)
+            Button(tr("Ułóż film")) {writing = false;c.lay(close)}.buttonStyle(Key(main:true)).disabled(c.dish==nil || c.laying || m.loading != nil).padding(.horizontal,16).padding(.top,4).padding(.bottom,8)
         }
         .foregroundStyle(Shade.ink).background(Shade.ground.ignoresSafeArea())
         .overlay {if let l = m.loading {Fetching(m:m,l:l)}}
@@ -360,7 +370,7 @@ struct PresetView:View {
         .background {Color.clear.photosPicker(isPresented:$film,selection:$item,matching:.videos,preferredItemEncoding:.current)}
         .onChange(of:item) {_,i in if let i {item = nil;m.sound(i) {u in await add(u)}}}
         .sheet(isPresented:$catching) {CatchView(done:"Użyj") {u in Task {await add(u)}}}
-        .ask("Usunąć preset „"+c.preset.name+"”?",on:$leaving) {[Answer(name:"Usuń preset") {if c.preset.own {c.delete(c.preset)}}]}
+        .ask(tr("Usunąć preset „\(trName(c.preset.name))”?"),on:$leaving) {[Answer(name:"Usuń preset") {if c.preset.own {c.delete(c.preset)}}]}
         .problem($m.problem)
     }
     private func add(_ u:URL) async {
@@ -372,13 +382,13 @@ struct PresetView:View {
     }
     private func card(_ id:String,_ name:String,on:Bool,star:Bool = false,_ act:@escaping ()->Void)->some View {
         Button(action:act) {
-            Color(white:0.13).overlay {if let i = c.shots[id] {Image(uiImage:i).resizable().scaledToFill()}}.frame(width:84,height:96)
+            Shade.key.overlay {if let i = c.shots[id] {Image(uiImage:i).resizable().scaledToFill()}}.frame(width:84,height:96)
                 .overlay(alignment:.bottom) {
-                    HStack(spacing:3) {if star {Image(systemName:"star.fill").font(.system(size:9)).foregroundStyle(Shade.gold)};Text(name).lineLimit(1).minimumScaleFactor(0.7)}
+                    HStack(spacing:3) {if star {Image(systemName:"star.fill").font(.system(size:9)).foregroundStyle(Shade.gold)};Text(trName(name)).lineLimit(1).minimumScaleFactor(0.7)}
                         .font(.caption.weight(.semibold)).foregroundStyle(.white).padding(.horizontal,5).padding(.bottom,6).padding(.top,18).frame(maxWidth:.infinity).background(LinearGradient(colors:[.clear,.black.opacity(0.8)],startPoint:.top,endPoint:.bottom))
                 }
                 .clipShape(RoundedRectangle(cornerRadius:12)).overlay(RoundedRectangle(cornerRadius:12).strokeBorder(on ? Shade.copper:.clear,lineWidth:2.5)).contentShape(Rectangle())
-        }.buttonStyle(.plain).id(id).accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected:[])
+        }.buttonStyle(.plain).id(id).accessibilityLabel(trName(name)).accessibilityAddTraits(on ? .isSelected:[])
     }
     private func chip(_ icon:String,_ name:String,_ p:Part?)->some View {
         let on = part==p
@@ -386,9 +396,35 @@ struct PresetView:View {
             writing = false
             if p == .music {part = nil;c.rest();asking = true} else {part = on ? nil:p}
         } label:{
-            HStack(spacing:6) {Image(systemName:icon).foregroundStyle(Shade.copper);Text(name).lineLimit(1).frame(maxWidth:130).fixedSize()}.font(.subheadline.weight(.semibold))
-                .padding(.horizontal,12).frame(height:38).background(on ? Shade.glow:Shade.card,in:RoundedRectangle(cornerRadius:10)).overlay(RoundedRectangle(cornerRadius:10).stroke(on ? Shade.copper:.clear,lineWidth:1.5)).frame(minHeight:44).contentShape(Rectangle())
+            HStack(spacing:6) {Image(systemName:icon).foregroundStyle(Shade.copper);Text(trName(name)).lineLimit(1).frame(maxWidth:130).fixedSize()}.font(.subheadline.weight(.semibold))
+                .padding(.horizontal,12).frame(height:32).background(on ? Shade.glow:Shade.card,in:RoundedRectangle(cornerRadius:10)).overlay(RoundedRectangle(cornerRadius:10).stroke(on ? Shade.copper:.clear,lineWidth:1.5)).frame(minHeight:44).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected:[])
+    }
+}
+// The user's own length: the slider finds it roughly, the buttons to a second.
+private struct Span:View {
+    let value:Double,range:ClosedRange<Double>,done:(Double)->Void
+    @State private var held:Double?
+    @State private var late:Task<Void,Never>?
+    static func text(_ s:Double)->String {let n = Int(s.rounded());return n<60 ? "\(n) s":String(format:"%d:%02d",n/60,n%60)}
+    private var now:Double {min(range.upperBound,max(range.lowerBound,held ?? value))}
+    // Short films get more of the slider, because there a second matters.
+    private var long:Double {range.upperBound-range.lowerBound}
+    // The film is laid again only when the finger rests.
+    private func put(_ s:Double,_ wait:Int) {
+        held = min(range.upperBound,max(range.lowerBound,s.rounded()));late?.cancel()
+        late = Task {try? await Task.sleep(for:.milliseconds(wait));if !Task.isCancelled,let h = held {done(h);held = nil}}
+    }
+    var body:some View {
+        HStack(spacing:4) {
+            step("minus","Krócej",-1)
+            Slider(value:Binding(get:{((now-range.lowerBound)/long).squareRoot()},set:{put(range.lowerBound+$0*$0*long,300)}),in:0...1).accessibilityLabel(tr("Długość")).accessibilityValue(Self.text(now))
+            step("plus","Dłużej",1)
+            Text(Self.text(now)).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Shade.gold).frame(width:48,alignment:.trailing)
+        }.frame(height:44)
+    }
+    private func step(_ icon:String,_ name:String,_ by:Double)->some View {
+        Button {put(now+by,450)} label:{Image(systemName:icon).font(.system(size:15,weight:.semibold)).foregroundStyle(Shade.copper).frame(width:44,height:44).contentShape(Rectangle())}.buttonStyle(.plain).buttonRepeatBehavior(.enabled).accessibilityLabel(trName(name))
     }
 }
 // One way with photos, moving all the time.
@@ -397,15 +433,15 @@ private struct WayCard:View {
     @Environment(\.accessibilityReduceMotion) private var calm
     var body:some View {
         Button(action:act) {
-            Color(white:0.13).overlay {
+            Shade.key.overlay {
                 if calm {picture(all.last)} else if !all.isEmpty {TimelineView(.periodic(from:.now,by:0.12)) {x in picture(all[Int(x.date.timeIntervalSinceReferenceDate/0.12)%all.count])}}
             }.frame(width:84,height:96)
                 .overlay(alignment:.bottom) {
-                    Text(name).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.7).font(.caption.weight(.semibold)).foregroundStyle(.white).padding(.horizontal,5).padding(.bottom,6).padding(.top,18).frame(maxWidth:.infinity)
+                    Text(trName(name)).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.7).font(.caption.weight(.semibold)).foregroundStyle(.white).padding(.horizontal,5).padding(.bottom,6).padding(.top,18).frame(maxWidth:.infinity)
                         .background(LinearGradient(colors:[.clear,.black.opacity(0.8)],startPoint:.top,endPoint:.bottom))
                 }
                 .clipShape(RoundedRectangle(cornerRadius:12)).overlay(RoundedRectangle(cornerRadius:12).strokeBorder(on ? Shade.copper:.clear,lineWidth:2.5)).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected:[])
+        }.buttonStyle(.plain).accessibilityLabel(trName(name)).accessibilityAddTraits(on ? .isSelected:[])
     }
     @ViewBuilder private func picture(_ i:UIImage?)->some View {if let i {Image(uiImage:i).resizable().scaledToFill()}}
 }
@@ -448,7 +484,7 @@ private struct Tape2:View {
                 if flag==true {held = max(1,min(long-1,t))} else {c.scrub(t)}
             }.onEnded {_ in if flag==true,let h = held {c.drop(at:h)};held = nil;flag = nil})
         }
-        .accessibilityElement().accessibilityLabel("Podgląd cięć").accessibilityValue(Say.exact(c.t)+(c.dish.map{", "+Say.count($0.project.clips.count,"ujęcie","ujęcia","ujęć")} ?? ""))
+        .accessibilityElement().accessibilityLabel(tr("Podgląd cięć")).accessibilityValue(Say.exact(c.t)+(c.dish.map{", "+Say.count($0.project.clips.count,"ujęcie","ujęcia","ujęć")} ?? ""))
     }
 }
 
@@ -459,13 +495,13 @@ struct PresetBar:View {
     var body:some View {
         if let r = m.recipe {
             HStack(spacing:6) {
-                Button(action:open) {pill {Image(systemName:"movieclapper");Text(PresetShelf().all.first{$0.id==r.preset}?.name ?? "Preset").lineLimit(1)}}.accessibilityLabel("Zmień preset")
-                Button {m.others()} label:{pill {if m.recooking {ProgressView().controlSize(.mini)} else {Image(systemName:"shuffle")};Text("Inne ujęcia").lineLimit(1)}}.disabled(m.recooking)
-                Button(action:save) {pill {Image(systemName:"star")}}.accessibilityLabel("Zapisz jako preset")
+                Button(action:open) {pill {Image(systemName:"movieclapper");Text(PresetShelf().all.first{$0.id==r.preset}?.name ?? tr("Preset")).lineLimit(1)}}.accessibilityLabel(tr("Zmień preset"))
+                Button {m.others()} label:{pill {if m.recooking {ProgressView().controlSize(.mini)} else {Image(systemName:"shuffle")};Text(tr("Inne ujęcia")).lineLimit(1)}}.disabled(m.recooking)
+                Button(action:save) {pill {Image(systemName:"star")}}.accessibilityLabel(tr("Zapisz jako preset"))
             }.buttonStyle(.plain).foregroundStyle(Shade.ink)
         }
     }
-    private func pill(@ViewBuilder _ x:()->some View)->some View {HStack(spacing:6) {x()}.font(.footnote.weight(.semibold)).padding(.horizontal,12).frame(height:36).background(.black.opacity(0.6),in:Capsule()).frame(minHeight:44).contentShape(Rectangle())}
+    private func pill(@ViewBuilder _ x:()->some View)->some View {HStack(spacing:6) {x()}.font(.footnote.weight(.semibold)).padding(.horizontal,12).frame(height:36).background(Shade.veil(0.6),in:Capsule()).frame(minHeight:44).contentShape(Rectangle())}
 }
 struct PresetSave:View {
     @ObservedObject var m:Montage
@@ -476,13 +512,13 @@ struct PresetSave:View {
     private var tidy:String {name.trimmingCharacters(in:.whitespacesAndNewlines)}
     var body:some View {
         VStack(alignment:.leading,spacing:14) {
-            HStack {Text("Zapisz jako preset").font(.headline);Spacer();Sign("xmark","Zamknij") {dismiss()}}
-            TextField("",text:$name,prompt:Text("Nazwa").foregroundStyle(Shade.faint)).focused($on).submitLabel(.done).padding(14).background(Shade.card,in:RoundedRectangle(cornerRadius:12))
+            HStack {Text(tr("Zapisz jako preset")).font(.headline);Spacer();Sign("xmark","Zamknij") {dismiss()}}
+            TextField("",text:$name,prompt:Text(tr("Nazwa")).foregroundStyle(Shade.faint)).focused($on).submitLabel(.done).padding(14).background(Shade.card,in:RoundedRectangle(cornerRadius:12))
             LazyVGrid(columns:[GridItem(.flexible(),spacing:8),GridItem(.flexible())],spacing:8) {
                 ForEach(Preset.Keep.allCases,id:\.self) {k in Flag(k.rawValue,keep.contains(k)) {v in if v {keep.insert(k)} else {keep.remove(k)}}}
             }
             Spacer(minLength:0)
-            Button("Zapisz") {
+            Button(tr("Zapisz")) {
                 do {try PresetShelf.save(Preset(m.project,String(tidy.prefix(30)),keep,beats:m.pulse.map{$0.t}));dismiss()} catch {m.problem = error.localizedDescription}
             }.buttonStyle(Key(main:true)).disabled(tidy.isEmpty || keep.isEmpty)
         }.padding(16).foregroundStyle(Shade.ink).presentationDetents([.height(370)]).presentationBackground(Shade.ground)

@@ -16,7 +16,7 @@ enum Language:String,CaseIterable {
         d.set([l.rawValue],forKey:"AppleLanguages")
     }
     // For the assistant, which reads Zmora's tools in Polish.
-    static var forAssistant:String? {now == .english ? "The user works in English. Write everything meant for the user in English: answers, proposal titles and reasons, rules. Names of buttons and tabs in the program are in English too: Apply, Clip, Color, AI. Field names and values of the tools stay as they are.":nil}
+    static var forAssistant:String? {now == .english ? "The user works in English. Write everything meant for the user in English: answers, proposal titles and reasons, rules. Names of buttons and tabs in the program are in English too: Apply, Frame, Color, AI. Field names and values of the tools stay as they are.":nil}
 }
 // A text with values inside. The Polish pattern, with {} in place of values, is the key of the translation.
 struct Words:ExpressibleByStringInterpolation {
@@ -59,8 +59,8 @@ extension English {
     static func read(_ s:String)->[(String,String)] {
         s.split(separator:"\n").compactMap{l in l.range(of:" = ").map{(String(l[..<$0.lowerBound]),String(l[$0.upperBound...]))}}
     }
-    static let table = Dictionary(read(words),uniquingKeysWith:{a,_ in a})
-    private static let pieces:[(NSRegularExpression,String)] = read(phrases).sorted{$0.0.count>$1.0.count}.map{k,e in
+    static let table = Dictionary(read(PhoneEnglish.words)+read(words),uniquingKeysWith:{a,_ in a})
+    private static let pieces:[(NSRegularExpression,String)] = (read(phrases)+read(PhoneEnglish.phrases)).sorted{$0.0.count>$1.0.count}.map{k,e in
         // Whole words only, and with a capital letter where the Polish one had it.
         (try! NSRegularExpression(pattern:"(?<![\\p{L}])"+NSRegularExpression.escapedPattern(for:k)+"(?![\\p{L}])"),NSRegularExpression.escapedTemplate(for:e))
     }

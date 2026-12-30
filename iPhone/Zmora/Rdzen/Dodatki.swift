@@ -32,17 +32,22 @@ enum Extra {
     // Effects. Their work is in DodatkiEfekty.swift.
     case trick([String],TrickEdit)
     case untrick([String],Trick.Kind?)
+    // Single sounds. Their work is in Kawalki.swift.
+    case detach(String)
+    case chop(String,[(Double,Double)])
+    case own(Clip,String,[Double],Double,guide:Bool)
+    case spoken([Said],[String]?)               // titles from speech, in MowaAsystent.swift
     // These change what lies in a place, so they go after everything that speaks of the old one.
-    var late:Bool {switch self {case .swap,.replace,.row,.turn,.lock,.roll,.fragment,.song,.sound:return true;default:return false}}
+    var late:Bool {switch self {case .swap,.replace,.row,.turn,.lock,.roll,.fragment,.song,.sound,.own,.spoken:return true;default:return false}}
     var about:[String] {
         switch self {
         case .style(let l,_):return l ?? []
         case .keepStyle(let l,_),.frameEnd(let l,_),.steady(let l,_),.wind(let l,_),.duck(let l,_),.guide(let l,_),.replace(let l,_,_),.keepLook(let l,_),.wearLook(let l,_),.erase(let l,_),.unerase(let l,_):return [l]
-        case .place(let l,_),.row(let l,_,_),.turn(let l,_,_),.lock(let l),.curve(let l,_),.slide(let l,_),.roll(let l,_),.song(let l,_):return [l]
+        case .place(let l,_),.row(let l,_,_),.turn(let l,_,_),.lock(let l),.curve(let l,_),.slide(let l,_),.roll(let l,_),.song(let l,_),.detach(let l),.chop(let l,_):return [l]
         case .swap(let a,let b):return [a,b]
         case .trick(let l,_),.untrick(let l,_):return l
         case .bars(let e):return [e.element,e.over].compactMap{$0}
-        case .metro,.unbars,.fragment,.sound:return []
+        case .metro,.unbars,.fragment,.sound,.own,.spoken:return []
         }
     }
 }
@@ -112,7 +117,7 @@ extension Style {
     }
 }
 extension Extra {
-    static let types = ["styl","zapisz_styl","stabilizacja","wiatr","sciszanie","tylko_do_montazu","zamien","podmien","zapisz_wersje","wersja_koloru","metronom","pasy","usun_pasy","usun_obiekt","cofnij_usuniecie","dzwiek_z_bazy"]+trackTypes+trickTypes
+    static let types = ["styl","zapisz_styl","stabilizacja","wiatr","sciszanie","tylko_do_montazu","zamien","podmien","zapisz_wersje","wersja_koloru","metronom","pasy","usun_pasy","usun_obiekt","cofnij_usuniecie","dzwiek_z_bazy"]+trackTypes+trickTypes+pieceTypes+speechTypes
     static let words = """
      styl: elementy albo caly_film: true, oraz styl z odczytaj_style (albo „brak”), sila i efekty. Pominięty styl zmienia tylko siłę lub efekty. zapisz_styl: element i nazwa, zapisuje wygląd ujęcia na listę stylów użytkownika. \
     stabilizacja: element i sila 0–1, usuwa drgania kamery kosztem lekkiego powiększenia. Gdy element ma zyroskop „jest”, działa z danych kamery i ma też pola najwieksze_powiekszenie, prostowanie, horyzont, falowanie i poprawka_zyroskopu, a zyroskop: false wraca do liczenia z obrazu. wiatr: element i sila 0–1, usuwa szum wiatru z jego dźwięku. sciszanie: element z muzyką i sila 0–1, o ile muzyka cichnie, gdy ktoś mówi. \
@@ -129,16 +134,16 @@ extension Extra {
     Przed większą zmianą koloru zapisz obecny kolor typem zapisz_wersje, jeśli użytkownik chce porównywać. Użytkownik sam może cofnąć każdą Twoją zmianę w historii. \
     Mocne drgania (zmierz_filmy, zmierz_obraz) poprawia stabilizacja, zwykle 0.5–0.8. Gdy użytkownik mówi, że po stabilizacji z żyroskopu obraz dalej drży (tak bywa z DJI O4 Pro z 2026 roku), daj poprawka_zyroskopu 1. Prostowanie i horyzont tylko na prośbę, w locie akrobacyjnym horyzont zostaw na 0. Szum wiatru w dźwięku ujęcia usuwa wiatr. Gdy w filmie ktoś mówi, a gra muzyka, dodaj sciszanie około 0.6. \
     Pasy kinowe (pasy) dawaj raz lub dwa razy w filmie. Ruszają na końcu wypowiedzi, pełne zamknięcie wypada na cięciu, najlepiej na uderzeniu muzyki. Nie słyszysz słów: koniec wypowiedzi oceń z zmierz_dzwiek i powiedz, że to przybliżenie. Przed propozycją sprawdź na klatce, jeśli jest zgoda, czy ważne rzeczy, np. głowa, nie leżą w miejscu pasów. \
-    Usuwanie rzeczy z obrazu: zaznacz obiekt z cieniem i małym zapasem, zawsze najpierw sprawdz_usuniecie. Gdy dobry_wynik jest false, powiedz to wprost i zaproponuj przycięcie, inny kadr albo przebitkę. Próbuj na początku, w środku i na końcu ujęcia. Nie obiecuj czystego wyniku dla wody, liści tuż przy kamerze i dużych rzeczy. dorysuj to tło wymyślone przez AI: zawsze o tym mów. Modelu nie pobierzesz sam, poproś użytkownika. Gdy mała rzecz tylko razi kolorem, lepsza jest maska albo barwy. \
+    Usuwanie rzeczy z obrazu: zaznacz obiekt z cieniem i małym zapasem, zawsze najpierw sprawdz_usuniecie. Gdy dobry_wynik jest false, powiedz to wprost i zaproponuj przycięcie, inny kadr albo przebitkę. Próbuj na początku, w środku i na końcu ujęcia. Nie obiecuj czystego wyniku dla wody, liści tuż przy kamerze i dużych rzeczy. Sposobu dorysuj nie ma na telefonie, działa tylko na Macu. Gdy mała rzecz tylko razi kolorem, lepsza jest maska albo barwy. \
     Wolny ruch kadru (kadr_koniec z powiekszenie większym o 0.05–0.15) ożywia nieruchome ujęcia. \
     Element z polem zdjecie to nieruchome zdjęcie: dodawaj je na 3–5 s od od_s, potem w osobnej propozycji daj mu wolny ruch kadru. Nie zmieniaj mu prędkości, rozmycia ani stabilizacji. \
     Pole rytm w odczytaj_montaz to uderzenia wystukane przez użytkownika lub metronom, w sekundach osi. Są ważniejsze niż zmierz_rytm: gdy są, tnij do nich. Muzyki z Instagrama nie ma w gotowym filmie: użytkownik doda ją tam sam, a Zmora pokaże, którą sekundę utworu ustawić.
     """
     static var schema:[String:Any] {
-        return ["chwile":["type":"array","minItems":1,"maxItems":40,"items":["type":"number","minimum":0],"description":"tylko dla dzwiek_z_bazy: sekundy osi"],"pasy":["type":"string","description":"np. B1, istniejące pasy"],"przebitka":["type":"string","description":"np. P1, tylko dla pasy"],"wysokosc":["description":"tylko dla pasy: część wysokości na jeden pas od 0.03 do 0.3 albo „kinowe”"],"wsuwanie":["type":"number","minimum":0,"maximum":3,"description":"tylko dla pasy, sekundy, domyślnie 0.7"],"wysuwanie":["type":"number","minimum":0,"maximum":3],
+        return ["chwile":["type":"array","minItems":1,"maxItems":40,"items":["type":"number","minimum":0],"description":"dla dzwiek_z_bazy i moj_dzwiek: sekundy osi"],"pasy":["type":"string","description":"np. B1, istniejące pasy"],"przebitka":["type":"string","description":"np. P1, tylko dla pasy"],"wysokosc":["description":"tylko dla pasy: część wysokości na jeden pas od 0.03 do 0.3 albo „kinowe”"],"wsuwanie":["type":"number","minimum":0,"maximum":3,"description":"tylko dla pasy, sekundy, domyślnie 0.7"],"wysuwanie":["type":"number","minimum":0,"maximum":3],
             "caly_film":["type":"boolean","description":"tylko dla styl, zamiast elementy"],"sila":["type":"number","minimum":0,"maximum":1,"description":"dla styl, stabilizacja, wiatr, sciszanie i efekt"],
             "efekty":effects,"z":["type":"string","description":"tylko dla zamien: drugie ujęcie"],"numer":["type":"integer","minimum":1,"description":"dla wersja_koloru i cofnij_usuniecie"],"proba":["type":"string","description":"tylko dla usun_obiekt, np. W1"],
-            "tempo_bpm":["type":"number","minimum":40,"maximum":240],"pierwszy_s":["type":"number","minimum":0,"description":"chwila pierwszego mocnego uderzenia na osi"],"takt":["type":"integer","minimum":1,"maximum":12]].merging(trackSchema){a,_ in a}.merging(trickSchema){a,_ in a}.merging(SteadyEdit.schema){a,_ in a}
+            "tempo_bpm":["type":"number","minimum":40,"maximum":240],"pierwszy_s":["type":"number","minimum":0,"description":"chwila pierwszego mocnego uderzenia na osi"],"takt":["type":"integer","minimum":1,"maximum":12]].merging(trackSchema){a,_ in a}.merging(trickSchema){a,_ in a}.merging(pieceSchema){a,_ in a}.merging(speechSchema){a,_ in a}.merging(SteadyEdit.schema){a,_ in a}
     }
     static var effects:[String:Any] {
         ["type":"object","description":"efekty stylu, 0 wyłącza","properties":Dictionary(uniqueKeysWithValues:Effects.all.map{($0.word,["type":"number","minimum":0,"maximum":1,"description":$0.title] as [String:Any])}),"additionalProperties":false]
@@ -220,7 +225,7 @@ extension Extra {
         case .sound(let s,let all,let volume):
             guard all.allSatisfy({$0<=n.length}) else {throw Failure.message(String(format:"Pole chwile: po zmianach film ma %.2f s.",n.length))}
             for t in all {try n.addSound(s,at:t,volume:volume)}
-            return ["Dźwięk „"+s.name+"” • "+all.prefix(6).map{String(format:"%.1f s",$0).replacingOccurrences(of:".",with:",")}.joined(separator:", ")+(all.count>6 ? " i \(all.count-6) więcej":"")+", \(Int((volume*100).rounded()))%"]
+            return ["Dźwięk „"+trName(s.name)+"” • "+all.prefix(6).map{String(format:"%.1f s",$0).replacingOccurrences(of:".",with:",")}.joined(separator:", ")+(all.count>6 ? " i \(all.count-6) więcej":"")+", \(Int((volume*100).rounded()))%"]
         case .style(let labels,let e):
             let pictures = reach.items.filter{$0.kind != .dzwiek},items = try labels.map{try $0.map{try whole($0)}} ?? pictures.filter{$0.whole}
             guard !items.isEmpty,Set(items.map{$0.id}).count==items.count else {throw Failure.message(items.isEmpty ? "W wybranym zakresie nie ma całego ujęcia.":"To samo ujęcie jest podane dwa razy.")}
@@ -287,6 +292,8 @@ extension Extra {
             let id = i.clip.erased[k-1].id;edit(i){$0.erased.removeAll{$0.id==id}};return [name(i)+" • przywrócenie obiektu \(k)"]
         case .place,.row,.turn,.lock,.curve,.slide,.roll,.fragment,.song:return try applyTrack(&n,reach,timed:timed)
         case .trick,.untrick:return try applyTrick(&n,reach)
+        case .detach,.chop,.own:return try applyPieces(&n,reach,timed:timed)
+        case .spoken:return try applySpeech(&n,reach)
         case .bars(let e):return try e.apply(&n,reach)
         case .unbars(let label):
             var m = reach.project;m.bars = n.bars;n.bars.remove(at:try BarsEdit.find(label,reach,m));return ["Pasy "+label.uppercased()+" • usunięcie"]

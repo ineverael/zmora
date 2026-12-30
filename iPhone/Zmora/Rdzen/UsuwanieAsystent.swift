@@ -68,11 +68,11 @@ extension Erase {
     }
 }
 extension Assistant {
-    static let eraseTool:[String:Any] = ["name":"sprawdz_usuniecie","description":"Szybka próba usunięcia obiektu z ujęcia, na komputerze użytkownika. Nic nie zmienia. Podaj element, czas, w którym obiekt dobrze widać, i prostokąt wokół obiektu RAZEM z cieniem, w ułamkach całego obrazu. slad: T1 z sledz_obiekt, jeśli już jest. staly: true tylko dla plamki na obiektywie, która nie rusza się w kadrze. Wynik: oznaczenie próby W1… do zmiany typu usun_obiekt, sposób, ile miejsca ma prawdziwe tło i czy wynik jest dobry. Jeśli w_toku jest true, wywołaj ponownie z tymi samymi polami. klatki: true dodaje obraz przed i po, tylko za zgodą na klatki.",
+    static let eraseTool:[String:Any] = ["name":"sprawdz_usuniecie","description":"Szybka próba usunięcia obiektu z ujęcia, na telefonie użytkownika. Nic nie zmienia. Podaj element, czas, w którym obiekt dobrze widać, i prostokąt wokół obiektu RAZEM z cieniem, w ułamkach całego obrazu. slad: T1 z sledz_obiekt, jeśli już jest. staly: true tylko dla plamki na obiektywie, która nie rusza się w kadrze. Wynik: oznaczenie próby W1… do zmiany typu usun_obiekt, sposób, ile miejsca ma prawdziwe tło i czy wynik jest dobry. Jeśli w_toku jest true, wywołaj ponownie z tymi samymi polami. klatki: true dodaje obraz przed i po, tylko za zgodą na klatki.",
         "inputSchema":["type":"object","properties":["wersja":["type":"string"],"element":["type":"string"],"czas":["type":"number","minimum":0],
             "x":["type":"number","minimum":0,"maximum":1,"description":"środek obiektu"],"y":["type":"number","minimum":0,"maximum":1],"szerokosc":["type":"number","minimum":0.005,"maximum":1],"wysokosc":["type":"number","minimum":0.005,"maximum":1],
             "ksztalt":["type":"string","enum":["owal","prostokat"],"description":"domyślnie prostokat, obejmuje też rogi"],"slad":["type":"string","description":"np. T1, dla tego samego ujęcia"],"staly":["type":"boolean"],
-            "sposob":["type":"string","enum":Erase.words.map{$0.0},"description":"domyślnie auto. latka: czyste miejsce obok, tlo: obraz z innych chwil, dorysuj: wymyśla AI na tym Macu, wymaga modelu"],"klatki":["type":"boolean"]] as [String:Any],
+            "sposob":["type":"string","enum":Erase.words.map{$0.0},"description":"domyślnie auto. latka: czyste miejsce obok, tlo: obraz z innych chwil, dorysuj: tylko na Macu, na telefonie niedostępne"],"klatki":["type":"boolean"]] as [String:Any],
             "required":["wersja","element","czas","x","y","szerokosc","wysokosc"],"additionalProperties":false] as [String:Any],"annotations":["readOnlyHint":true,"destructiveHint":false,"openWorldHint":false]]
     @MainActor static func eraseTry(_ args:[String:Any],_ r:Reach,_ host:AssistantHost) async throws->[String:Any] {
         guard let label = args["element"] as? String else {throw Failure.message("Podaj element.")}
@@ -92,7 +92,7 @@ extension Assistant {
             known = s;at = s.from
         }
         let painter = try host.painter
-        if way.1 == .drawn,painter==nil {throw Failure.message("Dorysowanie wymaga modelu AI, którego nie ma na tym Macu. Poproś użytkownika, aby pobrał go w Zmorze: zakładka Ujęcie, Usuń obiekt.")}
+        if way.1 == .drawn,painter==nil {throw Failure.message("Dorysowanie działa tylko na Macu. Użyj sposobu tlo albo latka.")}
         let key = EraseShelf.Key(clip:c.id,path:c.path,low:c.start,high:c.end,at:at,box:box,still:still,way:way.1,round:shape=="owal",others:c.erased),end = Date().addingTimeInterval(20)
         var found = EraseShelf.shared.ask(key,known,painter)
         while found.result==nil,Date()<end {try await Task.sleep(nanoseconds:100_000_000);found = EraseShelf.shared.ask(key,known,painter)}

@@ -48,11 +48,11 @@ struct Reach {
         return i
     }
     func film(_ label:String) throws->Film {
-        guard let f=films.first(where:{$0.label.lowercased()==label.lowercased()}) else {throw Failure.message("Film „"+String(label.prefix(12))+"” nie jest zaznaczony do przejrzenia w zakładce AI.")}
+        guard let f=films.first(where:{$0.label.lowercased()==label.lowercased()}) else {throw Failure.message("Film „"+String(label.prefix(12))+"” nie istnieje w tym projekcie.")}
         return f
     }
     func tune(_ label:String) throws->Film {
-        guard let f=tunes.first(where:{$0.label.lowercased()==label.lowercased()}) else {throw Failure.message("Utwór „"+String(label.prefix(12))+"” nie jest zaznaczony do przejrzenia w zakładce AI.")}
+        guard let f=tunes.first(where:{$0.label.lowercased()==label.lowercased()}) else {throw Failure.message("Utwór „"+String(label.prefix(12))+"” nie istnieje w tym projekcie.")}
         return f
     }
     // A whole recording measured like an item, with times in seconds of the recording.
@@ -128,8 +128,9 @@ enum Change {
 struct TitleEdit {
     var label:String?,element:String?
     var text:String?,from:Double?,to:Double?
-    var place:Title.Place?,look:Title.Look?,size:Double?,gold:Bool?,behind:Bool?
+    var place:Title.Place?,look:Title.Look?,size:Double?,ink:Title.Ink?,behind:Bool?
     var spotX:Double?,spotY:Double?,font:String??,move:Title.Move??
+    var block:Bool?,person:Title.Person?,strong:[String]?,second:Title.Ink?
 }
 // Several library films at once over one clip. Times in seconds of that clip.
 struct Split {
@@ -306,7 +307,7 @@ struct Proposal:Identifiable {
                 var t:Title,who="Napis "+(e.label ?? "").uppercased()
                 if let label=e.label {t=p.titles[try written(label)];guard retitled.insert(t.id).inserted else {throw Failure.message("Dwie zmiany napisu \(label).")}}
                 else {t=Title(text:"",pin:Pin(clip:UUID(),src:0))}
-                if let x=e.text {t.text=x.components(separatedBy:.newlines).map{Proposal.text($0,Title.most)}.joined(separator:"\n")}
+                if let x=e.text {t.write(x.components(separatedBy:.newlines).map{Proposal.text($0,Title.most)}.joined(separator:"\n"))}
                 if let label=e.element {
                     let i=try reach.item(label);guard i.kind == .ujecie else {throw Failure.message("Napis należy do ujęcia z głównej ścieżki. Podaj jego numer.")}
                     let a=e.from ?? i.from,b=e.to ?? min(p.length-i.start,a+t.length),last=(reach.range?.upperBound ?? p.length)-i.start
@@ -317,11 +318,12 @@ struct Proposal:Identifiable {
                     guard e.from==nil,e.to==nil else {throw Failure.message("Zmiana czasu napisu potrzebuje pola element.")}
                     who+=" • „"+String(t.line.prefix(60))+"”"
                 } else {throw Failure.message("Nowy napis potrzebuje pola element.")}
-                if let v=e.place {t.place=v;t.spotX=nil;t.spotY=nil};if let v=e.look {t.look=v};if let v=e.size {t.size=v};if let v=e.gold {t.gold=v};if let v=e.behind {t.behind=v}
+                if let v=e.place {t.place=v;t.spotX=nil;t.spotY=nil};if let v=e.look {t.look=v;t.block=false};if e.block==true {t.dress = .block};if let v=e.size {t.size=v};if let v=e.ink {t.ink=v};if let v=e.behind {t.behind=v};if let v=e.person {t.person=v};if let v=e.second {t.second=v}
+                if let v=e.strong {let all=t.words.indices.filter{k in v.contains(t.words[k].lowercased().trimmingCharacters(in:.punctuationCharacters))};t.strong=all.isEmpty ? nil:all}
                 if let x=e.spotX,let y=e.spotY {t.spotX=x;t.spotY=y};if let v=e.font {t.font=v};if let v=e.move {t.move=v}
                 guard t.valid else {throw Failure.message("Pole tekst: od 1 do \(Title.most) znaków.")}
                 if let k=n.titles.firstIndex(where:{$0.id==t.id}) {if n.titles[k]==t {continue};n.titles[k]=t} else {n.titles.append(t)}
-                lines.append(who+(t.behind ? ", za osobą":"")+(t.move.map{", animacja: "+$0.title.lowercased()} ?? ""))
+                lines.append(who+(t.behind ? (t.rim ? ", obrys na osobie":", za osobą"):"")+(t.move.map{", animacja: "+$0.title.lowercased()} ?? ""))
             case .untitle(let label):
                 let t=p.titles[try written(label)];guard retitled.insert(t.id).inserted else {throw Failure.message("Dwie zmiany napisu \(label).")}
                 n.titles.removeAll{$0.id==t.id};lines.append("Napis "+label.uppercased()+" • usunięcie „"+String(t.line.prefix(60))+"”")

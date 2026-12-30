@@ -63,13 +63,13 @@ struct TrialStage:View {
         if x.p != nil {
             ZStack {
                 ZStack {
-                    Color.black;StageView(stage:x.stage)
-                    if !x.playing {Image(systemName:"play.fill").font(.system(size:22)).frame(width:60,height:60).background(.black.opacity(0.5),in:Circle())}
-                }.foregroundStyle(.white).opacity(x.ready ? 1:0.02)
-                HStack(spacing:8) {if !x.ready {ProgressView().controlSize(.small)};Text(x.after ? "Po zmianach":"Przed zmianami").font(.footnote.weight(.semibold))}
-                    .foregroundStyle(x.after ? Shade.copper:Shade.ink).padding(.horizontal,12).padding(.vertical,7).background(.black.opacity(0.7),in:Capsule()).frame(maxHeight:.infinity,alignment:.top).padding(.top,10).opacity(x.covered ? 0:1)
+                    Around();StageView(stage:x.stage)
+                    if !x.playing {Image(systemName:"play.fill").font(.system(size:18)).foregroundStyle(Shade.ink).frame(width:46,height:46).background(Shade.veil(0.5),in:Circle())}
+                }.opacity(x.ready ? 1:0.02)
+                HStack(spacing:8) {if !x.ready {ProgressView().controlSize(.small)};Text(x.after ? tr("Po zmianach"):tr("Przed zmianami")).font(.footnote.weight(.semibold))}
+                    .foregroundStyle(x.after ? Shade.copper:Shade.ink).padding(.horizontal,12).padding(.vertical,7).background(Shade.veil(0.7),in:Capsule()).frame(maxHeight:.infinity,alignment:.top).padding(.top,10).opacity(x.covered ? 0:1)
             }.contentShape(Rectangle()).onTapGesture {x.toggle()}
-            .accessibilityElement().accessibilityLabel(x.playing ? "Zatrzymaj propozycję":"Odtwórz propozycję").accessibilityAddTraits(.isButton)
+            .accessibilityElement().accessibilityLabel(x.playing ? tr("Zatrzymaj propozycję"):tr("Odtwórz propozycję")).accessibilityAddTraits(.isButton)
         }
     }
 }
@@ -86,7 +86,7 @@ struct TrialBar:View {
             HStack(spacing:10) {
                 (Text(Say.exact(x.t)).foregroundStyle(Shade.copper)+Text(" / "+Say.exact(x.length)).foregroundStyle(Shade.faint)).font(.footnote.monospacedDigit()).frame(width:104,alignment:.leading)
                 Sign(x.playing ? "pause.fill":"play.fill",x.playing ? "Zatrzymaj":"Odtwórz") {x.toggle()}.disabled(!x.ready)
-                Choice(all:[(false,"Przed "+Say.short(p.base.length)),(true,"Po "+Say.short(p.result.length))],now:x.after) {x.side($0)}
+                Choice(all:[(false,tr("Przed ")+Say.short(p.base.length)),(true,tr("Po ")+Say.short(p.result.length))],now:x.after) {x.side($0)}
             }.frame(height:44)
         }
     }
@@ -101,12 +101,12 @@ struct TalkButton:View {
     var body:some View {
         Button(action:open) {
             ZStack {
-                Circle().fill(LinearGradient(colors:[Shade.copper,Shade.ember],startPoint:.top,endPoint:.bottom))
-                if c.busy {ProgressView().tint(.black)} else {Text("AI").font(.subheadline.bold()).foregroundStyle(.black)}
+                Circle().fill(LinearGradient(colors:[Shade.fire,Shade.ember],startPoint:.top,endPoint:.bottom))
+                if c.busy {ProgressView().tint(Shade.on)} else {Text(tr("AI")).font(.subheadline.bold()).foregroundStyle(Shade.on)}
             }.frame(width:44,height:44).shadow(color:.black.opacity(0.4),radius:4)
-            .overlay(alignment:.topTrailing) {if !c.busy,news || h.proposal != nil {Circle().fill(Shade.gold).frame(width:13,height:13).overlay(Circle().stroke(.black,lineWidth:2))}}
+            .overlay(alignment:.topTrailing) {if !c.busy,news || h.proposal != nil || h.noteOffer != nil {Circle().fill(Shade.gold).frame(width:13,height:13).overlay(Circle().stroke(Shade.card,lineWidth:2))}}
         }.buttonStyle(.plain).onChange(of:c.busy) {was,now in if was,!now {news = true}}
-        .accessibilityLabel("Asystent AI"+(c.busy ? ", pracuje":h.proposal != nil ? ", propozycja czeka":news ? ", jest odpowiedź":""))
+        .accessibilityLabel(tr("Asystent AI")+(c.busy ? tr(", pracuje"):h.proposal != nil ? tr(", propozycja czeka"):news ? tr(", jest odpowiedź"):""))
     }
 }
 
@@ -122,7 +122,9 @@ struct TalkOver:View {
     @State private var note:String?
     @State private var tall = 60.0
     @FocusState private var writing:Bool
-    private let ideas = ["Wyrównaj kolory wszystkich ujęć","Zrób z tego krótką, dynamiczną rolkę","Dopasuj cięcia do muzyki","Ustaw kadr na osobę w każdym ujęciu"]
+    @StateObject private var ear = Dictation()
+    private var ideas:[String] {(h.past ? ["Na czym skończyliśmy?"]:[])+TalkOver.starts}
+    private static let starts = ["Wyrównaj kolory wszystkich ujęć","Zrób z tego krótką, dynamiczną rolkę","Dopasuj cięcia do muzyki","Ustaw kadr na osobę w każdym ujęciu"]
     private var large:Bool {form == .large || !c.hasKey}
     // How dark the whole sheet is, and how much the ground under the letters adds, so that together they are always dark enough.
     private var veil:Double {c.hasKey ? 1-clear:1}
@@ -133,8 +135,8 @@ struct TalkOver:View {
             top
             if fading {
                 HStack(spacing:12) {
-                    Text("Przezroczystość").font(.subheadline)
-                    Slider(value:$clear,in:0...1).accessibilityLabel("Przezroczystość").accessibilityValue(percent(clear))
+                    Text(tr("Przezroczystość")).font(.subheadline)
+                    Slider(value:$clear,in:0...1).accessibilityLabel(tr("Przezroczystość")).accessibilityValue(percent(clear))
                     Text(percent(clear)).font(.footnote.monospacedDigit()).foregroundStyle(Shade.gold).frame(width:44,alignment:.trailing)
                 }.padding(.horizontal,12).frame(height:44).background(card,in:RoundedRectangle(cornerRadius:12)).padding(.horizontal,12).padding(.bottom,6)
             }
@@ -168,17 +170,21 @@ struct TalkOver:View {
         .gesture(DragGesture(minimumDistance:12).onEnded {d in let y = d.translation.height;if y < -30 {turn(.large)} else if y>30 {turn(large && c.hasKey ? .small:nil)}})
     }
     private func sign(_ icon:String,_ name:String,_ act:@escaping ()->Void)->some View {
-        Button(action:act) {Image(systemName:icon).font(.system(size:15,weight:.semibold)).frame(width:32,height:32).background(.black.opacity(under),in:Circle()).frame(width:44,height:44).contentShape(Rectangle())}.buttonStyle(.plain).accessibilityLabel(name)
+        Button(action:act) {Image(systemName:icon).font(.system(size:15,weight:.semibold)).frame(width:32,height:32).background(Shade.veil(under),in:Circle()).frame(width:44,height:44).contentShape(Rectangle())}.buttonStyle(.plain).accessibilityLabel(trName(name))
     }
     private var entry:some View {
         VStack(alignment:.leading,spacing:4) {
             if h.proposal==nil,let a = h.aim.short {Label(a,systemImage:"scope").font(.caption).foregroundStyle(Shade.head).under(under).padding(.leading,4)}
+            if let p = ear.problem {
+                HStack {Text(p).font(.footnote).foregroundStyle(Shade.copper);if ear.denied {Button(tr("Ustawienia")) {if let u = URL(string:UIApplication.openSettingsURLString) {UIApplication.shared.open(u)}}.font(.footnote.weight(.semibold)).frame(minHeight:44)}}.under(under)
+            }
             HStack(alignment:.bottom,spacing:4) {
-                TextField("",text:$c.draft,prompt:Text("Co zmienić?").foregroundStyle(Shade.faint),axis:.vertical).lineLimit(1...(large ? 5:3)).focused($writing).padding(.horizontal,14).padding(.vertical,11).background(card,in:RoundedRectangle(cornerRadius:20))
+                MicButton(d:ear,c:c) {writing = false;m.pause();trial.pause()}.background(Shade.veil(under),in:Circle())
+                TextField("",text:$c.draft,prompt:Text(ear.on ? tr("Słucham…"):tr("Co zmienić?")).foregroundStyle(Shade.faint),axis:.vertical).lineLimit(1...(large ? 5:3)).focused($writing).padding(.horizontal,14).padding(.vertical,11).background(card,in:RoundedRectangle(cornerRadius:20))
                 Group {
                     if c.busy {Sign("stop.circle.fill","Zatrzymaj") {c.stop()}}
-                    else {Sign("arrow.up.circle.fill","Wyślij") {writing = false;note = nil;c.send()}.disabled(c.draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)}
-                }.foregroundStyle(Shade.copper).background(.black.opacity(under),in:Circle())
+                    else {Sign("arrow.up.circle.fill","Wyślij") {ear.stop();writing = false;note = nil;c.send()}.disabled(c.draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)}
+                }.foregroundStyle(Shade.copper).background(Shade.veil(under),in:Circle())
             }
         }.padding(.horizontal,12).padding(.vertical,6)
     }
@@ -194,6 +200,7 @@ struct TalkOver:View {
                     if c.busy {doing}
                     if let n = note {said(n)}
                     if let o = h.memory.offer {OfferCard(o:o) {h.keep(o,$0)}}
+                    if let o = h.noteOffer {NoteCard(o) {h.settle(o,$0)}.id(o.id)}
                     if c.lines.isEmpty {
                         ScrollView(.horizontal) {HStack(spacing:8) {ForEach(ideas,id:\.self) {t in idea(t).fixedSize()}}}.scrollIndicators(.hidden)
                     }
@@ -208,7 +215,7 @@ struct TalkOver:View {
     private func brief(_ p:Proposal)->some View {
         let now = h.chosen ?? p
         return VStack(alignment:.leading,spacing:8) {
-            HStack(alignment:.firstTextBaseline) {Text(verbatim:p.title).font(.headline).lineLimit(2);Spacer();Button("Szczegóły") {turn(.large)}.font(.subheadline.weight(.semibold)).foregroundStyle(Shade.copper)}
+            HStack(alignment:.firstTextBaseline) {Text(verbatim:p.title).font(.headline).lineLimit(2);Spacer();Button(tr("Szczegóły")) {turn(.large)}.font(.subheadline.weight(.semibold)).foregroundStyle(Shade.copper)}
             if !p.reason.isEmpty {Text(verbatim:p.reason).font(.subheadline).lineLimit(2)}
             if let t = h.unfit {Text(t).font(.footnote).foregroundStyle(Shade.copper)}
             TrialBar(x:trial)
@@ -217,8 +224,8 @@ struct TalkOver:View {
     }
     private func decision(_ p:Proposal)->some View {
         HStack(spacing:8) {
-            Button("Odrzuć") {h.decide(false);note = "Odrzucone. Film się nie zmienił.";turn(.small)}.buttonStyle(Key(height:44))
-            Button("Zastosuj") {h.decide(true);note = "Zastosowane. Cofniesz to strzałką pod filmem.";turn(.small)}.buttonStyle(Key(main:true,height:44)).disabled(h.chosen==nil)
+            Button(tr("Odrzuć")) {h.decide(false);note = tr("Odrzucone. Film się nie zmienił.");turn(.small)}.buttonStyle(Key(height:40))
+            Button(tr("Zastosuj")) {h.decide(true);note = tr("Zastosowane. Cofniesz to strzałką pod filmem.");turn(.small)}.buttonStyle(Key(main:true,height:40)).disabled(h.chosen==nil)
         }
     }
 
@@ -232,6 +239,7 @@ struct TalkOver:View {
                 if c.busy {doing}
                 if let n = note {said(n)}
                 if let o = h.memory.offer {OfferCard(o:o) {h.keep(o,$0)}}
+                if h.proposal==nil,let o = h.noteOffer {NoteCard(o) {h.settle(o,$0)}.id(o.id)}
                 if let p = h.proposal {full(p)}
             }.padding(.horizontal,12).padding(.vertical,8)
         }.defaultScrollAnchor(.bottom).scrollDismissesKeyboard(.interactively).frame(maxHeight:.infinity)
@@ -250,34 +258,34 @@ struct TalkOver:View {
             Text(verbatim:p.title).font(.headline)
             if !p.reason.isEmpty {Text(verbatim:p.reason).font(.subheadline)}
             ForEach(Array(now.shown.prefix(12).enumerated()),id:\.offset) {Text(verbatim:"• "+$1).font(.footnote)}
-            if now.shown.count>12 {Text("oraz \(now.shown.count-12) innych").font(.footnote).foregroundStyle(Shade.faint)}
-            Text(abs(now.base.length-now.result.length)<0.001 ? "Długość bez zmian":"Długość \(Say.exact(now.base.length)) → \(Say.exact(now.result.length))").font(.footnote.monospacedDigit()).foregroundStyle(Shade.copper)
+            if now.shown.count>12 {Text(tr("oraz \(now.shown.count-12) innych")).font(.footnote).foregroundStyle(Shade.faint)}
+            Text(abs(now.base.length-now.result.length)<0.001 ? tr("Długość bez zmian"):tr("Długość \(Say.exact(now.base.length)) → \(Say.exact(now.result.length))")).font(.footnote.monospacedDigit()).foregroundStyle(Shade.copper)
             if p.parts.count>1 {
                 ForEach(p.parts,id:\.self) {x in Switch(name:x.title,hint:nil,on:h.wanted.contains(x)) {on in var w = h.wanted;if on {w.insert(x)} else {w.remove(x)};h.pick(w)}}
             }
             if let t = h.unfit {Text(t).font(.footnote).foregroundStyle(Shade.copper)}
-            Button("Zobacz na filmie") {turn(.small)}.buttonStyle(Key(height:44)).disabled(h.chosen==nil || now.result.clips.isEmpty)
+            Button(tr("Zobacz na filmie")) {turn(.small)}.buttonStyle(Key(height:40)).disabled(h.chosen==nil || now.result.clips.isEmpty)
             decision(now)
         }.padding(14).background(card,in:RoundedRectangle(cornerRadius:14)).overlay(RoundedRectangle(cornerRadius:14).stroke(Shade.copper.opacity(0.6)))
     }
 
     // MARK: shared pieces
     private func said(_ t:String,trouble:Bool = false)->some View {
-        Text(verbatim:t).foregroundStyle(trouble ? Shade.copper:Color.white).under(under).frame(maxWidth:.infinity,alignment:.leading)
+        Text(verbatim:t).foregroundStyle(trouble ? Shade.copper:Shade.ink).under(under).frame(maxWidth:.infinity,alignment:.leading)
     }
     private var doing:some View {HStack(spacing:10) {ProgressView().controlSize(.small);Text(c.doing).font(.footnote)}.under(under)}
     private func idea(_ t:String)->some View {
-        Button {c.draft = t;writing = true} label:{Text(t).font(.subheadline).frame(minHeight:44).padding(.horizontal,14).background(card,in:RoundedRectangle(cornerRadius:12))}.buttonStyle(.plain)
+        Button {c.draft = trName(t);writing = true} label:{Text(trName(t)).font(.subheadline).frame(minHeight:44).padding(.horizontal,14).background(card,in:RoundedRectangle(cornerRadius:12))}.buttonStyle(.plain)
     }
     private var consent:some View {
         VStack(alignment:.leading,spacing:10) {
-            Text("Czy asystent może oglądać klatki z filmu?").font(.headline)
-            Text("Pojedyncze obrazy trafią do firmy \(c.talker.maker). Bez zgody wysyłane są tylko pomiary, np. jasność i rytm. Zmienisz to w ustawieniach.").font(.footnote).foregroundStyle(Shade.faint)
-            HStack(spacing:8) {Button("Nie") {h.framesAllowed = false}.buttonStyle(Key(height:44));Button("Tak") {h.framesAllowed = true}.buttonStyle(Key(height:44))}
+            Text(tr("Czy asystent może oglądać klatki z filmu?")).font(.headline)
+            Text(tr("Pojedyncze obrazy trafią do firmy \(c.talker.maker). Bez zgody wysyłane są tylko pomiary, np. jasność i rytm. Zmienisz to w ustawieniach.")).font(.footnote).foregroundStyle(Shade.faint)
+            HStack(spacing:8) {Button(tr("Nie")) {h.framesAllowed = false}.buttonStyle(Key(height:40));Button(tr("Tak")) {h.framesAllowed = true}.buttonStyle(Key(height:40))}
         }.padding(12).background(card,in:RoundedRectangle(cornerRadius:14))
     }
 }
 // A dark ground only under the words. It grows by itself as the sheet gets clearer.
 private extension View {
-    func under(_ dark:Double)->some View {padding(.horizontal,8).padding(.vertical,5).background(.black.opacity(dark),in:RoundedRectangle(cornerRadius:8))}
+    func under(_ dark:Double)->some View {padding(.horizontal,8).padding(.vertical,5).background(Shade.veil(dark),in:RoundedRectangle(cornerRadius:8))}
 }

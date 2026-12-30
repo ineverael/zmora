@@ -4,7 +4,7 @@ import AudioToolbox
 // How the menus answer a finger: with a shake, and with a sound when it is wanted.
 enum Buzz:String,CaseIterable {
     case none,light,middle,strong
-    var title:String {switch self {case .none:"Brak";case .light:"Lekkie";case .middle:"Średnie";case .strong:"Mocne"}}
+    var title:String {switch self {case .none:"Brak";case .light:"Lekkie";case .middle:tr("Średnie",en:"Medium");case .strong:"Mocne"}}
 }
 enum Click:String,CaseIterable {
     case none,quiet,loud

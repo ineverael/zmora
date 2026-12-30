@@ -6,7 +6,7 @@ import SwiftUI
     struct Entry:Identifiable {
         let url:URL,project:Project?,date:Date
         var id:URL {url}
-        var name:String {project?.name ?? "Projekt bez nazwy"}
+        var name:String {project?.name ?? tr("Projekt bez nazwy")}
     }
     @Published private(set) var all:[Entry] = []
     @Published private(set) var gone:Entry?
@@ -58,7 +58,7 @@ import SwiftUI
     }
     func open(_ e:Entry) throws->Project {try Shelf.load(e.url)}
     func make(_ name:String,_ format:Format,_ fps:Int) throws->Entry {
-        var p = Project();p.name = tidy(name) ?? free("Nowy film");p.format = format;p.fps = fps;p.sources = [];p.version = 2
+        var p = Project();p.name = tidy(name) ?? free(tr("Nowy film"));p.format = format;p.fps = fps;p.sources = [];p.version = 2
         return try add(p)
     }
     private func add(_ p:Project) throws->Entry {
@@ -70,7 +70,7 @@ import SwiftUI
         guard let n = tidy(name) else {return}
         run {var p = try open(e);p.name = n;try p.save(e.url)}
     }
-    func copy(_ e:Entry) {run {var p = try open(e);p.name = free(e.name+" – kopia");_ = try add(p)}}
+    func copy(_ e:Entry) {run {var p = try open(e);p.name = free(e.name+tr(" – kopia"));_ = try add(p)}}
     func remove(_ e:Entry) {
         run {
             try FileManager.default.moveItem(at:e.url,to:Shelf.bin.appendingPathComponent(e.url.lastPathComponent))
@@ -117,6 +117,7 @@ import SwiftUI
 }
 struct ShelfView:View {
     @ObservedObject var shelf:Shelf
+    @Binding var language:Language
     let open:(Shelf.Entry,Bool)->Void
     @State private var making = false
     @State private var naming:Shelf.Entry?
@@ -130,57 +131,58 @@ struct ShelfView:View {
         VStack(spacing:0) {
             HStack(spacing:10) {
                 Image("Znak").resizable().frame(width:32,height:32).clipShape(RoundedRectangle(cornerRadius:7)).accessibilityHidden(true)
-                Text("ZMORA").font(.subheadline.weight(.semibold)).tracking(3)
+                Text(tr("ZMORA")).font(.subheadline.weight(.semibold)).tracking(3)
                 Spacer()
+                LanguageButton(now:$language)
                 Sign("questionmark.circle","Instrukcja obsługi") {helping = true}.foregroundStyle(Shade.copper)
-                Button {telling = true} label:{Label("Z Maca",systemImage:"square.and.arrow.down").font(.subheadline.weight(.semibold)).frame(minHeight:44)}.foregroundStyle(Shade.copper).accessibilityLabel("Wczytaj projekt z Maca")
+                Button {telling = true} label:{Label(tr("Z Maca"),systemImage:"square.and.arrow.down").font(.subheadline.weight(.semibold)).frame(minHeight:44)}.foregroundStyle(Shade.copper).accessibilityLabel(tr("Wczytaj projekt z Maca"))
             }.padding(.horizontal,18).frame(height:52)
             ScrollView {
-                VStack(alignment:.leading,spacing:12) {
-                    Text("Projekty").font(.largeTitle.bold()).padding(.leading,4).accessibilityAddTraits(.isHeader)
+                VStack(alignment:.leading,spacing:8) {
+                    Text(tr("Projekty")).font(.title.bold()).padding(.leading,4).accessibilityAddTraits(.isHeader)
                     if shelf.all.isEmpty {
                         VStack(spacing:10) {
                             Image(systemName:"film.stack").font(.system(size:38)).foregroundStyle(Shade.copper)
-                            Text("Nie masz jeszcze projektów").font(.headline)
-                            Text("Dotknij „Nowy projekt” i wybierz filmy ze Zdjęć. Projekt z komputera wczytasz przyciskiem „Z Maca”.").font(.subheadline).foregroundStyle(Shade.faint).multilineTextAlignment(.center)
+                            Text(tr("Nie masz jeszcze projektów")).font(.headline)
+                            Text(tr("Dotknij „Nowy projekt” i wybierz filmy ze Zdjęć. Projekt z komputera wczytasz przyciskiem „Z Maca”.")).font(.subheadline).foregroundStyle(Shade.faint).multilineTextAlignment(.center)
                         }.frame(maxWidth:.infinity).padding(.vertical,90)
                     }
                     ForEach(shelf.all) {row($0)}
                 }.padding(.horizontal,16).padding(.bottom,20)
             }
             Divider().overlay(Shade.line)
-            Button {making = true} label:{Label("Nowy projekt",systemImage:"plus")}.buttonStyle(Key(main:true)).padding(.horizontal,16).padding(.vertical,12)
+            Button {making = true} label:{Label(tr("Nowy projekt"),systemImage:"plus")}.buttonStyle(Key(main:true)).padding(.horizontal,16).padding(.vertical,12)
         }
         .overlay(alignment:.bottom) {
             if shelf.gone != nil {
-                HStack {Text("Projekt usunięty");Spacer();Button("Cofnij") {shelf.bringBack()}.fontWeight(.semibold).foregroundStyle(Shade.copper).frame(minHeight:44)}
+                HStack {Text(tr("Projekt usunięty"));Spacer();Button(tr("Cofnij")) {shelf.bringBack()}.fontWeight(.semibold).foregroundStyle(Shade.copper).frame(minHeight:44)}
                     .padding(.horizontal,16).padding(.vertical,4).background(Shade.key,in:RoundedRectangle(cornerRadius:12)).padding(.horizontal,16).padding(.bottom,88).transition(.move(edge:.bottom).combined(with:.opacity))
             }
         }.animation(.easeOut(duration:0.2),value:shelf.gone?.url)
         .overlay {if let x = got.part {
             VStack(spacing:12) {
-                Text("Wczytuję projekt").font(.headline)
+                Text(tr("Wczytuję projekt")).font(.headline)
                 ProgressView(value:x).frame(width:200)
-                Text("Pliki z iCloud najpierw się pobierają.").font(.footnote).foregroundStyle(Shade.faint)
-                Button("Przerwij") {got.stop()}.foregroundStyle(Shade.copper).frame(minWidth:88,minHeight:44)
-            }.padding(20).background(Shade.card,in:RoundedRectangle(cornerRadius:14)).frame(maxWidth:.infinity,maxHeight:.infinity).background(.black.opacity(0.5))
+                Text(tr("Pliki z iCloud najpierw się pobierają.")).font(.footnote).foregroundStyle(Shade.faint)
+                Button(tr("Przerwij")) {got.stop()}.foregroundStyle(Shade.copper).frame(minWidth:88,minHeight:44)
+            }.padding(20).background(Shade.card,in:RoundedRectangle(cornerRadius:14)).frame(maxWidth:.infinity,maxHeight:.infinity).background(.black.opacity(0.35))
         }}
         .fileImporter(isPresented:$finding,allowedContentTypes:[.folder]) {r in
             switch r {case .success(let u):got.open(u,shelf);case .failure(let e):shelf.problemed(e)}
         }
-        .alert("Projekt z Maca",isPresented:$telling) {
-            Button("Anuluj",role:.cancel) {}
-            Button("Wybierz folder") {finding = true}
-        } message:{Text("Na Macu wybierz „Spakuj z filmami…” i prześlij folder przez AirDrop albo iCloud. Tutaj wejdź do tego folderu i dotknij „Otwórz”.")}
+        .alert(tr("Projekt z Maca"),isPresented:$telling) {
+            Button(tr("Anuluj"),role:.cancel) {}
+            Button(tr("Wybierz folder")) {finding = true}
+        } message:{Text(tr("Na Macu wybierz „Spakuj z filmami…” i prześlij folder przez AirDrop albo iCloud. Tutaj wejdź do tego folderu i dotknij „Otwórz”."))}
         .fullScreenCover(isPresented:$helping) {HelpView()}
         .fullScreenCover(item:$sending) {PackView(project:$0)}
         .fullScreenCover(isPresented:$making) {NewView {n,f,k in
             do {let e = try shelf.make(n,f,k);making = false;open(e,true)} catch {making = false;shelf.problem = error.localizedDescription}
         }}
-        .alert("Nazwa projektu",isPresented:Binding(get:{naming != nil},set:{if !$0 {naming = nil}})) {
-            TextField("Nazwa",text:$name)
-            Button("Anuluj",role:.cancel) {}
-            Button("Zapisz") {if let e = naming {shelf.rename(e,name)}}
+        .alert(tr("Nazwa projektu"),isPresented:Binding(get:{naming != nil},set:{if !$0 {naming = nil}})) {
+            TextField(tr("Nazwa"),text:$name)
+            Button(tr("Anuluj"),role:.cancel) {}
+            Button(tr("Zapisz")) {if let e = naming {shelf.rename(e,name)}}
         }
         .problem($shelf.problem)
     }
@@ -191,24 +193,24 @@ struct ShelfView:View {
                     Cover(project:e.project)
                     VStack(alignment:.leading,spacing:3) {
                         Text(e.name).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
-                        Text(e.project.map{"\($0.format.rawValue), \(Say.short($0.length))"} ?? "Nie można odczytać").font(.subheadline).foregroundStyle(Shade.faint)
+                        Text(e.project.map{"\($0.format.rawValue), \(Say.short($0.length))"} ?? tr("Nie można odczytać")).font(.subheadline).foregroundStyle(Shade.faint)
                         Text(day(e.date)).font(.subheadline).foregroundStyle(Shade.faint)
                     }
                     Spacer(minLength:0)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain).disabled(e.project==nil)
             Menu {
-                Button {name = e.name;naming = e} label:{Label("Zmień nazwę",systemImage:"pencil")}.disabled(e.project==nil)
-                Button {shelf.copy(e)} label:{Label("Powiel",systemImage:"plus.square.on.square")}.disabled(e.project==nil)
-                Button {sending = e} label:{Label("Przenieś na Maca",systemImage:"laptopcomputer.and.arrow.down")}.disabled(e.project==nil)
-                Button(role:.destructive) {shelf.remove(e)} label:{Label("Usuń projekt",systemImage:"trash")}
-            } label:{Image(systemName:"ellipsis").font(.system(size:19,weight:.medium)).frame(width:44,height:60).contentShape(Rectangle())}.foregroundStyle(Shade.ink).accessibilityLabel("Opcje projektu \(e.name)")
-        }.padding(10).background(Shade.card,in:RoundedRectangle(cornerRadius:14))
+                Button {name = e.name;naming = e} label:{Label(tr("Zmień nazwę"),systemImage:"pencil")}.disabled(e.project==nil)
+                Button {shelf.copy(e)} label:{Label(tr("Powiel"),systemImage:"plus.square.on.square")}.disabled(e.project==nil)
+                Button {sending = e} label:{Label(tr("Przenieś na Maca"),systemImage:"laptopcomputer.and.arrow.down")}.disabled(e.project==nil)
+                Button(role:.destructive) {shelf.remove(e)} label:{Label(tr("Usuń projekt"),systemImage:"trash")}
+            } label:{Image(systemName:"ellipsis").font(.system(size:19,weight:.medium)).frame(width:44,height:60).contentShape(Rectangle())}.foregroundStyle(Shade.ink).accessibilityLabel(tr("Opcje projektu \(e.name)"))
+        }.padding(8).background(Shade.card,in:RoundedRectangle(cornerRadius:14)).shadow(color:.black.opacity(0.05),radius:5,y:2)
     }
     private func day(_ d:Date)->String {
         let c = Calendar.current
-        if c.isDateInToday(d) {return "dzisiaj"};if c.isDateInYesterday(d) {return "wczoraj"}
-        let same = c.isDate(d,equalTo:Date(),toGranularity:.year),s = Date.FormatStyle(locale:Locale(identifier:"pl_PL")).day().month(.wide)
+        if c.isDateInToday(d) {return tr("dzisiaj")};if c.isDateInYesterday(d) {return tr("wczoraj")}
+        let same = c.isDate(d,equalTo:Date(),toGranularity:.year),s = Date.FormatStyle(locale:Language.now.dates).day().month(.wide)
         return d.formatted(same ? s:s.year())
     }
 }
@@ -217,12 +219,12 @@ struct Cover:View {
     let project:Project?
     @State private var image:UIImage?
     var body:some View {
-        let s = project?.format.size ?? CGSize(width:1,height:1),k = 88/max(s.width,s.height)
+        let s = project?.format.size ?? CGSize(width:1,height:1),k = 62/max(s.width,s.height)
         ZStack {
-            Color.black
+            Shade.key
             if let image {Image(uiImage:image).resizable().scaledToFill().frame(width:s.width*k,height:s.height*k).clipped()}
             else {Image(systemName:"film").foregroundStyle(Shade.faint)}
-        }.frame(width:88,height:88).clipShape(RoundedRectangle(cornerRadius:10)).accessibilityHidden(true)
+        }.frame(width:62,height:62).clipShape(RoundedRectangle(cornerRadius:10)).accessibilityHidden(true)
         .task(id:project?.clips.first) {
             guard let c = project?.clips.first else {image = nil;return}
             image = await Thumbs.shared.still(c.path,c.start+min(0.5,c.span/2))
@@ -238,19 +240,19 @@ struct NewView:View {
     var body:some View {
         VStack(spacing:0) {
             ZStack {
-                Text("Nowy projekt").font(.headline)
+                Text(tr("Nowy projekt")).font(.headline)
                 HStack {Sign("xmark","Zamknij") {dismiss()};Spacer()}
             }.padding(.horizontal,8).frame(height:52)
             ScrollView {
                 VStack(alignment:.leading,spacing:8) {
-                    Text("Nazwa").font(.subheadline).foregroundStyle(Shade.faint)
-                    TextField("Nowy film",text:$name).submitLabel(.done).padding(.horizontal,14).frame(height:50).background(.black,in:RoundedRectangle(cornerRadius:12)).overlay(RoundedRectangle(cornerRadius:12).stroke(Shade.line))
+                    Text(tr("Nazwa")).font(.subheadline).foregroundStyle(Shade.faint)
+                    TextField(tr("Nowy film"),text:$name).submitLabel(.done).padding(.horizontal,14).frame(height:50).background(Shade.card,in:RoundedRectangle(cornerRadius:12)).overlay(RoundedRectangle(cornerRadius:12).stroke(Shade.line))
                     ShapePicker(format:$format,fps:$fps).padding(.top,10)
-                    Text("Format i klatki możesz potem zmienić.").font(.footnote).foregroundStyle(Shade.faint).padding(.top,6)
+                    Text(tr("Format i klatki możesz potem zmienić.")).font(.footnote).foregroundStyle(Shade.faint).padding(.top,6)
                 }.padding(16)
             }.scrollDismissesKeyboard(.interactively)
             Divider().overlay(Shade.line)
-            Button("Utwórz i wybierz filmy") {make(name,format,fps)}.buttonStyle(Key(main:true)).padding(.horizontal,16).padding(.vertical,12)
+            Button(tr("Utwórz i wybierz filmy")) {make(name,format,fps)}.buttonStyle(Key(main:true)).padding(.horizontal,16).padding(.vertical,12)
         }.foregroundStyle(Shade.ink).background(Shade.ground.ignoresSafeArea())
     }
 }
@@ -260,20 +262,20 @@ struct ShapePicker:View {
     private let kinds:[(Format,String)] = [(.tall,"Rolka 9:16"),(.square,"Kwadrat 1:1"),(.wide,"Poziomo 16:9")]
     var body:some View {
         VStack(alignment:.leading,spacing:8) {
-            Text("Format").font(.subheadline).foregroundStyle(Shade.faint)
+            Text(tr("Format")).font(.subheadline).foregroundStyle(Shade.faint)
             HStack(spacing:8) {
                 ForEach(kinds,id:\.1) {f,n in
                     let on = f==format,k = 44/max(f.size.width,f.size.height)*(f == .wide ? 1.3:1)
                     Button {format = f} label:{
                         VStack(spacing:8) {
                             RoundedRectangle(cornerRadius:3).stroke(lineWidth:2).frame(width:f.size.width*k,height:f.size.height*k).frame(height:46)
-                            Text(n).font(.footnote).lineLimit(1).minimumScaleFactor(0.8)
+                            Text(trName(n)).font(.footnote).lineLimit(1).minimumScaleFactor(0.8)
                         }.frame(maxWidth:.infinity).padding(.vertical,12).background(on ? Shade.glow:Shade.card,in:RoundedRectangle(cornerRadius:12))
                         .overlay(RoundedRectangle(cornerRadius:12).stroke(on ? Shade.copper:.clear,lineWidth:2)).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected:[])
                 }
             }
-            Text("Klatki na sekundę").font(.subheadline).foregroundStyle(Shade.faint).padding(.top,8)
+            Text(tr("Klatki na sekundę")).font(.subheadline).foregroundStyle(Shade.faint).padding(.top,8)
             HStack(spacing:8) {
                 ForEach(Project.rates,id:\.self) {r in
                     let on = r==fps

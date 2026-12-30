@@ -15,9 +15,9 @@ struct Title:Identifiable,Codable,Equatable {
         var title:String {[tr("Góra"),tr("Środek"),tr("Dół")][Place.allCases.firstIndex(of:self)!]}
     }
     // How the text comes in. It always ends in its usual place.
-    enum Move:String,Codable,CaseIterable {case rise,side,pop,stamp,type,words
-        var word:String {["z_dolu","z_boku","wyskok","stempel","pisanie","slowa"][Move.allCases.firstIndex(of:self)!]}
-        var title:String {[tr("Z dołu"),tr("Z boku"),tr("Wyskok"),tr("Stempel"),tr("Pisanie"),tr("Słowa")][Move.allCases.firstIndex(of:self)!]}
+    enum Move:String,Codable,CaseIterable {case rise,side,pop,stamp,type,words,fade
+        var word:String {["z_dolu","z_boku","wyskok","stempel","pisanie","slowa","przenikanie"][Move.allCases.firstIndex(of:self)!]}
+        var title:String {[tr("Z dołu"),tr("Z boku"),tr("Wyskok"),tr("Stempel"),tr("Pisanie"),tr("Słowa"),tr("Przenikanie")][Move.allCases.firstIndex(of:self)!]}
     }
     // The name for the assistant, the PostScript name and the name for people. All are on the iPhone and on the Mac and have Polish letters.
     static let fonts:[(word:String,face:String?,title:String)] = [("zwykla",nil,"Zwykła"),("avenir","AvenirNext-Bold","Avenir"),("impact","Impact","Impact"),("waska","DINCondensed-Bold","Wąska"),("futura","Futura-CondensedExtraBold","Futura"),("georgia","Georgia-Bold","Georgia"),("didot","Didot-Bold","Didot"),("maszyna","AmericanTypewriter-Bold","Maszyna"),("pisak","MarkerFelt-Wide","Pisak"),("notatka","Noteworthy-Bold","Notatka"),("odreczna","SnellRoundhand-Bold","Odręczna")]
@@ -35,8 +35,46 @@ struct Title:Identifiable,Codable,Equatable {
     var font:String?                    // PostScript name, nil is the font of the system
     var move:Move?                      // nil stands still
     var behind = false      // a person in the picture covers it
+    var colour:String?      // word of an ink. White and gold stay in gold, which older programs know
+    // Older programs do not know what follows either. Its work is in Bloki.swift.
+    var block = false       // every line has the same width
+    var rim = false         // on the person who covers the title only the edges of its letters stay
+    var strong:[Int]?       // important words, by number
+    var accent:String?      // their colour
+    var times:[Double]?     // when each word comes in, from the start of the title
+    struct Ink:Equatable {
+        let word:String,name:String,r:Double,g:Double,b:Double
+        var title:String {tr(Words(stringLiteral:name))}
+        var dark:Bool {0.2126*r+0.7152*g+0.0722*b<0.25}     // needs something light behind it
+    }
+    static let inks:[Ink] = [
+        .init(word:"bialy",name:"Biały",r:1,g:1,b:1),
+        .init(word:"czarny",name:"Czarny",r:0.05,g:0.05,b:0.05),
+        .init(word:"szary",name:"Szary",r:0.68,g:0.68,b:0.7),
+        .init(word:"kremowy",name:"Kremowy",r:1,g:0.93,b:0.78),
+        .init(word:"zloty",name:"Złoty",r:1,g:0.84,b:0.3),
+        .init(word:"zolty",name:"Żółty",r:1,g:0.95,b:0.1),
+        .init(word:"bursztynowy",name:"Bursztynowy",r:1,g:0.78,b:0),
+        .init(word:"pomaranczowy",name:"Pomarańczowy",r:1,g:0.55,b:0.1),
+        .init(word:"miedziany",name:"Miedziany",r:0.86,g:0.5,b:0.32),
+        .init(word:"czerwony",name:"Czerwony",r:0.95,g:0.15,b:0.13),
+        .init(word:"rozowy",name:"Różowy",r:1,g:0.6,b:0.77),
+        .init(word:"malinowy",name:"Malinowy",r:0.95,g:0.12,b:0.45),
+        .init(word:"fioletowy",name:"Fioletowy",r:0.66,g:0.4,b:1),
+        .init(word:"granatowy",name:"Granatowy",r:0.1,g:0.15,b:0.45),
+        .init(word:"niebieski",name:"Niebieski",r:0.2,g:0.48,b:1),
+        .init(word:"blekitny",name:"Błękitny",r:0.45,g:0.82,b:1),
+        .init(word:"turkusowy",name:"Turkusowy",r:0.1,g:0.85,b:0.82),
+        .init(word:"mietowy",name:"Miętowy",r:0.62,g:1,b:0.8),
+        .init(word:"zielony",name:"Zielony",r:0.2,g:0.8,b:0.32),
+        .init(word:"limonkowy",name:"Limonkowy",r:0.75,g:1,b:0.15)
+    ]
+    var ink:Ink {
+        get {let w = colour ?? (gold ? "zloty":"bialy");return Title.inks.first{$0.word==w} ?? Title.inks[0]}
+        set {gold = newValue.word=="zloty";colour = ["zloty","bialy"].contains(newValue.word) ? nil:newValue.word}
+    }
     static let most = 300
-    var valid:Bool {!text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && text.count<=Title.most && pin.src.isFinite && (0.2...3600).contains(length) && (0.5...2).contains(size) && [spotX,spotY].allSatisfy{$0.map{(0...1).contains($0)} ?? true}}
+    var valid:Bool {!text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && text.count<=Title.most && pin.src.isFinite && (0.2...3600).contains(length) && (0.5...2).contains(size) && [spotX,spotY].allSatisfy{$0.map{(0...1).contains($0)} ?? true} && (times ?? []).allSatisfy{$0.isFinite && $0>=0}}
     var line:String {text.split(whereSeparator:{$0.isNewline}).joined(separator:" ")}
 }
 extension Title {
@@ -44,7 +82,8 @@ extension Title {
         let c = try decoder.container(keyedBy:CodingKeys.self)
         self.init(id:try c.decode(UUID.self,forKey:.id),text:try c.decode(String.self,forKey:.text),pin:try c.decode(Pin.self,forKey:.pin),length:try c.decode(Double.self,forKey:.length),
                   look:try c.decode(Look.self,forKey:.look),place:try c.decode(Place.self,forKey:.place),size:try c.decode(Double.self,forKey:.size),gold:try c.decode(Bool.self,forKey:.gold),
-                  soft:try c.decode(Bool.self,forKey:.soft),spotX:try c.decodeIfPresent(Double.self,forKey:.spotX),spotY:try c.decodeIfPresent(Double.self,forKey:.spotY),font:try c.decodeIfPresent(String.self,forKey:.font),move:(try? c.decodeIfPresent(Move.self,forKey:.move)) ?? nil,behind:try c.decodeIfPresent(Bool.self,forKey:.behind) ?? false)
+                  soft:try c.decode(Bool.self,forKey:.soft),spotX:try c.decodeIfPresent(Double.self,forKey:.spotX),spotY:try c.decodeIfPresent(Double.self,forKey:.spotY),font:try c.decodeIfPresent(String.self,forKey:.font),move:(try? c.decodeIfPresent(Move.self,forKey:.move)) ?? nil,behind:try c.decodeIfPresent(Bool.self,forKey:.behind) ?? false,colour:try c.decodeIfPresent(String.self,forKey:.colour),
+                  block:try c.decodeIfPresent(Bool.self,forKey:.block) ?? false,rim:try c.decodeIfPresent(Bool.self,forKey:.rim) ?? false,strong:try c.decodeIfPresent([Int].self,forKey:.strong),accent:try c.decodeIfPresent(String.self,forKey:.accent),times:try c.decodeIfPresent([Double].self,forKey:.times))
     }
 }
 struct Marker:Identifiable,Codable,Equatable {
@@ -127,13 +166,14 @@ enum Subtitles {
 // Finished pictures of titles. The same drawing for every size of the film.
 final class TitleArt:@unchecked Sendable {
     static let shared = TitleArt()
-    private struct Key:Hashable {let text:String,look:String,place:String,x:Double?,y:Double?,font:String?,size:Double,gold:Bool,w:Int,h:Int,clear:Double,first:Int?}
+    private struct Key:Hashable {let text:String,look:String,place:String,x:Double?,y:Double?,font:String?,size:Double,ink:String,w:Int,h:Int,clear:Double,first:Int?,only:Range<Int>?,bare:Bool,rim:Bool,block:Bool,strong:[Int]?,second:String}
     private let lock = NSLock()
     private var made:[Key:CIImage] = [:],order:[Key] = []
-    func image(_ t:Title,_ frame:CGSize,clear:Double = 0,first:Int? = nil)->CIImage? {
-        let k = Key(text:t.text,look:t.look.rawValue,place:t.place.rawValue,x:t.spotX,y:t.spotY,font:t.font,size:t.size,gold:t.gold,w:Int(frame.width),h:Int(frame.height),clear:clear,first:first)
+    // only: these words and no others, bare: without the plate under them, rim: just the edges of the letters.
+    func image(_ t:Title,_ frame:CGSize,clear:Double = 0,first:Int? = nil,only:Range<Int>? = nil,bare:Bool = false,rim:Bool = false)->CIImage? {
+        let k = Key(text:t.text,look:t.look.rawValue,place:t.place.rawValue,x:t.spotX,y:t.spotY,font:t.font,size:t.size,ink:t.ink.word,w:Int(frame.width),h:Int(frame.height),clear:clear,first:first,only:only,bare:bare,rim:rim,block:t.block,strong:t.strong,second:t.second.word)
         lock.lock();if let i = made[k] {lock.unlock();return i};lock.unlock()
-        guard let i = TitleArt.draw(t,frame,clear,first) else {return nil}
+        guard let i = TitleArt.draw(t,frame,clear,first,only,bare,rim) else {return nil}
         lock.lock();defer {lock.unlock()}
         if made[k]==nil {order.append(k)};made[k] = i
         if order.count>24 {made[order.removeFirst()] = nil}
@@ -141,7 +181,8 @@ final class TitleArt:@unchecked Sendable {
     }
     // Where the text lies, from the bottom left corner. Phone films keep clear of the buttons that apps draw over them.
     // clear is the part of the height taken by cinema bars at each edge. The text stands still, away from bars that are fully in.
-    static func layout(_ t:Title,_ frame:CGSize,clear:Double = 0,first:Int? = nil)->(CTFramesetter,CGRect,Double) {
+    static func layout(_ t:Title,_ frame:CGSize,clear:Double = 0,first:Int? = nil,only:Range<Int>? = nil,rim:Bool = false)->(CTFramesetter,CGRect,Double) {
+        if t.block {let (_,r,p) = rows(t,frame,clear:clear);return (CTFramesetterCreateWithAttributedString(NSAttributedString()),r,p)}
         let short = min(frame.width,frame.height),tall = frame.height>frame.width*1.5,wide = frame.width*(tall ? 0.8:0.84),away = clear>0 ? frame.height*(clear+0.03):0
         var points = short*(t.look == .big ? 0.1:0.05)*t.size
         while true {
@@ -151,8 +192,17 @@ final class TitleArt:@unchecked Sendable {
             let style = withUnsafeBytes(of:&align){a in withUnsafeBytes(of:&gap){g in
                 CTParagraphStyleCreate([CTParagraphStyleSetting(spec:.alignment,valueSize:MemoryLayout<CTTextAlignment>.size,value:a.baseAddress!),
                     CTParagraphStyleSetting(spec:.lineSpacingAdjustment,valueSize:MemoryLayout<CGFloat>.size,value:g.baseAddress!)],2)}}
-            let colour = t.gold ? CGColor(red:1,green:0.84,blue:0.3,alpha:1):CGColor(red:1,green:1,blue:1,alpha:1)
+            let colour = CGColor(red:t.ink.r,green:t.ink.g,blue:t.ink.b,alpha:1)
             let text = NSMutableAttributedString(string:t.text,attributes:[NSAttributedString.Key(kCTFontAttributeName as String):font,NSAttributedString.Key(kCTForegroundColorAttributeName as String):colour,NSAttributedString.Key(kCTParagraphStyleAttributeName as String):style])
+            let paint = NSAttributedString.Key(kCTForegroundColorAttributeName as String)
+            if t.strong != nil || only != nil {
+                for (k,w) in t.text.split(whereSeparator:{$0.isWhitespace}).enumerated() {
+                    let r = NSRange(w.startIndex..<w.endIndex,in:t.text)
+                    if t.strong?.contains(k)==true {text.addAttribute(paint,value:TitleArt.colour(t.second),range:r)}
+                    if let only,!only.contains(k) {text.addAttribute(paint,value:colour.copy(alpha:0)!,range:r)}
+                }
+            }
+            if rim {text.addAttribute(NSAttributedString.Key(kCTStrokeWidthAttributeName as String),value:3.0,range:NSRange(location:0,length:text.length))}
             // Letters still to come keep their place, so nothing jumps while the text is being written.
             if let first,first<t.text.count {
                 let from = t.text.prefix(max(0,first)).utf16.count
@@ -174,15 +224,25 @@ final class TitleArt:@unchecked Sendable {
             points *= 0.92
         }
     }
-    private static func draw(_ t:Title,_ frame:CGSize,_ clear:Double,_ first:Int?)->CIImage? {
-        let (setter,text,points) = layout(t,frame,clear:clear,first:first),pad = points*0.7,box = text.insetBy(dx:-pad,dy:-pad*0.8).integral
+    private static func draw(_ t:Title,_ frame:CGSize,_ clear:Double,_ first:Int?,_ only:Range<Int>?,_ bare:Bool,_ rim:Bool)->CIImage? {
+        if t.block {return blocks(t,frame,clear,first,only,rim)}
+        let (setter,text,points) = layout(t,frame,clear:clear,first:first,only:only,rim:rim),pad = points*0.7,box = text.insetBy(dx:-pad,dy:-pad*0.8).integral
         guard let c = CGContext(data:nil,width:Int(box.width),height:Int(box.height),bitsPerComponent:8,bytesPerRow:0,space:CGColorSpace(name:CGColorSpace.sRGB)!,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else {return nil}
         c.translateBy(x:-box.minX,y:-box.minY)
-        if t.look == .box {
+        let under = t.ink.dark ? 1.0:0
+        if t.look == .box,bare || rim {} else if t.look == .box {
             let r = text.insetBy(dx:-points*0.5,dy:-points*0.28)
-            c.setFillColor(CGColor(red:0,green:0,blue:0,alpha:0.62));c.addPath(CGPath(roundedRect:r,cornerWidth:points*0.22,cornerHeight:points*0.22,transform:nil));c.fillPath()
-        } else {c.setShadow(offset:CGSize(width:0,height:-points*0.04),blur:points*0.28,color:CGColor(red:0,green:0,blue:0,alpha:0.85))}
+            c.setFillColor(CGColor(red:under,green:under,blue:under,alpha:under>0 ? 0.8:0.62));c.addPath(CGPath(roundedRect:r,cornerWidth:points*0.22,cornerHeight:points*0.22,transform:nil));c.fillPath()
+        } else if !rim {c.setShadow(offset:CGSize(width:0,height:-points*0.04),blur:points*0.28,color:CGColor(red:under,green:under,blue:under,alpha:0.85))}
         CTFrameDraw(CTFramesetterCreateFrame(setter,CFRange(),CGPath(rect:text,transform:nil),nil),c)
+        return c.makeImage().map{CIImage(cgImage:$0,options:[.colorSpace:NSNull()]).transformed(by:CGAffineTransform(translationX:box.minX,y:box.minY))}
+    }
+    private static func blocks(_ t:Title,_ frame:CGSize,_ clear:Double,_ first:Int?,_ only:Range<Int>?,_ rim:Bool)->CIImage? {
+        let (all,r,points) = rows(t,frame,clear:clear),pad = points*0.35,box = r.insetBy(dx:-pad,dy:-pad).integral,short = min(frame.width,frame.height)
+        guard !all.isEmpty,let c = CGContext(data:nil,width:Int(box.width),height:Int(box.height),bitsPerComponent:8,bytesPerRow:0,space:CGColorSpace(name:CGColorSpace.sRGB)!,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else {return nil}
+        c.translateBy(x:-box.minX,y:-box.minY)
+        if !rim {let v = t.ink.dark ? 1.0:0;c.setShadow(offset:.zero,blur:points*0.14,color:CGColor(red:v,green:v,blue:v,alpha:0.4))}
+        draw(rows:all,c,t,line:rim ? max(1,short*0.0034):nil) {w,k in (first.map{k<$0} ?? true) && (only?.contains(w) ?? true)}
         return c.makeImage().map{CIImage(cgImage:$0,options:[.colorSpace:NSNull()]).transformed(by:CGAffineTransform(translationX:box.minX,y:box.minY))}
     }
     static func fade(_ i:CIImage,_ k:Double)->CIImage {k>=0.999 ? i:i.applyingFilter("CIColorMatrix",parameters:["inputAVector":CIVector(x:0,y:0,z:0,w:max(0,k))])}
@@ -190,10 +250,23 @@ final class TitleArt:@unchecked Sendable {
 struct ShownTitle {
     let from:Double,to:Double,title:Title
     var clear = 0.0
+    var missed = 0.0        // seconds cut off together with the beginning of the clip
+    // What is to be drawn now, from the bottom. Words on their way in are pictures of their own.
+    struct Part {var first:Int?,only:Range<Int>?,bare = false,alpha = 1.0}
+    static let easing = 0.2
+    func parts(_ t:Double)->[Part] {
+        guard title.move == .fade else {return [Part(first:letters(t))]}
+        let now = max(0,t-from)+missed+1.0/60,all = title.starts(to-from+missed),done = all.firstIndex{now<$0+ShownTitle.easing} ?? all.count
+        if done==all.count {return [Part()]}
+        // The plate is there from the beginning, so the words do not move it.
+        var out = done>0 || (title.look == .box && !title.block) ? [Part(only:0..<done)]:[]
+        for i in done..<all.count where now>all[i] {out.append(Part(only:i..<i+1,bare:true,alpha:min(1,(now-all[i])/ShownTitle.easing)))}
+        return out
+    }
     func strength(_ t:Double)->Double {
         let f = min(0.25,(to-from)/3),out = title.soft ? (to-t)/f:1
         let enter:Double = switch title.move {
-        case .type,.words,.side:1
+        case .type,.words,.side,.fade:1
         case .rise,.pop,.stamp:(t-from+1.0/60)/min(0.15,f)
         case nil:title.soft ? (t-from+1.0/60)/f:1
         }
@@ -207,13 +280,13 @@ struct ShownTitle {
             let all = s.count,n = Int(now/min(0.06,span*0.5/Double(max(1,all))))+1;return n<all ? n:nil
         case .words:
             let ends = s.indices.filter{!s[$0].isWhitespace && (s.index(after:$0)==s.endIndex || s[s.index(after:$0)].isWhitespace)}
-            let n = Int(now/min(0.28,span*0.6/Double(max(1,ends.count))));return n<ends.count-1 ? s.distance(from:s.startIndex,to:ends[n])+1:nil
+            let n = max(0,(title.starts(span).firstIndex{now+missed+0.0005<$0} ?? ends.count)-1);return n<ends.count-1 ? s.distance(from:s.startIndex,to:ends[n])+1:nil
         default:return nil
         }
     }
     // The finished picture on its way to its place.
     func moved(_ i:CIImage,_ t:Double,_ frame:CGSize)->CIImage {
-        guard let move = title.move,move != .type,move != .words else {return i}
+        guard let move = title.move,move != .type,move != .words,move != .fade else {return i}
         let long = min(move == .stamp ? 0.22:0.45,(to-from)/3),k = min(1,max(0,(t-from+1.0/60)/long));guard k<1 else {return i}
         let left = pow(1-k,3),e = i.extent
         func grown(_ s:Double)->CIImage {i.transformed(by:CGAffineTransform(translationX:e.midX,y:e.midY).scaledBy(x:s,y:s).translatedBy(x:-e.midX,y:-e.midY))}
@@ -223,7 +296,7 @@ struct ShownTitle {
         // Slightly too large for a moment, then back.
         case .pop:return grown(0.3+0.7*(1-2.7*left+1.7*(1-k)*(1-k)))
         case .stamp:return grown(1+1.3*(1-k*k))
-        case .type,.words:return i
+        case .type,.words,.fade:return i
         }
     }
 }
@@ -238,12 +311,16 @@ extension Project {
     mutating func moveTitle(_ id:UUID,to t:Double) {
         guard let i = titles.firstIndex(where:{$0.id==id}),let s = shown(titles[i]),let p = pin(max(0,min(t,length-0.2))) else {return}
         // A title cut at its beginning moves as it is seen.
-        if let c = clips.first(where:{$0.id==titles[i].pin.clip}),titles[i].pin.src<c.start-0.0005 {titles[i].length = max(0.2,s.to-s.from)}
+        if let c = clips.first(where:{$0.id==titles[i].pin.clip}),titles[i].pin.src<c.start-0.0005 {let gone = missed(titles[i]);titles[i].times = titles[i].times.map{$0.map{max(0,$0-gone)}};titles[i].length = max(0.2,s.to-s.from)}
         titles[i].pin = p
     }
     mutating func trimTitle(_ id:UUID,_ edge:TitleEdge,to t:Double) {
         guard let i = titles.firstIndex(where:{$0.id==id}),let s = shown(titles[i]) else {return}
-        if edge == .start,let p = pin(max(0,min(t,s.to-0.2))),let from = moment(p) {titles[i].pin = p;titles[i].length = max(0.2,s.to-from)}
+        if edge == .start,let p = pin(max(0,min(t,s.to-0.2))),let from = moment(p) {
+            // Words keep the moments they are said at.
+            titles[i].times = titles[i].times.map{$0.map{max(0,$0-missed(titles[i])-from+s.from)}}
+            titles[i].pin = p;titles[i].length = max(0.2,s.to-from)
+        }
         if edge == .end {
             moveTitle(id,to:s.from);titles[i].length = min(3600,max(0.2,min(t,length)-s.from))
         }

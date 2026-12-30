@@ -127,7 +127,14 @@ enum TrickArt {
         var i = image.cropped(to:seen),mask:CIImage?,asked = false
         func person()->CIImage? {if !asked {asked = true;mask = s.person()};return mask}
         // The order does not depend on how the user clicked: the scene first, then the camera, then the finish.
-        for k in Trick.Kind.order {for x in all where x.kind==k {i = one(i,x,s,person).cropped(to:seen)}}
+        for k in Trick.Kind.order {
+            for var x in all where x.kind==k {
+                // Two pictures at once would look torn when one of them moves, so a movement only gets weaker.
+                let move = k.group == .motion,part = k.group == .accent ? 1:x.part;if move {x.power *= part}
+                guard x.power>0.001,part>0.001 else {continue}
+                let n = one(i,x,s,person).cropped(to:seen);i = move || part>0.999 ? n:mix(i,n,part).cropped(to:seen)
+            }
+        }
         return i.composited(over:image)
     }
     private static func one(_ i:CIImage,_ x:TrickNow,_ s:Scene,_ person:()->CIImage?)->CIImage {
@@ -199,6 +206,14 @@ enum TrickArt {
             return i.clampedToExtent().applyingFilter("CIPixellate",parameters:["inputCenter":CIVector(x:seen.minX,y:seen.minY),"inputScale":max(2,(short*(0.006+0.05*p)).rounded())]).cropped(to:seen)
         case .cloud:return Dots.cloud(i,seen,t,p,s.white,cpu:s.cpu)
         case .ascii:return Dots.text(i,seen,t,p,s.white,cpu:s.cpu)
+        case .xray:
+            let k = shine(x);return k<=0 ? i:mix(i,xray(i,seen,p,s.white,nil),k)
+        case .bones:
+            let k = shine(x);guard k>0,let m = person() else {return i}
+            // A little cold light falls on what is around the person. The mask is read from its alpha: filters divide the colours by it.
+            let halo = m.cropped(to:seen).clampedToExtent().applyingFilter("CIGaussianBlur",parameters:["inputRadius":short*0.022]).cropped(to:seen),a = 0.55*p*s.white
+            let light = halo.applyingFilter("CIColorMatrix",parameters:["inputRVector":CIVector(x:0,y:0,z:0,w:0.10*a),"inputGVector":CIVector(x:0,y:0,z:0,w:0.45*a),"inputBVector":CIVector(x:0,y:0,z:0,w:a),"inputAVector":CIVector(x:0,y:0,z:0,w:0),"inputBiasVector":CIVector(x:0,y:0,z:0,w:1)])
+            return mix(i,blend(xray(i,seen,p,s.white,m),screen(light,i,s.white),m),k)
         case .kaleidoscope:
             let n = 4+Int((p*8).rounded())
             return moved(i,seen,scale:1.05).clampedToExtent().applyingFilter("CIKaleidoscope",parameters:["inputCount":n,"inputCenter":CIVector(x:seen.midX,y:seen.midY),"inputAngle":t*0.15]).cropped(to:seen)
@@ -224,6 +239,31 @@ enum TrickArt {
         case .flash:
             let k = exp(-since*7)*(0.3+0.7*p);return k<0.004 ? i:mix(i,flat(grey(s.white),seen),k)
         }
+    }
+    // At chosen moments the plate shows for a third of a second and goes out softly.
+    private static func shine(_ x:TrickNow)->Double {
+        let whole = min(1,x.power*2.5)*x.lit;guard let s = x.since else {return whole}
+        return s<0.24 ? whole:whole*max(0,1-(s-0.24)/0.10)
+    }
+    // An X-ray plate: bright turns dark, edges shine, shapes are seen through. With a mask the light gathers along the body.
+    private static func xray(_ i:CIImage,_ seen:CGRect,_ p:Double,_ white:Double,_ mask:CIImage?)->CIImage {
+        let u = min(seen.width,seen.height)/1080,w = 1/white,row = CIVector(x:0.2126*w,y:0.7152*w,z:0.0722*w,w:0),none = CIVector(x:0,y:0,z:0,w:0),solid = CIVector(x:0,y:0,z:0,w:1)
+        func blur(_ a:CIImage,_ r:Double)->CIImage {a.clampedToExtent().applyingFilter("CIGaussianBlur",parameters:["inputRadius":r*u]).cropped(to:seen)}
+        func apart(_ a:CIImage,_ b:CIImage,_ k:Double)->CIImage {times(a.applyingFilter("CIDifferenceBlendMode",parameters:["inputBackgroundImage":b]),k,k,k)}
+        func add(_ a:CIImage,_ b:CIImage)->CIImage {a.applyingFilter("CILinearDodgeBlendMode",parameters:["inputBackgroundImage":b]).cropped(to:seen)}
+        func curve(_ a:CIImage,_ r:CIVector,_ g:CIVector,_ b:CIVector)->CIImage {a.applyingFilter("CIColorClamp").applyingFilter("CIColorPolynomial",parameters:["inputRedCoefficients":r,"inputGreenCoefficients":g,"inputBlueCoefficients":b])}
+        // The outermost pixels may be half empty, and the plate would shine there, so they are taken from inside.
+        let inner = seen.insetBy(dx:1,dy:1).integral.insetBy(dx:1,dy:1)
+        func whole(_ a:CIImage)->CIImage {a.cropped(to:inner).clampedToExtent().cropped(to:seen)}
+        let grey = whole(i.applyingFilter("CIColorMatrix",parameters:["inputRVector":row,"inputGVector":row,"inputBVector":row,"inputAVector":none,"inputBiasVector":solid]).applyingFilter("CIColorClamp"))
+        let calm = blur(grey,2),dense = CIVector(x:0.30,y:-0.50,z:0.20,w:0)
+        var v = add(add(curve(calm,dense,dense,dense),apart(grey,blur(grey,4),2+4*p)),apart(calm,blur(grey,26),0.5+1.3*p))
+        if let mask {
+            let one = CIVector(x:0,y:0,z:0,w:1),m = whole(mask.applyingFilter("CIColorMatrix",parameters:["inputRVector":one,"inputGVector":one,"inputBVector":one,"inputAVector":none,"inputBiasVector":solid]))
+            let k = 0.5+0.9*p;v = add(times(v,0.8,0.8,0.8),times(blur(m,16),-k,-k,-k,add:k).applyingFilter("CIColorClamp"))
+        }
+        // From nearly black through cold blue to white.
+        return times(curve(v,CIVector(x:0.01,y:0.10,z:0.55,w:0.22),CIVector(x:0.03,y:0.48,z:0.50,w:-0.04),CIVector(x:0.08,y:1.05,z:-0.13,w:0)).applyingFilter("CIColorClamp"),white,white,white).cropped(to:seen)
     }
     static func screen(_ light:CIImage,_ i:CIImage,_ white:Double)->CIImage {
         // a+b-ab in parts of white.
@@ -288,5 +328,5 @@ enum TrickArt {
 }
 extension Trick.Kind {
     // The scene, the air in it, the camera, then the finished picture.
-    static let order:[Trick.Kind] = [.echo,.soft,.solo,.rays,.fog,.rain,.snow,.lightning,.mirror,.kaleidoscope,.shake,.punch,.push,.comic,.pixels,.cloud,.ascii,.glitch,.negative,.film,.flash,.strobe]
+    static let order:[Trick.Kind] = [.echo,.soft,.solo,.bones,.rays,.fog,.rain,.snow,.lightning,.mirror,.kaleidoscope,.shake,.punch,.push,.xray,.comic,.pixels,.cloud,.ascii,.glitch,.negative,.film,.flash,.strobe]
 }

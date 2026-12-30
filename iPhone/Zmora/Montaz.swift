@@ -21,6 +21,11 @@ import Combine
     @Published private(set) var working:Working?
     @Published var compare = GradeTable.Compare.graded {didSet {movie?.grades.compare = compare;redraw()}}
     @Published var problem:String?
+    @Published var note:String?         // said over the film for a moment
+    @Published var reel:Strand?           // a sound being cut into pieces
+    @Published var listing = false      // all titles as a list
+    let voice = Listener()
+    @Published private(set) var hearing = false     // the phone listens to the film or to the user
     weak var strip:Strip?
     private var work:Task<Void,Never>?,fetch:Task<Void,Never>?,link:CADisplayLink?,edging:Task<Void,Never>?,edge:(id:UUID,clip:Clip,want:Double,ready:Bool)?
     var changed:(()->Void)?
@@ -39,6 +44,8 @@ import Combine
     @Published var beats:[String:Beats.Found] = [:]
     @Published var beating = Set<String>()
     @Published var tapping:[Double]?    // moments tapped so far, while the user is tapping
+    @Published var unfolded = false     // effects lie one by one on the timeline, although there are many
+    var spotted:Trick.Kind?,cameFrom:UUID?     // the effect whose settings are opened, and its piece on the timeline
     var pane = 0        // the field of a split screen touched on the timeline
     @Published var pointing:Pointing?   // a finger is to draw around something on the preview
     @Published private(set) var searching:Double?
@@ -56,6 +63,7 @@ import Combine
             // As far as the clips reach: how long the whole film is, the project does not say.
             self.project.sources = self.project.library.map {c in Clip(path:c.path,start:0,end:max(c.end,project.clips.filter{$0.path==c.path}.map{$0.end}.max() ?? c.end))}
         }
+        voice.$state.map{$0 != .none}.removeDuplicates().assign(to:&$hearing)
         rebuild();Task {await meetPhotos()}
         Lite.shared.serve(self.project)
         lighter = Lite.shared.$made.dropFirst().sink {[weak self] _ in Task {@MainActor in self?.lighten()}}
@@ -72,6 +80,7 @@ import Combine
     // The exact end has no picture, so the last frame is shown there.
     private func shown(_ t:Double)->Double {max(0,min(t,length-1/Double(project.fps)))}
     func close() {
+        voice.stop()
         endTaps();panel = nil;pause();fetch?.cancel();work?.cancel();Task {await Kitchen.shared.stop()};edging?.cancel();hunt?.cancel();rubber.clear();link?.invalidate();link = nil
         stage.clear();Thumbs.shared.forget();lighter = nil;Lite.shared.serve(nil)
     }
@@ -94,7 +103,7 @@ import Combine
         project = p;head.t = max(0,min(t,p.length))
         if let id = chosen,project.piece(id)==nil {chosen = nil;panel = nil}
         defer {changed?()}
-        do {try p.save(url)} catch {problem = "Nie udało się zapisać projektu. "+error.localizedDescription}
+        do {try p.save(url)} catch {problem = tr("Nie udało się zapisać projektu. ")+error.localizedDescription}
         Lite.shared.serve(p)
         // Colour and frame need no new film, only the same one drawn again.
         if same,!calmer {movie?.grades.set(drawn(p));redraw()} else {rebuild()}
@@ -108,8 +117,14 @@ import Combine
     func stock(_ f:(inout Project)->Void) {
         var p = project;p.sources = p.library;p.version = max(2,p.version);f(&p)
         guard p != project else {return}
-        do {try p.validate();project = p;Lite.shared.serve(p);try p.save(url)} catch {problem = "Nie udało się zapisać projektu. "+error.localizedDescription}
+        do {try p.validate();project = p;Lite.shared.serve(p);try p.save(url)} catch {problem = tr("Nie udało się zapisać projektu. ")+error.localizedDescription}
         changed?()
+    }
+    // A note is not a part of the film either.
+    func remember(_ n:Next?) {
+        guard n?.text != project.next?.text else {return}
+        var p = project;p.next = n
+        do {try p.save(url);project = p} catch {problem = tr("Nie udało się zapisać projektu. ")+error.localizedDescription}
     }
     // Parts of films go to the end of the timeline, in the given order.
     func lay(_ all:[Project.Part]) {
@@ -164,13 +179,13 @@ import Combine
     nonisolated static func prepare(_ p:Project,strict:Bool = false,_ tell:@escaping @Sendable (String,Double)->Void) async throws->Bool {
         let store = workshop,prep = PrepStore(folder:store.folder),clean = EraseStore(folder:store.folder)
         typealias Job = (id:AnyHashable,name:String,make:Kitchen.Make)
-        func slow() async->[Job] {store.missing(await p.smoothNeeds(erased:clean)).map{n in (n,"Dorabiam klatki",{v in if !store.missing([n]).isEmpty {_ = try await SmoothMaker.make(n,in:store,progress:v)}})}}
+        func slow() async->[Job] {store.missing(await p.smoothNeeds(erased:clean)).map{n in (n,tr("Dorabiam klatki"),{v in if !store.missing([n]).isEmpty {_ = try await SmoothMaker.make(n,in:store,progress:v)}})}}
         var jobs:[Job] = [],any = false
         for n in prep.missing(await p.preps()) {jobs.append((n,n.kind.stage,{v in try await prep.make(n,progress:v)}))}
         for n in clean.missing(await p.eraseNeeds()) {
             // The background drawn by AI needs a model that only the Mac has.
-            if n.all.contains(where:{$0.way == .drawn}) {if strict {throw Failure.message("W jednym ujęciu tło dorysowuje AI. To działa tylko na Macu. Zmień sposób w „Usuń obiekt”.")};continue}
-            jobs.append((AnyHashable(clean.url(n)),"Usuwam obiekt",{v in _ = try await EraseMaker.make(n,in:clean,progress:v)}))
+            if n.all.contains(where:{$0.way == .drawn}) {if strict {throw Failure.message(tr("W jednym ujęciu tło dorysowuje AI. To działa tylko na Macu. Zmień sposób w „Usuń obiekt”."))};continue}
+            jobs.append((AnyHashable(clean.url(n)),tr("Usuwam obiekt"),{v in _ = try await EraseMaker.make(n,in:clean,progress:v)}))
         }
         jobs += await slow()
         while !jobs.isEmpty {
@@ -226,7 +241,7 @@ import Combine
         chosen = project.clips[n].id
     }
     func choose(_ id:UUID?) {
-        endTaps();pause();writing = nil;chosen = id;panel = nil;pointing = nil;rubber.clear()
+        endTaps();pause();writing = nil;chosen = id;panel = nil;cameFrom = nil;pointing = nil;rubber.clear()
         // Tools work at the line, so it goes to the shot that was touched.
         if let i = pick {
             let a = project.offset(i),b = a+project.clips[i].length
@@ -246,13 +261,15 @@ import Combine
             else if p != .music,p != .bars,head.t<s.from || head.t>last {go(head.t<s.from ? s.from:last)}
         }
     }
-    func closePanel() {endTaps();writing = nil;panel = nil;pointing = nil;rubber.clear();if compare != .graded {compare = .graded}}
+    func closePanel() {endTaps();writing = nil;panel = nil;pointing = nil;rubber.clear();if compare != .graded {compare = .graded}
+        if let id = cameFrom {cameFrom = nil;if project.trickBar(id) != nil {chosen = id}}
+    }
     // One change of the chosen shot, or of the whole film.
     func edit(all:Bool = false,resume:Bool = true,_ f:(inout Clip)->Void) {
         guard let i = pick else {return}
-        change(resume:resume) {p in for k in p.clips.indices where all || k==i {f(&p.clips[k])}}
+        change(resume:resume) {p in for k in p.clips.indices where all || k==i {f(&p.clips[k])};if !all {p.agreeTricks(i,project)}}
     }
-    func liveEdit(_ f:(inout Clip)->Void) {guard let i = pick else {return};live {f(&$0.clips[i])}}
+    func liveEdit(_ f:(inout Clip)->Void) {guard let i = pick else {return};let was = project;live {f(&$0.clips[i]);$0.agreeTricks(i,was)}}
     func pace(_ f:(inout Project,Int) throws->Void) {
         guard let i = pick else {return}
         var p = project;guard (try? f(&p,i)) != nil else {return}
@@ -323,7 +340,7 @@ import Combine
             } catch {problem = error.localizedDescription;return nil}
     }
 
-    func accept(_ p:Proposal) {change(at:min(head.t,p.result.length)) {$0 = Project.remembering(p)}}
+    func accept(_ p:Proposal) {change(at:min(head.t,p.result.length)) {let note = $0.next;$0 = Project.remembering(p);$0.next = note}}
 
     // MARK: moving and playing
     func scrub(_ t:Double,exact:Bool) {
@@ -411,7 +428,7 @@ import Combine
             // Whatever was stopped halfway leaves no copies behind.
             if Task.isCancelled {for c in got {try? FileManager.default.removeItem(atPath:c.path)};return}
             if !got.isEmpty {stock {p in for c in got {p.addSource(c)}};came = got[0].path}
-            if lost>0 {problem = "Nie udało się dodać: "+Say.count(lost,"plik","pliki","plików")+". "+why}
+            if lost>0 {problem = tr("Nie udało się dodać: ")+Say.count(lost,"plik","pliki","plików")+". "+why}
         }
     }
     @Published var cooked:[UUID:Recipe] = [:]    // films made from presets, by their first shot
